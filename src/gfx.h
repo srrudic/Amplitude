@@ -72,6 +72,10 @@ void gfx_pixel_shifted(Canvas *c, int x, int y, int shift_y, uint32_t color);
  * canvas, which a scaled gfx_rect() of height or width 1 cannot promise. */
 void gfx_hline(Canvas *c, int x, int y, int w, uint32_t color);
 void gfx_vline(Canvas *c, int x, int y, int h, uint32_t color);
+/* A vertical bar `bar_w` logical pixels wide, centred across x .. x + w.
+ * Its real width is the same wherever it is drawn, which a scaled
+ * gfx_rect() cannot promise: for grips on thumbs that move. */
+void gfx_vbar(Canvas *c, int x, int w, int bar_w, int y, int h, uint32_t color);
 /* Rectangle outline with separate top/left and bottom/right colours. */
 void gfx_bevel(Canvas *c, int x, int y, int w, int h, uint32_t top_left, uint32_t bottom_right);
 /* Filled triangle; the corners may fall between pixels. */

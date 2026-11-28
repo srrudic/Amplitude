@@ -202,6 +202,17 @@ void gfx_vline(Canvas *c, int x, int y, int h, uint32_t color)
     fill(c, x0, real(c, c->oy + y), x0 + line_width(c), real(c, c->oy + y + h), color);
 }
 
+void gfx_vbar(Canvas *c, int x, int w, int bar_w, int y, int h, uint32_t color)
+{
+    int x0 = real(c, c->ox + x), x1 = real(c, c->ox + x + w);
+    int real_w = (bar_w * c->scale + 50) / 100, left;
+
+    if (real_w < 1)
+        real_w = 1;
+    left = x0 + (x1 - x0 - real_w) / 2;
+    fill(c, left, real(c, c->oy + y), left + real_w, real(c, c->oy + y + h), color);
+}
+
 void gfx_bevel(Canvas *c, int x, int y, int w, int h, uint32_t top_left, uint32_t bottom_right)
 {
     int x0 = real(c, c->ox + x), y0 = real(c, c->oy + y);

@@ -287,7 +287,7 @@ static void paint_posbar(Canvas *c)
         int x = pressed ? 278 : 248;
 
         button(c, x, 0, 29, 10, pressed);
-        gfx_rect(c, x + 13, 2, 3, 6, COL_ICON);
+        gfx_vbar(c, x, 29, 3, 2, 6, COL_ICON);
     }
 }
 
@@ -311,7 +311,7 @@ static void paint_slider(Canvas *c, int sheet_w, int x, int w, int centred)
         int tx = pressed ? 0 : 15;
 
         button(c, tx, 422, 14, 11, pressed);
-        gfx_rect(c, tx + 6, 424, 2, 7, COL_ACCENT);
+        gfx_vbar(c, tx, 14, 2, 424, 7, COL_ACCENT);
     }
 }
 
