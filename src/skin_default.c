@@ -194,6 +194,18 @@ static void paint_main(Canvas *c)
     logo(c, 242, 88, 17);
 }
 
+/* A caption centred across x .. x + w, as in the classic title bars, with
+ * grip lines from `left` up to it and on from it to `right`. */
+static void centred_caption(Canvas *c, int x, int w, int y, int h, int left, int right,
+                            const char *caption, uint32_t color)
+{
+    int text_w = gfx_text_width(caption), tx = x + (w - text_w) / 2, gy = y + h / 2 - 2;
+
+    grip(c, left, gy, tx - 6 - left);
+    gfx_text(c, tx, y + (h - GFX_FONT_H) / 2 + 1, caption, color);
+    grip(c, tx + text_w + 6, gy, right - (tx + text_w + 6));
+}
+
 static void paint_titlebar(Canvas *c)
 {
     int row, pressed;
@@ -205,8 +217,7 @@ static void paint_titlebar(Canvas *c)
         gfx_hline(c, 27, row, 275, COL_LIGHT);
         gfx_vline(c, 27, row, 14, COL_LIGHT);
         gfx_bevel(c, 27, row, 275, 14, COL_LIGHT, COL_TITLEBAR);
-        gfx_text(c, 27 + 6, row + 4, "AMPLITUDE", row ? COL_LIGHT : COL_ACCENT);
-        grip(c, 27 + 66, row + 5, 182);
+        centred_caption(c, 27, 275, row, 14, 27 + 4, 27 + 254 - 6, "AMPLITUDE", row ? COL_LIGHT : COL_ACCENT);
         /* With no maximize button, minimize sits right next to close. */
         minimize_button(c, 27 + 254, row + 3, 0);
         close_button(c, 27 + 264, row + 3, 0);
@@ -446,19 +457,21 @@ static void paint_shufrep(Canvas *c)
     }
 }
 
-/* Title strip shared by the equaliser and playlist: caption, grip lines
- * and (when close_x >= 0) a close button. */
+/* Title strip shared by the equaliser and playlist: grip lines, a caption
+ * centred across the strip if there is one, and (when close_x >= 0) a close
+ * button. A strip with a close button is a whole title bar, whose grip
+ * lines start a little in from its left edge; any other is a piece that
+ * joins its neighbours, so its lines run from edge to edge. */
 static void title_strip(Canvas *c, int x, int y, int w, int h, const char *caption, int focused, int close_x)
 {
-    int text_w = gfx_text_width(caption);
+    int left = close_x >= 0 ? x + 4 : x, right = close_x >= 0 ? x + close_x - 6 : x + w;
 
     gfx_rect(c, x, y, w, h, COL_TITLEBAR);
     gfx_hline(c, x, y, w, COL_LIGHT);
-    if (*caption) {
-        gfx_text(c, x + 6, y + (h - GFX_FONT_H) / 2 + 1, caption, focused ? COL_ACCENT : COL_LIGHT);
-        text_w += 12;
-    }
-    grip(c, x + text_w, y + h / 2 - 2, (close_x >= 0 ? close_x - 6 : w) - text_w);
+    if (*caption)
+        centred_caption(c, x, w, y, h, left, right, caption, focused ? COL_ACCENT : COL_LIGHT);
+    else
+        grip(c, left, y + h / 2 - 2, right - left);
     if (close_x >= 0)
         close_button(c, x + close_x, y + 3, 0);
 }
@@ -597,14 +610,14 @@ static void paint_pledit(Canvas *c)
         int y = focused ? 0 : 21, h = 14;
 
         title_strip(c, 0, y, 25, h, "", focused, -1);
+        gfx_rect(c, 0, y + 1, 4, h - 1, COL_TITLEBAR);     /* grip lines start 4 in, as in the other windows */
         gfx_vline(c, 0, y, h, COL_LIGHT);
-        title_strip(c, 26, y, 100, h, "", focused, -1);
-        gfx_rect(c, 26 + 20, y + 2, 60, h - 2, COL_TITLEBAR);
-        gfx_text(c, 26 + 26, y + 4, "PLAYLIST", focused ? COL_ACCENT : COL_LIGHT);
+        /* Centred in the window by ui_playlist.c, as in the classic look. */
+        title_strip(c, 26, y, 100, h, "PLAYLIST", focused, -1);
         title_strip(c, 127, y, 25, h, "", focused, -1);
         title_strip(c, 153, y, 25, h, "", focused, 14);
         gfx_bevel(c, 153, y, 25, h, COL_LIGHT, COL_DARK);
-        gfx_rect(c, 153, y + 2, 2, h - 2, COL_TITLEBAR);    /* keep only the top and right edges */
+        gfx_rect(c, 153, y + 1, 2, h - 1, COL_TITLEBAR);    /* keep only the top and right edges */
         grip(c, 153, y + h / 2 - 2, 8);
         gfx_hline(c, 153, y + h - 1, 24, COL_TITLEBAR);
     }
