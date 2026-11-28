@@ -84,7 +84,10 @@ enum {
     UI_URL_TITLEBAR,
     UI_URL_CLOSE,
     UI_URL_OPEN,
-    UI_URL_CANCEL
+    UI_URL_CANCEL,
+    /* File info window */
+    UI_INFO_TITLEBAR,
+    UI_INFO_CLOSE
 };
 
 enum { VIS_SPECTRUM, VIS_SCOPE, VIS_OFF, VIS_MODES };
@@ -173,6 +176,9 @@ typedef struct {
 
 /* Sets the window size (unscaled pixels) used by every pl_* function. */
 void pl_set_size(int w, int h);
+/* Takes note of the skin, which decides the height of the title bar.
+ * Call whenever the skin changes. */
+void pl_set_skin(const Skin *skin);
 void pl_draw(uint32_t *framebuffer, int scale, const Skin *skin, const PlModel *model);
 int  pl_hit(const Skin *skin, int x, int y);
 /* Left edge of the ADD, REM, SEL and MISC buttons (n = 0..3) and of LIST,
@@ -226,6 +232,25 @@ int  jump_row_at(int y);
 
 void about_draw(uint32_t *framebuffer, int scale, int pressed);
 int  about_hit(int x, int y);
+
+/* --- File info window ----------------------------------------------------- */
+
+#define INFO_W         300
+#define INFO_H         172
+#define INFO_FIELDS    12
+#define INFO_VALUE_MAX 1024
+
+typedef struct {
+    int count;
+    const char *label[INFO_FIELDS];
+    char value[INFO_FIELDS][INFO_VALUE_MAX];   /* UTF-8 */
+    int lines[INFO_FIELDS];     /* most lines the value may wrap over (0 means 1) */
+    int keep_end[INFO_FIELDS];  /* if too long, shorten it at the start rather than the end */
+    int separator_after;        /* a dividing line under this field; -1 for none */
+} InfoModel;
+
+void info_draw(uint32_t *framebuffer, int scale, const InfoModel *model, int pressed);
+int  info_hit(int x, int y);
 
 /* --- Open location window ------------------------------------------------- */
 

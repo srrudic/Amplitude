@@ -7,7 +7,11 @@
 #include <stdio.h>
 #include <string.h>
 
-#define TOP_H     20
+/* Title bar height: 20 as in the classic pledit.bmp, 14 in the built-in
+ * look, to match the main window and equaliser (see pl_set_skin). */
+#define TOP_H     top_h
+#define TOP_H_CLASSIC 20
+#define TOP_H_BUILTIN 14
 #define BOTTOM_H  38
 #define LEFT_W    12
 #define RIGHT_W   20
@@ -25,6 +29,7 @@
 
 /* Current window size; everything else is derived from it. */
 static int pl_w = PL_MIN_W, pl_h = 232;
+static int top_h = TOP_H_BUILTIN;
 
 #define LIST_X    LEFT_W
 #define LIST_Y    TOP_H
@@ -39,6 +44,11 @@ static int pl_w = PL_MIN_W, pl_h = 232;
 #define RIGHT_X   (pl_w - 150)
 #define MINI_X    (RIGHT_X + 3)
 #define MINI_Y    (pl_h - 16)
+
+void pl_set_skin(const Skin *skin)
+{
+    top_h = skin->builtin[SKIN_PLEDIT] ? TOP_H_BUILTIN : TOP_H_CLASSIC;
+}
 
 void pl_set_size(int w, int h)
 {

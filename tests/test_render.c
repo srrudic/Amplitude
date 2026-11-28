@@ -293,6 +293,9 @@ static void test_hit_testing(const Skin *skin)
     CHECK_INT(about_hit(100, 7), UI_ABOUT_TITLEBAR);
     CHECK_INT(about_hit(100, 60), UI_NONE);
     CHECK_INT(about_hit(60, 127), UI_ABOUT_LINK);
+    CHECK_INT(info_hit(INFO_W - 6, 7), UI_INFO_CLOSE);
+    CHECK_INT(info_hit(100, 7), UI_INFO_TITLEBAR);
+    CHECK_INT(info_hit(100, 60), UI_NONE);
     CHECK_INT(ui_hit(skin, 230, 64), UI_EQ_TOGGLE);
     CHECK_INT(ui_hit(skin, 60, 50), UI_VIS);
     CHECK_INT(ui_hit(skin, 140, 76), UI_SEEK);
@@ -335,12 +338,24 @@ static void test_hit_testing(const Skin *skin)
         classic.builtin[SKIN_PLEDIT] = 0;
         CHECK_INT(pl_hit(&classic, 264, 207), UI_NONE);
         CHECK_INT(pl_hit(&classic, 258, 225), UI_PL_RESIZE);
+
+        /* Its title bar is the classic 20 high; the built-in one is 14,
+         * like the other windows', which leaves room for one more row. */
+        pl_set_skin(&classic);
+        CHECK_INT(pl_hit(&classic, 100, 17), UI_PL_TITLEBAR);
+        CHECK_INT(pl_visible_rows(), 17);
+        CHECK_INT(pl_row_at(22), 0);
+        CHECK_INT(pl_row_at(45), 2);
+        CHECK_INT(pl_scroll_at(1000, 100), 83);
+        pl_set_skin(skin);
     }
-    CHECK_INT(pl_visible_rows(), 17);
-    CHECK_INT(pl_row_at(22), 0);
-    CHECK_INT(pl_row_at(45), 2);
+    CHECK_INT(pl_hit(skin, 100, 13), UI_PL_TITLEBAR);
+    CHECK_INT(pl_hit(skin, 100, 17), UI_PL_LIST);
+    CHECK_INT(pl_visible_rows(), 18);
+    CHECK_INT(pl_row_at(17), 0);
+    CHECK_INT(pl_row_at(39), 2);
     CHECK_INT(pl_scroll_at(0, 100), 0);
-    CHECK_INT(pl_scroll_at(1000, 100), 83);
+    CHECK_INT(pl_scroll_at(1000, 100), 82);
 
     CHECK_INT(jump_hit(268, 7), UI_JUMP_CLOSE);
     CHECK_INT(jump_hit(100, 7), UI_JUMP_TITLEBAR);

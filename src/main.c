@@ -1,6 +1,7 @@
 #include "audio.h"
 #include "cd.h"
 #include "cdnames.h"
+#include "codec.h"
 #include "config.h"
 #include "platform.h"
 #include "playlist.h"
@@ -11,6 +12,7 @@
 #include "ui.h"
 #include "util.h"
 
+#include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -35,6 +37,7 @@
 #define JUMP_OFFSET     20      /* where the dialogs first open, from the main window's corner */
 #define ABOUT_OFFSET    12
 #define URL_OFFSET      16
+#define INFO_OFFSET     14
 #define STREAM_TITLE_MS 500     /* how often a station is asked what it is playing */
 #define QUERY_MAX       128     /* characters compared when searching */
 #define TITLE_MAX       256
@@ -53,7 +56,7 @@ enum { REPEAT_OFF, REPEAT_LIST, REPEAT_TRACK };
 #define PL_MAX_W        (PL_MIN_W + 40 * PL_STEP_W)
 #define PL_MAX_H        (PL_MIN_H + 30 * PL_STEP_H)
 
-enum { WIN_MAIN, WIN_EQ, WIN_PL, WIN_JUMP, WIN_ABOUT, WIN_URL, WIN_COUNT };
+enum { WIN_MAIN, WIN_EQ, WIN_PL, WIN_JUMP, WIN_ABOUT, WIN_URL, WIN_INFO, WIN_COUNT };
 
 typedef struct {
     PlatWindow *plat;
@@ -74,6 +77,7 @@ static AppWindow wins[WIN_COUNT] = {
     [WIN_JUMP] = { .w = JUMP_W, .h = JUMP_H },
     [WIN_ABOUT] = { .w = ABOUT_W, .h = ABOUT_H },
     [WIN_URL] = { .w = URL_W, .h = URL_H },
+    [WIN_INFO] = { .w = INFO_W, .h = INFO_H },
 };
 static int scale = 100;         /* magnification in percent */
 static Skin skin;
@@ -147,12 +151,13 @@ enum {
     CMD_SORT_TITLE, CMD_SORT_FILENAME, CMD_SORT_PATH, CMD_REVERSE, CMD_RANDOMIZE,
     CMD_LIST_NEW, CMD_LIST_OPEN, CMD_LIST_SAVE, CMD_ABOUT, CMD_SKIN_LOAD,
     CMD_QUEUE_SELECTED, CMD_QUEUE_CLEAR, CMD_JUMP, CMD_OPEN_URL, CMD_PLAY_CD, CMD_ADD_CD, CMD_CD_NAMES,
+    CMD_PLAY_TRACK, CMD_QUEUE_TRACKS, CMD_DEQUEUE_TRACKS, CMD_FILE_INFO, CMD_SHOW_FOLDER,     /* a playlist track's menu */
     CMD_SIZE_FIRST = 1500,      /* + index into size_choices */
     CMD_PRESET_FIRST = 1600,    /* + index into presets */
     CMD_COLOR_FIRST = 1700,     /* + index into theme_presets */
     CMD_SKIN_FIRST = 2000       /* + index into skin_paths */
 };
-enum { MENU_MAIN, MENU_SKINS, MENU_SIZES, MENU_PRESETS, MENU_COLORS,
+enum { MENU_MAIN, MENU_SKINS, MENU_SIZES, MENU_PRESETS, MENU_COLORS, MENU_TRACK,
        MENU_ADD, MENU_REMOVE, MENU_SELECT, MENU_MISC, MENU_LIST };   /* the playlist's buttons, in order */
 
 static const int size_choices[] = { 100, 125, 150, 175, 200, 250, 300, 400 };
@@ -164,6 +169,8 @@ static const int size_choices[] = { 100, 125, 150, 175, 200, 250, 300, 400 };
 static PlatWindow *menu_win;
 static uint32_t *menu_fb;
 static MenuItem menu_items[MENU_MAX];
+static int menu_track = -1;     /* the playlist track a right click opened MENU_TRACK on */
+static InfoModel info_model;
 static char menu_labels[MENU_MAX][64];
 static int menu_count, menu_w, menu_h, menu_hover = -1, menu_sx, menu_sy;
 static char *skin_paths[SKIN_MAX];
@@ -732,6 +739,25 @@ static void queue_selected(void)
     queue_dirty = 1;
 }
 
+/* Puts the selected tracks that are not in the play queue at its end (in
+ * list order), or with `queue` 0 takes those that are out of it. */
+static void queue_selected_as(int queue)
+{
+    int i;
+
+    for (i = 0; i < playlist_count(); i++) {
+        const Track *track = playlist_get(i);
+
+        if (!track->selected)
+            continue;
+        if (queue && !track->queue)
+            playlist_queue_toggle(i);
+        else if (!queue && track->queue)
+            playlist_dequeue(i);
+    }
+    queue_dirty = 1;
+}
+
 /* Sorts, reverses or shuffles the list. The track being played keeps
  * playing; only its number changes. */
 static void reorder(int command)
@@ -829,6 +855,8 @@ static void set_skin(const char *path)
         full[0] = '\0';
     }
     snprintf(config.skin, sizeof config.skin, "%s", full);
+    pl_set_skin(&skin);     /* the playlist's title bar height goes with the skin */
+    clamp_scroll();
     redraw_all();
 }
 
@@ -1176,7 +1204,7 @@ static int apply_scale(void)
 static int create_windows(void)
 {
     static const char *const titles[WIN_COUNT] = {
-        "Amplitude", "Amplitude Equalizer", "Amplitude Playlist", "Jump to file", "About Amplitude", "Open location" };
+        "Amplitude", "Amplitude Equalizer", "Amplitude Playlist", "Jump to file", "About Amplitude", "Open location", "File info" };
     int i;
 
     for (i = 0; i < WIN_COUNT; i++) {
@@ -1611,6 +1639,31 @@ static void open_menu(int which)
             menu_add(theme_presets[i].name, CMD_COLOR_FIRST + i, (uint32_t)config.color == theme_presets[i].color);
             menu_items[menu_count - 1].swatch = theme_presets[i].color + 1;
         }
+    } else if (which == MENU_TRACK) {
+        /* For the selected tracks (a right click selects the one under it
+         * unless it already is). The queue items offer what applies. */
+        int can_queue = 0, can_dequeue = 0;
+
+        for (i = 0; i < playlist_count(); i++) {
+            const Track *track = playlist_get(i);
+
+            if (track->selected) {
+                can_queue |= !track->queue;
+                can_dequeue |= track->queue != 0;
+            }
+        }
+        menu_add("Play", CMD_PLAY_TRACK, 0);
+        if (can_queue)
+            menu_add("Add to queue (Q)", CMD_QUEUE_TRACKS, 0);
+        if (can_dequeue)
+            menu_add("Remove from queue (Q)", CMD_DEQUEUE_TRACKS, 0);
+        menu_add("File info...", CMD_FILE_INFO, 0);
+        /* A CD track or a station has no folder to show. */
+        if (playlist_get(menu_track) && !path_is_cd(playlist_get(menu_track)->path) &&
+            !path_is_url(playlist_get(menu_track)->path))
+            menu_add("Open containing folder", CMD_SHOW_FOLDER, 0);
+        menu_add(NULL, 0, 0);
+        menu_add("Remove from list (Del)", CMD_REMOVE_SELECTED, 0);
     } else if (which == MENU_ADD) {
         menu_add("Add files...", CMD_ADD_FILES, 0);
         menu_add("Add folder...", CMD_ADD_FOLDER, 0);
@@ -1710,6 +1763,101 @@ static void open_menu(int which)
 }
 
 /* --- Input ------------------------------------------------------------------ */
+
+static void info_add(const char *label, int lines, const char *format, ...)
+{
+    InfoModel *m = &info_model;
+    va_list args;
+
+    if (m->count == INFO_FIELDS)
+        return;
+    m->label[m->count] = label;
+    m->lines[m->count] = lines;
+    va_start(args, format);
+    vsnprintf(m->value[m->count], sizeof m->value[0], format, args);
+    va_end(args);
+    m->count++;
+}
+
+/* Opens the file info window on a track. What the audio engine knows of the
+ * track being played is taken from it; any other file is looked into, which
+ * for an MP3 whose length is not known yet means reading all of it. */
+static void show_info(int index)
+{
+    const Track *track = playlist_get(index);
+    int rate = 0, channels = 0, known, kbps = 0, is_cd, is_url;
+    double length;
+    long size;
+    char genre[64];
+
+    if (!track)
+        return;
+    is_cd = path_is_cd(track->path);
+    is_url = path_is_url(track->path);
+    length = track->length > 0 ? track->length : 0;
+    if (index == track_index && track_loaded) {
+        known = 1;
+        rate = audio_sample_rate();
+        channels = audio_channels();
+        if (!is_url)
+            length = audio_length();
+        else
+            kbps = audio_stream_bitrate();
+    } else {
+        known = !is_url && audio_probe(track->path, &rate, &channels, track->length >= 0 ? NULL : &length);
+        if (known && track->length < 0 && length > 0)
+            playlist_set_length(index, (int)length);
+    }
+    size = is_cd || is_url ? -1 : file_size(track->path);
+    if (!kbps && is_cd)
+        kbps = CD_RATE * 2 * 16 / 1000;
+    else if (!kbps && size > 0 && length > 0)
+        kbps = (int)((double)size * 8.0 / length / 1000.0 + 0.5);
+
+    memset(&info_model, 0, sizeof info_model);
+    info_model.separator_after = 1;
+    info_add("Title", 2, "%s", track->title);
+    info_add(is_url ? "Address" : "Path", 3, "%s", track->path);
+    info_model.keep_end[info_model.count - 1] = 1;     /* the end of a path names the file */
+    if (is_url && index == track_index && track_loaded && audio_stream_name()[0])
+        info_add("Station", 1, "%s", audio_stream_name());
+    info_add("Format", 1, "%s", codec_format_name(track->path));
+    if (length > 0) {
+        long s = (long)(length + 0.5);
+
+        if (s >= 3600)
+            info_add("Length", 1, "%ld:%02ld:%02ld", s / 3600, s / 60 % 60, s % 60);
+        else
+            info_add("Length", 1, "%ld:%02ld", s / 60, s % 60);
+    } else {
+        info_add("Length", 1, is_url ? "Endless (a stream)" : "Unknown");
+    }
+    if (kbps)
+        info_add("Bitrate", 1, is_cd || is_url ? "%d kbit/s" : "%d kbit/s (average)", kbps);
+    else
+        info_add("Bitrate", 1, "Unknown");
+    if (known && rate)
+        info_add("Sample rate", 1, "%d Hz", rate);
+    else
+        info_add("Sample rate", 1, "Unknown");
+    if (known && channels)
+        info_add("Channels", 1, channels == 1 ? "Mono" : channels == 2 ? "Stereo" : "%d", channels);
+    else
+        info_add("Channels", 1, "Unknown");
+    if (size >= 1024 * 1024)
+        info_add("File size", 1, "%.1f MB (%ld bytes)", size / (1024.0 * 1024.0), size);
+    else if (size >= 0)
+        info_add("File size", 1, "%.1f KB (%ld bytes)", size / 1024.0, size);
+    if (!is_cd && !is_url) {
+        tags_read_genre(track->path, genre, sizeof genre);
+        if (genre[0])
+            info_add("Genre", 1, "%s", genre);
+    }
+    if (!known && !is_url)
+        info_add("Note", 2, "The file could not be opened for reading.");
+    open_dialog(WIN_INFO, INFO_OFFSET);
+    wins[WIN_INFO].redraw = 1;
+}
 
 static void do_action(int element)
 {
@@ -1831,6 +1979,25 @@ static void do_action(int element)
         break;
     case CMD_QUEUE_SELECTED:
         queue_selected();
+        break;
+    case CMD_PLAY_TRACK:
+        if (playlist_get(menu_track))
+            play_track(menu_track);
+        break;
+    case CMD_QUEUE_TRACKS:
+    case CMD_DEQUEUE_TRACKS:
+        queue_selected_as(element == CMD_QUEUE_TRACKS);
+        break;
+    case CMD_FILE_INFO:
+        if (playlist_get(menu_track))
+            show_info(menu_track);
+        break;
+    case CMD_SHOW_FOLDER:
+        if (playlist_get(menu_track))
+            plat_show_in_folder(playlist_get(menu_track)->path);
+        break;
+    case UI_INFO_CLOSE:
+        set_window_visible(WIN_INFO, 0);
         break;
     case CMD_QUEUE_CLEAR:
         playlist_queue_clear();
@@ -2080,6 +2247,7 @@ static int hit_test(int win, int x, int y, int *slider)
     case WIN_JUMP: return jump_hit(x, y);
     case WIN_ABOUT: return about_hit(x, y);
     case WIN_URL: return url_hit(x, y);
+    case WIN_INFO: return info_hit(x, y);
     default:     return ui_hit(&skin, x, y);
     }
 }
@@ -2100,6 +2268,7 @@ static void track_mouse(const PlatEvent *ev)
     case UI_JUMP_TITLEBAR:
     case UI_ABOUT_TITLEBAR:
     case UI_URL_TITLEBAR:
+    case UI_INFO_TITLEBAR:
         update_drag(ev);
         break;
     case UI_VOLUME:
@@ -2205,6 +2374,10 @@ static void handle_event(const PlatEvent *ev)
         set_window_visible(WIN_ABOUT, 0);
         return;
     }
+    if (wins[WIN_INFO].visible && ev->type == PEV_KEY_DOWN && ev->key == PK_ESCAPE) {
+        set_window_visible(WIN_INFO, 0);
+        return;
+    }
 
     switch (ev->type) {
     case PEV_EXPOSE:
@@ -2272,7 +2445,8 @@ static void handle_event(const PlatEvent *ev)
             }
         }
         if (pressed == UI_TITLEBAR || pressed == UI_EQ_TITLEBAR || pressed == UI_PL_TITLEBAR ||
-            pressed == UI_JUMP_TITLEBAR || pressed == UI_ABOUT_TITLEBAR || pressed == UI_URL_TITLEBAR) {
+            pressed == UI_JUMP_TITLEBAR || pressed == UI_ABOUT_TITLEBAR || pressed == UI_URL_TITLEBAR ||
+            pressed == UI_INFO_TITLEBAR) {
             begin_drag(win, ev);
         } else if (pressed == UI_PL_LIST) {
             click_playlist_row(pl_scroll + pl_row_at(ev->y), ev->mods);
@@ -2289,9 +2463,23 @@ static void handle_event(const PlatEvent *ev)
         break;
     case PEV_MOUSE_UP:
         if (ev->button == 3) {
+            int row = win == WIN_PL && pl_hit(&skin, ev->x, ev->y) == UI_PL_LIST ? pl_scroll + pl_row_at(ev->y) : -1;
+
             menu_sx = ev->sx;
             menu_sy = ev->sy;
-            open_menu(MENU_MAIN);
+            if (playlist_get(row)) {
+                /* On a track: its own menu, for it and whatever else is
+                 * selected with it; a track outside the selection becomes
+                 * the selection, as in a file manager. */
+                if (!playlist_get(row)->selected) {
+                    playlist_select_range(row, row);
+                    pl_anchor = row;
+                }
+                pl_cursor = menu_track = row;
+                open_menu(MENU_TRACK);
+            } else {
+                open_menu(MENU_MAIN);
+            }
             break;
         }
         if (ev->button != 1)
@@ -2460,6 +2648,10 @@ static void render(void)
     if (wins[WIN_ABOUT].visible) {
         about_draw(wins[WIN_ABOUT].fb, scale, pressed);
         plat_window_present(wins[WIN_ABOUT].plat, wins[WIN_ABOUT].fb);
+    }
+    if (wins[WIN_INFO].visible) {
+        info_draw(wins[WIN_INFO].fb, scale, &info_model, pressed);
+        plat_window_present(wins[WIN_INFO].plat, wins[WIN_INFO].fb);
     }
     if (menu_win) {
         menu_draw(menu_fb, menu_w, menu_h, scale, menu_items, menu_count, menu_hover);

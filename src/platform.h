@@ -175,6 +175,9 @@ int  plat_clipboard_text(char *out, size_t out_size);
 
 /* Opens a web address in the user's browser. */
 void plat_open_url(const char *url);
+/* Opens the folder holding a file in the file manager, with the file
+ * selected where the system allows it. */
+void plat_show_in_folder(const char *path);
 /* Asks where to save a playlist. Returns 0 if cancelled. The name comes
  * back as typed, so it may lack an extension. */
 int  plat_save_file_dialog(char *out, size_t out_size);

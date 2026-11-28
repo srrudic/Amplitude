@@ -190,6 +190,19 @@ static void test_queue_background(void)
     CHECK(play_out(&length));
     CHECK(fabs(length - 1.2) < 0.01);
 
+    /* Looking into a file leaves what is playing alone. */
+    {
+        int rate = 0, channels = 0;
+        double probed = 0;
+
+        CHECK(audio_open(third));
+        CHECK(audio_probe(first, &rate, &channels, &probed));
+        CHECK(fabs(probed - 1.0) < 0.01);
+        CHECK(rate > 0 && channels > 0);
+        CHECK(fabs(audio_length() - 0.5) < 0.01);
+        CHECK(!audio_probe(test_path("missing.wav"), &rate, &channels, NULL));
+    }
+
     /* Shutting down while a file is being opened waits for it (checked by
      * the sanitizers: nothing is used after it is gone). */
     CHECK(audio_open(third));

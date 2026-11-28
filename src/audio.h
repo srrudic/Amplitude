@@ -49,6 +49,12 @@ int    audio_queue_next(const char *path);
 /* Returns 1 once after playback has moved on to the queued track. */
 int    audio_take_advanced(void);
 
+/* Looks into a file without playing it: the file's sample rate and channel
+ * count and, if `length` is given, its length in seconds (0 if unknown),
+ * which for some formats (MP3) means reading all of it. Independent of what
+ * is playing. Returns 0 if the file cannot be decoded. */
+int    audio_probe(const char *path, int *rate, int *channels, double *length);
+
 void   audio_set_volume(float volume);  /* 0.0 .. 1.0 */
 void   audio_set_balance(float balance);/* -1.0 (left) .. 1.0 (right) */
 /* Ten-band equaliser; preamp and band gains in dB (+-AUDIO_EQ_MAX_DB). */

@@ -590,21 +590,23 @@ static void paint_pledit(Canvas *c)
     int focused, pressed, i;
 
     gfx_rect(c, 0, 0, 280, 186, COL_BODY);
-    /* Title bar pieces: left corner, caption, filler, right corner */
+    /* Title bar pieces: left corner, caption, filler, right corner. In the
+     * classic sheet they are 20 high; the built-in look uses the top 14,
+     * the height of the other windows' title bars (see ui_playlist.c). */
     for (focused = 1; focused >= 0; focused--) {
-        int y = focused ? 0 : 21;
+        int y = focused ? 0 : 21, h = 14;
 
-        title_strip(c, 0, y, 25, 20, "", focused, -1);
-        gfx_vline(c, 0, y, 20, COL_LIGHT);
-        title_strip(c, 26, y, 100, 20, "", focused, -1);
-        gfx_rect(c, 26 + 20, y + 2, 60, 18, COL_TITLEBAR);
-        gfx_text(c, 26 + 26, y + 7, "PLAYLIST", focused ? COL_ACCENT : COL_LIGHT);
-        title_strip(c, 127, y, 25, 20, "", focused, -1);
-        title_strip(c, 153, y, 25, 20, "", focused, 14);
-        gfx_bevel(c, 153, y, 25, 20, COL_LIGHT, COL_DARK);
-        gfx_rect(c, 153, y + 2, 2, 18, COL_TITLEBAR);   /* keep only the top and right edges */
-        grip(c, 153, y + 8, 8);
-        gfx_hline(c, 153, y + 19, 24, COL_TITLEBAR);
+        title_strip(c, 0, y, 25, h, "", focused, -1);
+        gfx_vline(c, 0, y, h, COL_LIGHT);
+        title_strip(c, 26, y, 100, h, "", focused, -1);
+        gfx_rect(c, 26 + 20, y + 2, 60, h - 2, COL_TITLEBAR);
+        gfx_text(c, 26 + 26, y + 4, "PLAYLIST", focused ? COL_ACCENT : COL_LIGHT);
+        title_strip(c, 127, y, 25, h, "", focused, -1);
+        title_strip(c, 153, y, 25, h, "", focused, 14);
+        gfx_bevel(c, 153, y, 25, h, COL_LIGHT, COL_DARK);
+        gfx_rect(c, 153, y + 2, 2, h - 2, COL_TITLEBAR);    /* keep only the top and right edges */
+        grip(c, 153, y + h / 2 - 2, 8);
+        gfx_hline(c, 153, y + h - 1, 24, COL_TITLEBAR);
     }
     close_button(c, 52, 42, 1);
 

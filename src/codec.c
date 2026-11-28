@@ -39,6 +39,55 @@ int codec_open(const char *path, Codec *codec)
     return 0;
 }
 
+const char *codec_format_name(const char *path)
+{
+    unsigned char head[64];
+    FILE *f;
+    size_t got;
+
+    if (path_is_cd(path))
+        return "Audio CD";
+    if (path_is_url(path))
+        return "Internet stream";
+    f = plat_fopen(path, "rb");
+    if (!f)
+        return "Unknown";
+    memset(head, 0, sizeof head);
+    got = fread(head, 1, sizeof head, f);
+    fclose(f);
+    if (got < 16)
+        return "Unknown";
+    if (memcmp(head, "OggS", 4) == 0) {
+        if (memcmp(head + 28, "OpusHead", 8) == 0)
+            return "Ogg Opus";
+        if (memcmp(head + 29, "vorbis", 6) == 0)
+            return "Ogg Vorbis";
+        if (memcmp(head + 29, "FLAC", 4) == 0)
+            return "Ogg FLAC";
+        return "Ogg";
+    }
+    if (memcmp(head, "fLaC", 4) == 0)
+        return "FLAC";
+    if (memcmp(head, "RIFF", 4) == 0 && memcmp(head + 8, "WAVE", 4) == 0)
+        return "WAV";
+    if (memcmp(head + 4, "ftyp", 4) == 0)
+        return "MPEG-4 audio (AAC)";
+    if (path_has_extension(path, ".aac"))
+        return "AAC";
+    if (path_has_extension(path, ".mod"))
+        return "Module (MOD)";
+    if (path_has_extension(path, ".xm"))
+        return "Module (XM)";
+    if (path_has_extension(path, ".s3m"))
+        return "Module (S3M)";
+    if (path_has_extension(path, ".it"))
+        return "Module (IT)";
+    /* MP3: an ID3 tag, or straight away a frame header (11 bits set). */
+    if (memcmp(head, "ID3", 3) == 0 || (head[0] == 0xFF && (head[1] & 0xE0) == 0xE0))
+        return "MP3";
+    return "Unknown";
+}
+
 void codec_format_title(char *out, size_t size, const char *artist, const char *title)
 {
     if (artist && *artist && title && *title)

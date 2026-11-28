@@ -11,6 +11,7 @@
 #include <X11/keysym.h>
 
 #include <dirent.h>
+#include <fcntl.h>
 #include <limits.h>
 #include <locale.h>
 #include <poll.h>
@@ -1028,6 +1029,64 @@ void plat_open_url(const char *url)
     if (child == 0) {
         if (fork() == 0) {
             execlp("xdg-open", "xdg-open", url, (char *)NULL);
+            _exit(127);
+        }
+        _exit(0);
+    }
+    if (child > 0)
+        waitpid(child, NULL, 0);
+}
+
+void plat_show_in_folder(const char *path)
+{
+    static const char keep[] = "-._~/";
+    char uri[PATH_MAX * 3 + 16], dir[PATH_MAX], arg[sizeof uri + 16];
+    const unsigned char *p;
+    char *slash, *u = uri + 7;
+    pid_t child;
+
+    /* The file as a file:// URI, everything but the plainest characters
+     * escaped (a comma too, which would split dbus-send's array). */
+    memcpy(uri, "file://", 7);
+    for (p = (const unsigned char *)path; *p && u < uri + sizeof uri - 4; p++) {
+        if ((*p >= 'a' && *p <= 'z') || (*p >= 'A' && *p <= 'Z') || (*p >= '0' && *p <= '9') || strchr(keep, *p))
+            *u++ = (char)*p;
+        else
+            u += sprintf(u, "%%%02X", *p);
+    }
+    *u = '\0';
+    snprintf(arg, sizeof arg, "array:string:%s", uri);
+    snprintf(dir, sizeof dir, "%s", path);
+    slash = strrchr(dir, '/');
+    if (slash)
+        slash[slash == dir] = '\0';    /* keep the root's own slash */
+    else
+        snprintf(dir, sizeof dir, ".");
+
+    /* Most file managers (Nautilus, Dolphin, Nemo, Caja, ...) can be asked
+     * over D-Bus to show the file selected; failing that, the folder is
+     * opened by whatever opens folders. Forked twice, as in plat_open_url(). */
+    child = fork();
+    if (child == 0) {
+        if (fork() == 0) {
+            pid_t ask = fork();
+            int status;
+
+            if (ask == 0) {
+                int null = open("/dev/null", O_WRONLY);
+
+                if (null >= 0) {
+                    dup2(null, STDOUT_FILENO);
+                    dup2(null, STDERR_FILENO);
+                }
+                execlp("dbus-send", "dbus-send", "--session", "--print-reply", "--reply-timeout=3000",
+                       "--dest=org.freedesktop.FileManager1", "--type=method_call", "/org/freedesktop/FileManager1",
+                       "org.freedesktop.FileManager1.ShowItems", arg, "string:", (char *)NULL);
+                _exit(127);
+            }
+            if (ask > 0 && waitpid(ask, &status, 0) == ask && WIFEXITED(status) && WEXITSTATUS(status) == 0)
+                _exit(0);
+            execlp("xdg-open", "xdg-open", dir, (char *)NULL);
             _exit(127);
         }
         _exit(0);

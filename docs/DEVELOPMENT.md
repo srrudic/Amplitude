@@ -144,7 +144,7 @@ for the two symbols the library still references.
 
     main.c          application: windows, input, playback control, settings
       |
-      +-- ui.c, ui_eq.c, ui_playlist.c, ui_jump.c, ui_about.c, ui_dialog.c, ui_menu.c
+      +-- ui.c, ui_eq.c, ui_playlist.c, ui_jump.c, ui_about.c, ui_info.c, ui_dialog.c, ui_menu.c
       |       draw each window from a small "model" struct; hit testing
       |         |
       |         +-- skin.c / skin_default.c   sprites: bitmaps or drawing code
@@ -193,6 +193,7 @@ Rules that keep this manageable:
     src/ui_eq.c           equaliser window
     src/ui_playlist.c     playlist window
     src/ui_about.c        About window
+    src/ui_info.c         file info window
     src/ui_dialog.c       frame and title bar shared by the two small windows
     src/util.h            small shared helpers (paths, clamp, array length)
     src/mpris.c           Linux: media keys and controls over D-Bus (MPRIS)

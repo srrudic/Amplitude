@@ -46,6 +46,10 @@ int codec_open_aac_stream(CodecFeed feed, void *user, Codec *codec);     /* raw 
 int codec_open_vorbis_stream(CodecFeed feed, void *user, Codec *codec);
 int codec_open_opus_stream(CodecFeed feed, void *user, Codec *codec);
 
+/* A name for the kind of audio in a file, from its first bytes (or for a
+ * CD track or web address, from the path): "MP3", "Ogg Vorbis" and so on. */
+const char *codec_format_name(const char *path);
+
 /* "Artist - Title" from whichever of the two is given (either may be NULL). */
 void codec_format_title(char *out, size_t size, const char *artist, const char *title);
 

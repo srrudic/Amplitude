@@ -820,6 +820,29 @@ void plat_open_url(const char *url)
     ShellExecuteA(NULL, "open", url, NULL, NULL, SW_SHOWNORMAL);
 }
 
+void plat_show_in_folder(const char *path)
+{
+    typedef HINSTANCE (WINAPI *ExecFn)(HWND, LPCWSTR, LPCWSTR, LPCWSTR, LPCWSTR, INT);
+    ExecFn exec_wide = unicode_os() ? (ExecFn)(void (*)(void))optional("shell32.dll", "ShellExecuteW") : NULL;
+
+    /* Explorer opens the folder with the file selected (Windows 95 on). */
+    if (exec_wide) {
+        WCHAR wide[PATH_CHARS], args[PATH_CHARS + 16];
+
+        utf8_to_wide(path, wide, PATH_CHARS);
+        wcscpy(args, L"/select,\"");
+        wcscat(args, wide);
+        wcscat(args, L"\"");
+        exec_wide(NULL, L"open", L"explorer.exe", args, NULL, SW_SHOWNORMAL);
+    } else {
+        char ansi[PATH_CHARS * 2], args[sizeof ansi + 16];
+
+        utf8_to_ansi(path, ansi, sizeof ansi);
+        snprintf(args, sizeof args, "/select,\"%s\"", ansi);
+        ShellExecuteA(NULL, "open", "explorer.exe", args, NULL, SW_SHOWNORMAL);
+    }
+}
+
 int plat_save_file_dialog(char *out, size_t out_size)
 {
     typedef BOOL (WINAPI *SaveFn)(LPOPENFILENAMEW);

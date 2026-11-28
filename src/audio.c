@@ -581,30 +581,52 @@ static ma_result nothing_to_seek(ma_decoder *decoder, ma_int64 offset, ma_seek_o
     return MA_ERROR;
 }
 
-/* Opens a file into a slot the audio thread is not using. */
-static int open_slot(Slot *slot, const char *path)
+/* Sets up a decoder for a file, with a seek table of `seek_points` where
+ * the format needs one (MP3), and finds the file's own format. */
+static int init_decoder(ma_decoder *decoder, const char *path, ma_uint32 seek_points, int *rate, int *channels)
 {
     ma_decoder_config config = ma_decoder_config_init(OUT_FORMAT, OUT_CHANNELS, OUT_RATE);
     ma_format format;
-    ma_uint32 channels, rate;
+    ma_uint32 file_channels, file_rate;
 
     /* miniaudio tries our codecs first, then its built-in WAV/FLAC/MP3. */
     config.ppCustomBackendVTables = custom_backends;
     config.customBackendCount = sizeof custom_backends / sizeof custom_backends[0];
     config.pCustomBackendUserData = (void *)path;
-    config.seekPointCount = SEEK_POINTS;
+    config.seekPointCount = seek_points;
     /* A CD track is no file for miniaudio to open: only our codec, which
      * goes by the path alone, can do anything with it. */
-    if ((path_is_cd(path) ? ma_decoder_init(nothing_to_read, nothing_to_seek, NULL, &config, &slot->decoder)
-                          : ma_decoder_init_vfs(&file_vfs, path, &config, &slot->decoder)) != MA_SUCCESS)
+    if ((path_is_cd(path) ? ma_decoder_init(nothing_to_read, nothing_to_seek, NULL, &config, decoder)
+                          : ma_decoder_init_vfs(&file_vfs, path, &config, decoder)) != MA_SUCCESS)
         return 0;
 
-    slot->rate = OUT_RATE;
-    slot->channels = OUT_CHANNELS;
-    if (ma_data_source_get_data_format(slot->decoder.pBackend, &format, &channels, &rate, NULL, 0) == MA_SUCCESS) {
-        slot->rate = (int)rate;
-        slot->channels = (int)channels;
+    *rate = OUT_RATE;
+    *channels = OUT_CHANNELS;
+    if (ma_data_source_get_data_format(decoder->pBackend, &format, &file_channels, &file_rate, NULL, 0) == MA_SUCCESS) {
+        *rate = (int)file_rate;
+        *channels = (int)file_channels;
     }
+    return 1;
+}
+
+int audio_probe(const char *path, int *rate, int *channels, double *length)
+{
+    ma_decoder decoder;
+    ma_uint64 frames;
+
+    if (path_is_url(path) || !init_decoder(&decoder, path, 0, rate, channels))
+        return 0;
+    if (length)
+        *length = ma_decoder_get_length_in_pcm_frames(&decoder, &frames) == MA_SUCCESS ? (double)frames / OUT_RATE : 0;
+    ma_decoder_uninit(&decoder);
+    return 1;
+}
+
+/* Opens a file into a slot the audio thread is not using. */
+static int open_slot(Slot *slot, const char *path)
+{
+    if (!init_decoder(&slot->decoder, path, SEEK_POINTS, &slot->rate, &slot->channels))
+        return 0;
     if (ma_decoder_get_length_in_pcm_frames(&slot->decoder, &slot->length) != MA_SUCCESS)
         slot->length = 0;
     slot->loaded = 1;
