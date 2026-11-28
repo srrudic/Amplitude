@@ -76,7 +76,9 @@ drive mark 0  mark 2  drag 0 100 5 60 40  moved 0 60 40  moved 2 60 40  below 0 
 
 echo "--- playlist: resize, selection, removal"
 drive drag 2 268 225 50 58  size 2 325 290
-drive click 2 100 37 0  click 2 100 47 1  key 2 Delete 0         # rows 2 and 3 (shift-click), delete
+# Playlist rows are 10 high below the 14-high title bar (2 of padding):
+# row n (from 0) is centred at y = 21 + 10 * n.
+drive click 2 100 31 0  click 2 100 41 1  key 2 Delete 0         # rows 2 and 3 (shift-click), delete
 
 echo "--- menus: right click, outside click closes, ADD > folder"
 drive rclick 0 50 50 500 300  popup yes  menu 400 5  popup no
@@ -178,7 +180,7 @@ mkdir -p "$WORK/queue"
 "$MKWAV" "$WORK/queue/2 second.wav" 5 440 0
 "$MKWAV" "$WORK/queue/3 third.wav" 5 440 0
 start --scale 1 "$WORK/queue"
-drive click 2 100 47 0  key 2 q 0  wait 4500                # third row of the playlist, Q; then let the first end
+drive click 2 100 41 0  key 2 q 0  wait 4500                # third row of the playlist, Q; then let the first end
 quit
 ok "the third track followed the first" setting "track=2"
 
@@ -209,7 +211,7 @@ echo "--- with shuffle on, previous returns to the track played before"
 export XDG_CONFIG_HOME="$WORK/config-back"
 INI="$XDG_CONFIG_HOME/amplitude/amplitude.ini"
 start --scale 1 "$WORK/queue"
-drive key 0 s 0  click 2 100 47 0  key 2 q 0  key 0 b 0  wait 300  key 0 z 0  wait 300
+drive key 0 s 0  click 2 100 41 0  key 2 q 0  key 0 b 0  wait 300  key 0 z 0  wait 300
 quit
 ok "previous went back to the first track" setting "track=0"
 ok "shuffle was on" setting "shuffle=1"
