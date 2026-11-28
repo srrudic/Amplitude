@@ -117,7 +117,83 @@ static void test_gapless(void)
         sleep_ms(3);
     }
     audio_stop();
-    CHECK_INT(audio_queue_next(test_path("missing.wav")), 0);
+    CHECK_INT(audio_queue_next(NULL), 0);
+}
+
+/* Plays the loaded track to its end; returns 1 if it moved on to a queued
+ * one (then *length is that track's), 0 if it just finished. */
+static int play_out(double *length)
+{
+    int tick;
+
+    audio_play();
+    for (tick = 0; tick < 300; tick++) {    /* 10 ms steps */
+        sleep_ms(10);
+        if (audio_take_advanced()) {
+            *length = audio_length();
+            audio_stop();
+            audio_take_finished();
+            return 1;
+        }
+        if (audio_take_finished())
+            return 0;
+    }
+    CHECK(!"the track neither ended nor moved on");
+    return 0;
+}
+
+/* The queued track is opened in the background, so requests can overtake
+ * one another and the track being played can change meanwhile. */
+static void test_queue_background(void)
+{
+    const char *first = test_path("first.wav"), *second = test_path("second.wav");
+    const char *third = test_path("third.wav");
+    double length = 0;
+    int i;
+
+    test_write_wav(third, 0.5, 660, 60);
+
+    /* The latest request is the one handed over to, even one made while
+     * an earlier file is still being opened. */
+    CHECK(audio_open(first));
+    CHECK_INT(audio_queue_next(third), 1);
+    CHECK_INT(audio_queue_next(second), 1);
+    CHECK(play_out(&length));
+    CHECK(fabs(length - 1.2) < 0.01);
+
+    /* Cancelled, perhaps while being opened: the track just ends. */
+    CHECK(audio_open(third));
+    CHECK_INT(audio_queue_next(second), 1);
+    CHECK_INT(audio_queue_next(NULL), 0);
+    CHECK(!play_out(&length));
+
+    /* A file that cannot be opened is taken on, but never handed over to. */
+    CHECK(audio_open(third));
+    CHECK_INT(audio_queue_next(test_path("missing.wav")), 1);
+    CHECK(!play_out(&length));
+
+    /* Loading another track drops what was being prepared for the last. */
+    CHECK(audio_open(first));
+    CHECK_INT(audio_queue_next(second), 1);
+    CHECK(audio_open(third));
+    CHECK(!play_out(&length));
+    CHECK(fabs(audio_length() - 0.5) < 0.01);
+
+    /* Requests and loads in quick succession, then one that stands. */
+    for (i = 0; i < 50; i++) {
+        if (i % 7 == 0)
+            CHECK(audio_open(i % 2 ? first : third));
+        audio_queue_next(i % 3 == 0 ? NULL : i % 3 == 1 ? second : first);
+    }
+    CHECK(audio_open(third));
+    CHECK_INT(audio_queue_next(second), 1);
+    CHECK(play_out(&length));
+    CHECK(fabs(length - 1.2) < 0.01);
+
+    /* Shutting down while a file is being opened waits for it (checked by
+     * the sanitizers: nothing is used after it is gone). */
+    CHECK(audio_open(third));
+    CHECK_INT(audio_queue_next(second), 1);
 }
 
 int main(int argc, char **argv)
@@ -133,6 +209,7 @@ int main(int argc, char **argv)
     test_formats(media);
     test_transport();
     test_gapless();
+    test_queue_background();
     audio_shutdown();
     return test_end();
 }

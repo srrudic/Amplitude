@@ -39,8 +39,11 @@ const char *audio_stream_name(void);    /* the station's name, or "" */
 int    audio_stream_bitrate(void);
 
 /* Gapless playback: prepares `path` to start the instant the current track
- * ends (NULL cancels). Returns 1 if it was queued, 0 if not, and -1 if the
- * previously queued track has started and audio_take_advanced() must be
+ * ends (NULL cancels). The file is opened in the background, which can take
+ * a while: until it is ready, the current track ending is reported by
+ * audio_take_finished() as usual. A later call replaces an earlier one
+ * still being opened. Returns 1 if it is being queued, 0 if not, and -1 if
+ * the previously queued track has started and audio_take_advanced() must be
  * called first. */
 int    audio_queue_next(const char *path);
 /* Returns 1 once after playback has moved on to the queued track. */

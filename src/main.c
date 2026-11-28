@@ -44,6 +44,11 @@
 #define WHEEL_ROWS      3
 #define MAX_FOLDER_DEPTH 16
 #define HISTORY_MAX     256     /* tracks that "previous" can step back through in shuffle */
+/* The following track is opened for a gapless change this long before the
+ * current one ends: late enough that shuffling, queueing and the like
+ * mostly change the choice before any work is done, early enough for even
+ * a slow machine to have the file open in time. */
+#define QUEUE_LEAD_S    30
 enum { REPEAT_OFF, REPEAT_LIST, REPEAT_TRACK };
 #define PL_MAX_W        (PL_MIN_W + 40 * PL_STEP_W)
 #define PL_MAX_H        (PL_MIN_H + 30 * PL_STEP_H)
@@ -611,12 +616,24 @@ static int play_next(int by_itself)
     return 0;
 }
 
-/* Picks the following track and has the audio engine open it in advance,
- * so the change-over happens without a gap. */
+static void forget_queued(void);
+
+/* Picks the following track and has the audio engine open it in advance
+ * (in the background), so the change-over happens without a gap. That is
+ * left until the current track is near its end; until then the choice
+ * stays open, and a track prepared earlier (before a seek back, say) is
+ * let go, since it may no longer be the one that follows. */
 static void update_queue(void)
 {
-    int next = track_loaded ? next_track(1) : -1;
-    int result = audio_queue_next(next >= 0 ? playlist_get(next)->path : NULL);
+    int next, result;
+    double length = audio_length();
+
+    if (track_loaded && length > 0 && length - audio_position() > QUEUE_LEAD_S) {
+        forget_queued();
+        return;
+    }
+    next = track_loaded ? next_track(1) : -1;
+    result = audio_queue_next(next >= 0 ? playlist_get(next)->path : NULL);
 
     if (result < 0)
         return;     /* a hand-over just happened; retry once it is recorded */

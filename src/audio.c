@@ -70,6 +70,16 @@ typedef struct {
 static Slot slots[2];
 static int current;         /* index of the slot being played */
 static int queued;          /* the other slot holds the next track */
+/* The next track is opened by a thread of its own (see audio_queue_next):
+ * opening can take seconds on a slow machine, an MP3 being read from end
+ * to end. While `preparing` is set, that thread alone may touch the other
+ * slot, and `current` stays put, since it changes only while `queued` is
+ * set. A newer request waiting for the thread (`wanted`: a path, or NULL
+ * for none) is marked by `rewanted`; the thread takes it up once the file
+ * in hand is open. */
+static int preparing;
+static int rewanted;
+static char *wanted;
 static int advanced;        /* playback moved on to the queued track */
 static int state = AUDIO_STOPPED;
 static int finished;
@@ -614,12 +624,19 @@ static void close_slot(Slot *slot)
     slot->length = 0;
 }
 
+static void set_wanted(const char *path);
+
 static void close_all(void)
 {
     ma_device_stop(&device);
     ma_mutex_lock(&lock);
-    close_slot(&slots[0]);
-    close_slot(&slots[1]);
+    close_slot(&slots[current]);
+    /* A track being opened for later is now wrong; its thread is told so,
+     * and closes it itself. */
+    if (preparing)
+        set_wanted(NULL);
+    else
+        close_slot(&slots[current ^ 1]);
     queued = 0;
     advanced = 0;
     state = AUDIO_STOPPED;
@@ -631,9 +648,21 @@ static void close_all(void)
 
 void audio_shutdown(void)
 {
+    int busy = 1;
+
     if (!have_lock)
         return;
     close_all();
+    /* The preparing thread uses the lock and the slot: wait until it is done. */
+    while (busy) {
+        ma_mutex_lock(&lock);
+        busy = preparing;
+        ma_mutex_unlock(&lock);
+        if (busy)
+            plat_sleep_ms(10);
+    }
+    free(wanted);
+    wanted = NULL;
     if (have_device)
         ma_device_uninit(&device);
     ma_mutex_uninit(&lock);
@@ -752,9 +781,59 @@ int audio_stream_bitrate(void)
     return slot->measured_kbps;
 }
 
+/* Replaces the request waiting for the preparing thread (NULL: none).
+ * Under the lock. Without the memory for the path it asks for none. */
+static void set_wanted(const char *path)
+{
+    size_t size = path ? strlen(path) + 1 : 0;
+
+    free(wanted);
+    wanted = size ? malloc(size) : NULL;
+    if (wanted)
+        memcpy(wanted, path, size);
+    rewanted = 1;
+}
+
+/* The preparing thread: opens the requested file into the other slot and
+ * queues it, unless a newer request arrived meanwhile, in which case that
+ * one is opened instead. */
+static void prepare(void *arg)
+{
+    (void)arg;
+    ma_mutex_lock(&lock);
+    while (rewanted) {
+        char *path = wanted;
+        Slot *other = &slots[current ^ 1];
+        int ok;
+
+        wanted = NULL;
+        rewanted = 0;
+        ma_mutex_unlock(&lock);
+        ok = path && open_slot(other, path);
+        free(path);
+        ma_mutex_lock(&lock);
+        if (rewanted) {
+            /* Overtaken. Closing needs no lock: the slot is still ours. */
+            ma_mutex_unlock(&lock);
+            if (ok)
+                close_slot(other);
+            ma_mutex_lock(&lock);
+        } else if (ok) {
+            queued = 1;
+        }
+    }
+    preparing = 0;
+    ma_mutex_unlock(&lock);
+}
+
 int audio_queue_next(const char *path)
 {
     Slot *other;
+
+    /* Streams take no part in gapless hand-overs: one cannot be opened
+     * ahead of time, and a station does not end. */
+    if (path && (path_is_url(path) || slots[current].stream || !slots[current].loaded))
+        path = NULL;
 
     /* Once `queued` is clear the audio thread leaves the other slot alone. */
     ma_mutex_lock(&lock);
@@ -765,18 +844,35 @@ int audio_queue_next(const char *path)
         return -1;
     }
     queued = 0;
+    if (preparing) {
+        /* The thread takes this up once it has opened the file in hand. */
+        set_wanted(path);
+        ma_mutex_unlock(&lock);
+        return path != NULL;
+    }
     other = &slots[current ^ 1];
     ma_mutex_unlock(&lock);
 
     close_slot(other);      /* a cancelled track, or the one that just finished */
-    /* Streams take no part in gapless hand-overs: one cannot be opened
-     * ahead of time, and a station does not end. */
-    if (!path || path_is_url(path) || slots[current].stream || !slots[current].loaded || !open_slot(other, path))
+    if (!path)
         return 0;
 
     ma_mutex_lock(&lock);
-    /* If the current track ended meanwhile, `other` is still the right slot:
-     * `current` only ever changes while `queued` is set. */
+    set_wanted(path);
+    preparing = 1;
+    ma_mutex_unlock(&lock);
+    if (plat_thread_start(prepare, NULL))
+        return 1;
+    /* No thread to be had: open it here and now, as before. */
+    ma_mutex_lock(&lock);
+    free(wanted);
+    wanted = NULL;
+    rewanted = 0;
+    preparing = 0;
+    ma_mutex_unlock(&lock);
+    if (!open_slot(other, path))
+        return 0;
+    ma_mutex_lock(&lock);
     queued = 1;
     ma_mutex_unlock(&lock);
     return 1;
