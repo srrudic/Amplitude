@@ -611,9 +611,13 @@ static void paint_pledit(Canvas *c)
     /* Side borders; the right one carries the scrollbar track */
     gfx_vline(c, 0, 42, 29, COL_LIGHT);
     gfx_rect(c, 31 + 4, 42, 10, 29, COL_LCD_BG);
-    gfx_bevel(c, 31, 41, 20, 31, COL_BODY, COL_DARK);
-    gfx_hline(c, 31, 70, 20, COL_BODY);
-    gfx_rect(c, 31 + 4, 69, 10, 2, COL_LCD_BG);
+    {
+        Canvas saved = *c;
+
+        gfx_intersect_clip(c, 31, 42, 20, 29);
+        gfx_bevel(c, 31, 40, 20, 33, COL_BODY, COL_DARK);
+        *c = saved;
+    }
     for (pressed = 0; pressed <= 1; pressed++) {
         button(c, 52 + pressed * 9, 53, 8, 18, pressed);
         gfx_rect(c, 52 + pressed * 9 + 2, 61, 4, 2, COL_ACCENT);
