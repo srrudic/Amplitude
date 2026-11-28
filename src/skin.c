@@ -86,9 +86,48 @@ static void copy_sprite(Canvas *c, CachedSprite *sprite, int x0, int y0, int to_
     }
 }
 
+/* Drops the remembered sprites if they were made for another scale or
+ * colour, then looks for one. */
+static CachedSprite *cache_find(const Canvas *c, int sheet, int sx, int sy, int w, int h, int phase_x, int phase_y)
+{
+    int i;
+
+    if (cache_scale != c->scale || cache_color != theme_get()->base) {
+        skin_cache_clear();
+        cache_scale = c->scale;
+        cache_color = theme_get()->base;
+    }
+    for (i = 0; i < cache_count && !skin_cache_disabled; i++) {
+        CachedSprite *e = &cache[i];
+
+        if (e->sheet == sheet && e->sx == sx && e->sy == sy && e->w == w && e->h == h &&
+            e->phase_x == phase_x && e->phase_y == phase_y)
+            return e;
+    }
+    return NULL;
+}
+
+static int cache_has_room(long pixels)
+{
+    return !skin_cache_disabled && cache_count < CACHE_SLOTS && cache_pixels + pixels <= CACHE_MAX_PIXELS;
+}
+
+static void cache_keep(CachedSprite *sprite, int sheet, int sx, int sy, int w, int h, int phase_x, int phase_y)
+{
+    sprite->sheet = sheet;
+    sprite->sx = sx;
+    sprite->sy = sy;
+    sprite->w = w;
+    sprite->h = h;
+    sprite->phase_x = phase_x;
+    sprite->phase_y = phase_y;
+    cache_count++;
+    cache_pixels += (long)sprite->real_w * sprite->real_h;
+}
+
 void skin_blit(Canvas *c, const Skin *skin, int sheet, int sx, int sy, int w, int h, int dx, int dy)
 {
-    int x0, y0, x1, y1, phase_x, phase_y, i;
+    int x0, y0, x1, y1, phase_x, phase_y;
     CachedSprite *sprite = NULL;
     Canvas saved;
 
@@ -96,27 +135,17 @@ void skin_blit(Canvas *c, const Skin *skin, int sheet, int sx, int sy, int w, in
         gfx_blit(c, &skin->sheet[sheet], sx, sy, w, h, dx, dy);
         return;
     }
-    if (cache_scale != c->scale || cache_color != theme_get()->base) {
-        skin_cache_clear();
-        cache_scale = c->scale;
-        cache_color = theme_get()->base;
-    }
     gfx_real_rect(c, dx, dy, w, h, &x0, &y0, &x1, &y1);
     phase_x = phase(c->ox + dx - sx, c->scale);
     phase_y = phase(c->oy + dy - sy, c->scale);
-    for (i = 0; i < cache_count && !skin_cache_disabled; i++) {
-        const CachedSprite *e = &cache[i];
-
-        if (e->sheet == sheet && e->sx == sx && e->sy == sy && e->w == w && e->h == h &&
-            e->phase_x == phase_x && e->phase_y == phase_y) {
-            copy_sprite(c, &cache[i], x0, y0, 1);
-            return;
-        }
+    if ((sprite = cache_find(c, sheet, sx, sy, w, h, phase_x, phase_y)) != NULL) {
+        copy_sprite(c, sprite, x0, y0, 1);
+        return;
     }
     /* Not seen before. It can be kept if all of it is about to be drawn,
      * which is so unless the caller's clip cuts into it. */
-    if (!skin_cache_disabled && cache_count < CACHE_SLOTS && x1 > x0 && y1 > y0 && x0 >= c->clip_x0 && y0 >= c->clip_y0 &&
-        x1 <= c->clip_x1 && y1 <= c->clip_y1 && cache_pixels + (long)(x1 - x0) * (y1 - y0) <= CACHE_MAX_PIXELS) {
+    if (x1 > x0 && y1 > y0 && x0 >= c->clip_x0 && y0 >= c->clip_y0 && x1 <= c->clip_x1 && y1 <= c->clip_y1 &&
+        cache_has_room((long)(x1 - x0) * (y1 - y0))) {
         sprite = &cache[cache_count];
         sprite->px = malloc(sizeof(uint32_t) * (size_t)(x1 - x0) * (size_t)(y1 - y0));
         if (!sprite->px)
@@ -134,19 +163,49 @@ void skin_blit(Canvas *c, const Skin *skin, int sheet, int sx, int sy, int w, in
     *c = saved;
 
     if (sprite) {
-        sprite->sheet = sheet;
-        sprite->sx = sx;
-        sprite->sy = sy;
-        sprite->w = w;
-        sprite->h = h;
-        sprite->phase_x = phase_x;
-        sprite->phase_y = phase_y;
         sprite->real_w = x1 - x0;
         sprite->real_h = y1 - y0;
         copy_sprite(c, sprite, x0, y0, 0);
-        cache_count++;
-        cache_pixels += (long)sprite->real_w * sprite->real_h;
+        cache_keep(sprite, sheet, sx, sy, w, h, phase_x, phase_y);
     }
+}
+
+void skin_blit_real(Canvas *c, const Skin *skin, int sheet, int sx, int sy, int w, int h, int rx, int ry)
+{
+    int x0, y0, unused_x, unused_y;
+    CachedSprite *sprite, scratch;
+    Canvas own;
+
+    if (!skin->builtin[sheet]) {
+        gfx_blit_real(c, &skin->sheet[sheet], sx, sy, w, h, rx, ry);
+        return;
+    }
+    gfx_real_rect(c, 0, 0, 0, 0, &x0, &y0, &unused_x, &unused_y);
+    x0 += rx;
+    y0 += ry;
+    /* Painted as if its corner fell on a whole real pixel, which is what a
+     * skin_blit() to such a place would remember too. */
+    if ((sprite = cache_find(c, sheet, sx, sy, w, h, 0, 0)) != NULL) {
+        copy_sprite(c, sprite, x0, y0, 1);
+        return;
+    }
+    sprite = cache_has_room((long)GFX_SCALED(w, c->scale) * GFX_SCALED(h, c->scale)) ? &cache[cache_count] : &scratch;
+    sprite->real_w = GFX_SCALED(w, c->scale);
+    sprite->real_h = GFX_SCALED(h, c->scale);
+    if (sprite->real_w <= 0 || sprite->real_h <= 0)
+        return;
+    sprite->px = calloc((size_t)sprite->real_w * (size_t)sprite->real_h, sizeof(uint32_t));
+    if (!sprite->px)
+        return;
+    gfx_init(&own, sprite->px, w, h, c->scale);
+    own.ox = -sx;
+    own.oy = -sy;
+    skin_paint_builtin(&own, sheet);
+    copy_sprite(c, sprite, x0, y0, 1);
+    if (sprite == &scratch)
+        free(scratch.px);
+    else
+        cache_keep(sprite, sheet, sx, sy, w, h, 0, 0);
 }
 
 void skin_free(Skin *skin)

@@ -55,6 +55,9 @@ void skin_free(Skin *skin);
 
 /* Draws the w*h sprite at (sx, sy) of a sheet to (dx, dy) on the canvas. */
 void skin_blit(Canvas *c, const Skin *skin, int sheet, int sx, int sy, int w, int h, int dx, int dy);
+/* The same at real pixel rx, ry from the canvas origin, always
+ * GFX_SCALED(w) x GFX_SCALED(h) real pixels big (see gfx_blit_real()). */
+void skin_blit_real(Canvas *c, const Skin *skin, int sheet, int sx, int sy, int w, int h, int rx, int ry);
 /* Paints a whole built-in sheet with its top left corner at the canvas origin. */
 void skin_paint_builtin(Canvas *c, int sheet);
 /* Forgets the remembered sprites of the built-in skin (see skin.c). Happens

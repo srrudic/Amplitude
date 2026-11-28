@@ -120,10 +120,13 @@ void eq_draw(uint32_t *framebuffer, int scale, const Skin *skin, const EqModel *
         float v = m->sliders[i];
         int frame = (int)((v + 1) / 2 * (SLIDER_FRAMES - 1) + 0.5f);
         int held = m->pressed == UI_EQ_SLIDER && m->pressed_slider == i;
+        int travel = GFX_SCALED(SLIDER_Y + THUMB_TRAVEL, c->scale) - GFX_SCALED(SLIDER_Y, c->scale);
 
         skin_blit(c, skin, SKIN_EQMAIN, 13 + (frame % 14) * 15, 164 + (frame / 14) * 65, SLIDER_W, SLIDER_H,
                  slider_x(i), SLIDER_Y);
-        skin_blit(c, skin, SKIN_EQMAIN, 0, held ? 176 : 164, THUMB_SIZE, THUMB_SIZE, slider_x(i) + 1,
-                 SLIDER_Y + (int)((1 - v) / 2 * THUMB_TRAVEL + 0.5f));
+        /* Placed in real pixels so that it keeps its size wherever it is. */
+        skin_blit_real(c, skin, SKIN_EQMAIN, 0, held ? 176 : 164, THUMB_SIZE, THUMB_SIZE,
+                       GFX_SCALED(slider_x(i) + 1, c->scale),
+                       GFX_SCALED(SLIDER_Y, c->scale) + (int)((1 - v) / 2 * (float)travel + 0.5f));
     }
 }

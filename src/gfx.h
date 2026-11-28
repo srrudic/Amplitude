@@ -109,5 +109,10 @@ int  gfx_utext_real_width(int scale, const GfxFont *font, const char *text);
  * canvas scale: pixels are replicated at whole factors and averaged by area
  * at fractional ones. */
 void gfx_blit(Canvas *c, const Bitmap *src, int sx, int sy, int w, int h, int dx, int dy);
+/* The same, but placed at real pixel rx, ry from the canvas origin and
+ * always GFX_SCALED(w) x GFX_SCALED(h) real pixels big, wherever it lands:
+ * for things that move, such as slider thumbs, which gfx_blit() would make
+ * a pixel wider at some places than at others. */
+void gfx_blit_real(Canvas *c, const Bitmap *src, int sx, int sy, int w, int h, int rx, int ry);
 
 #endif

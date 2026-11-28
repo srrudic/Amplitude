@@ -562,25 +562,12 @@ static void sample(int i, int src, int dst, int *first, unsigned *weight)
     *weight = end <= boundary || *first + 1 >= src ? 0 : (unsigned)((end - boundary) * 256 / src);
 }
 
-void gfx_blit(Canvas *c, const Bitmap *src, int sx, int sy, int w, int h, int dx, int dy)
+/* Draws a w*h region of src (already cut to fit it) into the real
+ * rectangle x0, y0, rw, rh, leaving out what the clip excludes. */
+static void blit_to(Canvas *c, const Bitmap *src, int sx, int sy, int w, int h, int x0, int y0, int rw, int rh)
 {
-    int x0, y0, x1, y1, rw, rh, x, y;
+    int x1, y1, x, y;
 
-    if (!src->px || sx < 0 || sy < 0)
-        return;
-    if (sx + w > src->w)
-        w = src->w - sx;
-    if (sy + h > src->h)
-        h = src->h - sy;
-    if (w <= 0 || h <= 0)
-        return;
-
-    /* The sprite's place on screen, then the part of it inside the clip. */
-    x0 = real(c, c->ox + dx);
-    y0 = real(c, c->oy + dy);
-    rw = real(c, c->ox + dx + w) - x0;
-    rh = real(c, c->oy + dy + h) - y0;
-    x0 += c->shift_x;
     x1 = x0 + rw < c->clip_x1 ? x0 + rw : c->clip_x1;
     y1 = y0 + rh < c->clip_y1 ? y0 + rh : c->clip_y1;
 
@@ -611,4 +598,36 @@ void gfx_blit(Canvas *c, const Bitmap *src, int sx, int sy, int w, int h, int dx
             out[x] = p;
         }
     }
+}
+
+/* Cuts a region to what src has; returns 0 if nothing is left. */
+static int fit_region(const Bitmap *src, int sx, int sy, int *w, int *h)
+{
+    if (!src->px || sx < 0 || sy < 0)
+        return 0;
+    if (sx + *w > src->w)
+        *w = src->w - sx;
+    if (sy + *h > src->h)
+        *h = src->h - sy;
+    return *w > 0 && *h > 0;
+}
+
+void gfx_blit(Canvas *c, const Bitmap *src, int sx, int sy, int w, int h, int dx, int dy)
+{
+    int x0, y0;
+
+    if (!fit_region(src, sx, sy, &w, &h))
+        return;
+    x0 = real(c, c->ox + dx);
+    y0 = real(c, c->oy + dy);
+    blit_to(c, src, sx, sy, w, h, x0 + c->shift_x, y0,
+            real(c, c->ox + dx + w) - x0, real(c, c->oy + dy + h) - y0);
+}
+
+void gfx_blit_real(Canvas *c, const Bitmap *src, int sx, int sy, int w, int h, int rx, int ry)
+{
+    if (!fit_region(src, sx, sy, &w, &h))
+        return;
+    blit_to(c, src, sx, sy, w, h, real(c, c->ox) + rx + c->shift_x, real(c, c->oy) + ry,
+            GFX_SCALED(w, c->scale), GFX_SCALED(h, c->scale));
 }

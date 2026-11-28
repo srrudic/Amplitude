@@ -121,6 +121,17 @@ static int thumb_x(int element, float value)
     return r->x + (int)(value * (float)(r->w - thumb_width(element)) + 0.5f);
 }
 
+/* Where a thumb's left edge is, in real pixels, at `value`: it travels a
+ * real pixel at a time, and its real width stays GFX_SCALED(thumb_width()). */
+static int thumb_real_x(int scale, int element, float value)
+{
+    const Rect *r = &rects[element];
+    int left = GFX_SCALED(r->x, scale);
+    int travel = GFX_SCALED(r->x + r->w, scale) - left - GFX_SCALED(thumb_width(element), scale);
+
+    return left + (int)(value * (float)travel + 0.5f);
+}
+
 static void sprite(Canvas *c, const Skin *skin, int sheet, int sx, int sy, int element)
 {
     const Rect *r = &rects[element];
@@ -442,8 +453,8 @@ static void draw_slider(Canvas *c, const Skin *skin, int element, int sheet, int
         gfx_rect(c, thumb < centre ? thumb : centre, r->y + 5, abs(thumb - centre), 3, skin->slider_fill);
     }
     if (bmp->h > SLIDER_THUMB_Y)
-        skin_blit(c, skin, sheet, pressed ? 0 : 15, SLIDER_THUMB_Y, SLIDER_THUMB_W, 11,
-                 thumb_x(element, thumb_pos), r->y + 1);
+        skin_blit_real(c, skin, sheet, pressed ? 0 : 15, SLIDER_THUMB_Y, SLIDER_THUMB_W, 11,
+                       thumb_real_x(c->scale, element, thumb_pos), GFX_SCALED(r->y + 1, c->scale));
 }
 
 /* Paints the main window, or as much of it as the canvas lets through. */
@@ -503,8 +514,9 @@ static void draw_main(Canvas *c, const Skin *skin, const UiModel *m)
 
     sprite(c, skin, SKIN_POSBAR, 0, 0, UI_SEEK);
     if (m->loaded && m->length > 0)
-        skin_blit(c, skin, SKIN_POSBAR, m->pressed == UI_SEEK ? 278 : 248, 0, SEEK_THUMB_W, 10,
-                 thumb_x(UI_SEEK, (float)(m->position / m->length)), rects[UI_SEEK].y);
+        skin_blit_real(c, skin, SKIN_POSBAR, m->pressed == UI_SEEK ? 278 : 248, 0, SEEK_THUMB_W, 10,
+                       thumb_real_x(c->scale, UI_SEEK, (float)(m->position / m->length)),
+                       GFX_SCALED(rects[UI_SEEK].y, c->scale));
 
     for (i = UI_PREV; i <= UI_NEXT; i++)
         sprite(c, skin, SKIN_CBUTTONS, cbutton_x[i - UI_PREV], m->pressed == i ? 18 : 0, i);
@@ -603,7 +615,7 @@ void ui_update(uint32_t *framebuffer, int scale, const Skin *skin, const UiModel
     Canvas canvas;
     uint64_t marquee = (uint64_t)m->ticks * 1000 / (uint64_t)ui_marquee_frame_us(scale);
     int second = (int)m->position, blink = m->state == AUDIO_PAUSED && (m->ticks / UI_BLINK_MS) % 2;
-    int thumb = m->loaded && m->length > 0 ? thumb_x(UI_SEEK, (float)(m->position / m->length)) : -1;
+    int thumb = m->loaded && m->length > 0 ? thumb_real_x(scale, UI_SEEK, (float)(m->position / m->length)) : -1;
     int x0, y0, x1, y1;
 
     /* Everything that is not one of the parts. (Copied and compared as
