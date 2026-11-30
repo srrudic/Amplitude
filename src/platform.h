@@ -169,6 +169,10 @@ void plat_net_close(PlatConn *conn);
  * none could be started. */
 int  plat_thread_start(void (*fn)(void *), void *arg);
 void plat_sleep_ms(int ms);
+/* Gives way to all other threads (1), or goes back to normal (0), for the
+ * calling thread. Take no lock that others need while giving way. Does
+ * nothing on Linux, whose scheduler is fair to the other threads anyway. */
+void plat_thread_give_way(int on);
 
 /* Text on the clipboard as UTF-8, for pasting. Returns 0 if there is none. */
 int  plat_clipboard_text(char *out, size_t out_size);

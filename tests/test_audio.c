@@ -144,13 +144,15 @@ static int play_out(double *length)
 
 /* The queued track is opened in the background, so requests can overtake
  * one another and the track being played can change meanwhile. */
-static void test_queue_background(void)
+static void test_queue_background(const char *media)
 {
     const char *first = test_path("first.wav"), *second = test_path("second.wav");
     const char *third = test_path("third.wav");
     double length = 0;
+    char mp3[1024];
     int i;
 
+    snprintf(mp3, sizeof mp3, "%s/sfx.mp3", media);
     test_write_wav(third, 0.5, 660, 60);
 
     /* The latest request is the one handed over to, even one made while
@@ -203,6 +205,41 @@ static void test_queue_background(void)
         CHECK(!audio_probe(test_path("missing.wav"), &rate, &channels, NULL));
     }
 
+    /* An MP3 is read from end to end when opened, which the background does
+     * in small steps. The result must be whole, and play and wind as usual. */
+    {
+        const char *longer = test_path("longer.mp3");
+        double expected = 0, probed = 0;
+        int rate, channels, copies;
+        char data[8192];
+        FILE *in = fopen(mp3, "rb"), *out = fopen(longer, "wb");
+        size_t size = in ? fread(data, 1, sizeof data, in) : 0;
+
+        CHECK(in && out && size > 0);
+        for (copies = 0; out && copies < 400; copies++)
+            fwrite(data, 1, size, out);
+        if (in)
+            fclose(in);
+        if (out)
+            fclose(out);
+        CHECK(audio_probe(longer, &rate, &channels, &expected));
+        CHECK(expected > 10);
+        CHECK(audio_open(first));
+        CHECK_INT(audio_queue_next(longer), 1);
+        CHECK(play_out(&probed));
+        CHECK(fabs(probed - expected) < 0.01);
+        audio_seek(expected / 2);
+        CHECK(fabs(audio_position() - expected / 2) < 0.1);
+
+        /* Given up part way, it makes room for the next request at once. */
+        CHECK(audio_open(first));
+        CHECK_INT(audio_queue_next(longer), 1);
+        sleep_ms(5);
+        CHECK_INT(audio_queue_next(second), 1);
+        CHECK(play_out(&probed));
+        CHECK(fabs(probed - 1.2) < 0.01);
+    }
+
     /* Shutting down while a file is being opened waits for it (checked by
      * the sanitizers: nothing is used after it is gone). */
     CHECK(audio_open(third));
@@ -222,7 +259,7 @@ int main(int argc, char **argv)
     test_formats(media);
     test_transport();
     test_gapless();
-    test_queue_background();
+    test_queue_background(media);
     audio_shutdown();
     return test_end();
 }

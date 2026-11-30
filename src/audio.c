@@ -29,6 +29,14 @@
  * for a long track and was heard as a stutter. The table is made when the
  * file is opened, at the cost of one more quick pass over it. */
 #define SEEK_POINTS  256
+/* Opening the next track in the background gives way to everything else:
+ * after each read it sleeps for as long as it has just worked. On one slow
+ * processor it would otherwise take every other time slice, and the windows
+ * would stutter. A low priority alone does not prevent that where the disk
+ * is read by the processor itself (PIO), inside the driver. After
+ * PACE_LIMIT_MS the file is wanted more than smoothness, so it hurries. */
+#define PACE_LIMIT_MS     15000
+#define PACE_MAX_SLEEP_MS 50
 /* Streams. Playback starts once about two seconds of audio are buffered,
  * pauses to refill when less than one device period's worth is left, and
  * resumes at one second's worth. */
@@ -338,6 +346,54 @@ static ma_vfs_callbacks file_vfs = {
     vfs_open, NULL, vfs_close, vfs_read, NULL, vfs_seek, vfs_tell, vfs_info
 };
 
+/* The same for the preparing thread while it opens a file (and only then:
+ * see open_slot()). Used by that thread alone. */
+static uint32_t pace_started, pace_woke;
+static int pace_over;
+
+static void pace_begin(void)
+{
+    pace_started = pace_woke = plat_ticks_ms();
+    pace_over = 0;
+    plat_thread_give_way(1);
+}
+
+static void pace_end(void)
+{
+    plat_thread_give_way(0);
+}
+
+static ma_result vfs_read_paced(ma_vfs *vfs, ma_vfs_file file, void *dst, size_t size, size_t *bytes_read)
+{
+    ma_result result;
+    uint32_t now, worked;
+
+    /* Overtaken by a newer request, so whatever comes of this is thrown
+     * away: end the file here, and with it the scan. */
+    if (__atomic_load_n(&rewanted, __ATOMIC_RELAXED)) {
+        if (bytes_read)
+            *bytes_read = 0;
+        return MA_AT_END;
+    }
+    result = vfs_read(vfs, file, dst, size, bytes_read);
+    if (pace_over)
+        return result;
+    now = plat_ticks_ms();
+    if (now - pace_started >= PACE_LIMIT_MS) {
+        pace_over = 1;
+        plat_thread_give_way(0);
+        return result;
+    }
+    worked = now - pace_woke;
+    plat_sleep_ms(worked < 1 ? 1 : worked > PACE_MAX_SLEEP_MS ? PACE_MAX_SLEEP_MS : (int)worked);
+    pace_woke = plat_ticks_ms();
+    return result;
+}
+
+static ma_vfs_callbacks paced_vfs = {
+    vfs_open, NULL, vfs_close, vfs_read_paced, NULL, vfs_seek, vfs_tell, vfs_info
+};
+
 /* --- Streams -----------------------------------------------------------------
  * A web address is fetched by a Stream (stream.c) into a buffer, and the
  * decoder reads from that buffer through these callbacks. The audio thread
@@ -583,7 +639,8 @@ static ma_result nothing_to_seek(ma_decoder *decoder, ma_int64 offset, ma_seek_o
 
 /* Sets up a decoder for a file, with a seek table of `seek_points` where
  * the format needs one (MP3), and finds the file's own format. */
-static int init_decoder(ma_decoder *decoder, const char *path, ma_uint32 seek_points, int *rate, int *channels)
+static int init_decoder(ma_decoder *decoder, ma_vfs_callbacks *vfs, const char *path, ma_uint32 seek_points,
+                        int *rate, int *channels)
 {
     ma_decoder_config config = ma_decoder_config_init(OUT_FORMAT, OUT_CHANNELS, OUT_RATE);
     ma_format format;
@@ -597,7 +654,7 @@ static int init_decoder(ma_decoder *decoder, const char *path, ma_uint32 seek_po
     /* A CD track is no file for miniaudio to open: only our codec, which
      * goes by the path alone, can do anything with it. */
     if ((path_is_cd(path) ? ma_decoder_init(nothing_to_read, nothing_to_seek, NULL, &config, decoder)
-                          : ma_decoder_init_vfs(&file_vfs, path, &config, decoder)) != MA_SUCCESS)
+                          : ma_decoder_init_vfs(vfs, path, &config, decoder)) != MA_SUCCESS)
         return 0;
 
     *rate = OUT_RATE;
@@ -614,7 +671,7 @@ int audio_probe(const char *path, int *rate, int *channels, double *length)
     ma_decoder decoder;
     ma_uint64 frames;
 
-    if (path_is_url(path) || !init_decoder(&decoder, path, 0, rate, channels))
+    if (path_is_url(path) || !init_decoder(&decoder, &file_vfs, path, 0, rate, channels))
         return 0;
     if (length)
         *length = ma_decoder_get_length_in_pcm_frames(&decoder, &frames) == MA_SUCCESS ? (double)frames / OUT_RATE : 0;
@@ -622,13 +679,17 @@ int audio_probe(const char *path, int *rate, int *channels, double *length)
     return 1;
 }
 
-/* Opens a file into a slot the audio thread is not using. */
-static int open_slot(Slot *slot, const char *path)
+/* Opens a file into a slot the audio thread is not using. `vfs` is what it
+ * is read through meanwhile; from then on it is always file_vfs, so that
+ * playing it never waits. */
+static int open_slot(Slot *slot, ma_vfs_callbacks *vfs, const char *path)
 {
-    if (!init_decoder(&slot->decoder, path, SEEK_POINTS, &slot->rate, &slot->channels))
+    if (!init_decoder(&slot->decoder, vfs, path, SEEK_POINTS, &slot->rate, &slot->channels))
         return 0;
     if (ma_decoder_get_length_in_pcm_frames(&slot->decoder, &slot->length) != MA_SUCCESS)
         slot->length = 0;
+    if (!path_is_cd(path))
+        slot->decoder.data.vfs.pVFS = &file_vfs;
     slot->loaded = 1;
     return 1;
 }
@@ -697,7 +758,7 @@ int audio_open(const char *path)
 
     close_all();    /* the device is stopped, so the slots are ours */
     if (!path_is_url(path))
-        return open_slot(slot, path);
+        return open_slot(slot, &file_vfs, path);
     /* A web address: connecting happens in the background, and the rest
      * follows in audio_update(). */
     slot->stream = stream_open(path);
@@ -813,7 +874,7 @@ static void set_wanted(const char *path)
     wanted = size ? malloc(size) : NULL;
     if (wanted)
         memcpy(wanted, path, size);
-    rewanted = 1;
+    __atomic_store_n(&rewanted, 1, __ATOMIC_RELAXED);   /* vfs_read_paced() looks without the lock */
 }
 
 /* The preparing thread: opens the requested file into the other slot and
@@ -831,7 +892,9 @@ static void prepare(void *arg)
         wanted = NULL;
         rewanted = 0;
         ma_mutex_unlock(&lock);
-        ok = path && open_slot(other, path);
+        pace_begin();
+        ok = path && open_slot(other, &paced_vfs, path);
+        pace_end();     /* before the lock: the audio thread may be waiting for it */
         free(path);
         ma_mutex_lock(&lock);
         if (rewanted) {
@@ -892,7 +955,7 @@ int audio_queue_next(const char *path)
     rewanted = 0;
     preparing = 0;
     ma_mutex_unlock(&lock);
-    if (!open_slot(other, path))
+    if (!open_slot(other, &file_vfs, path))
         return 0;
     ma_mutex_lock(&lock);
     queued = 1;

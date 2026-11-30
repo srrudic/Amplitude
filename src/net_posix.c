@@ -251,6 +251,11 @@ int plat_thread_start(void (*fn)(void *), void *arg)
     return 1;
 }
 
+void plat_thread_give_way(int on)
+{
+    (void)on;
+}
+
 void plat_sleep_ms(int ms)
 {
     struct timespec t = { ms / 1000, (long)(ms % 1000) * 1000000L };

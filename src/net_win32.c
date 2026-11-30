@@ -280,6 +280,11 @@ int plat_thread_start(void (*fn)(void *), void *arg)
     return 1;
 }
 
+void plat_thread_give_way(int on)
+{
+    SetThreadPriority(GetCurrentThread(), on ? THREAD_PRIORITY_LOWEST : THREAD_PRIORITY_NORMAL);
+}
+
 void plat_sleep_ms(int ms)
 {
     Sleep((DWORD)ms);
