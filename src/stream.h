@@ -32,6 +32,10 @@ size_t  stream_read(Stream *stream, void *out, size_t size);
  * still coming. */
 size_t  stream_read_wait(Stream *stream, void *out, size_t size, int timeout_ms);
 
+/* Why, valid once the state is STREAM_FAILED: a few words for the user,
+ * such as "the server answered 404". */
+const char *stream_error(const Stream *stream);
+
 /* What the server said about itself, valid once the state is STREAM_OPEN:
  * the content type in lower case ("audio/mpeg"), the station's name and
  * bitrate in kbit/s (empty and 0 if not given). */

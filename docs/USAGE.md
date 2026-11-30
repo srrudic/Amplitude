@@ -107,7 +107,12 @@ the long-abandoned Windows Media and RealAudio streams. Given the address
 of an HLS video, the player plays its sound. Secure
 (`https`) addresses use the system's own encryption: OpenSSL on Linux, and
 on Windows whatever that version of Windows provides, which on XP and
-older is too old for many of today's servers.
+older is too old for many of today's servers. If a stream cannot be
+played, the title display says why; "File info..." in the track's
+right-click menu shows the reason in full, with any error number. A reason
+starting with "HTTPS:" is about a secure connection, which may have been
+used even for an `http` address if the station sent the player on to a
+secure one. If it mentions a certificate, first check the computer's date.
 
 **Audio CDs.** "Play audio CD" in the menu adds the tracks of the disc in
 the drive to the playlist and starts the first; "Add audio CD" in the

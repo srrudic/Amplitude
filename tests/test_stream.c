@@ -188,19 +188,31 @@ static void test_refusals(void)
     char url[64];
 
     CHECK_INT(settle(s), STREAM_FAILED);
+    CHECK_STR(stream_error(s), "the server answered 404");
     stream_close(s);
     s = stream_open(address("/hls.m3u8"));          /* segments that do not exist */
     CHECK_INT(settle(s), STREAM_FAILED);
+    CHECK(stream_error(s)[0]);
     stream_close(s);
     s = stream_open(address("/hls/key.m3u8"));      /* encrypted: refused */
     CHECK_INT(settle(s), STREAM_FAILED);
+    CHECK_STR(stream_error(s), "encrypted streams are not supported");
     stream_close(s);
     snprintf(url, sizeof url, "http://127.0.0.1:%d/", port + 1);    /* nobody listening */
     s = stream_open(url);
     CHECK_INT(settle(s), STREAM_FAILED);
+    CHECK(strncmp(stream_error(s), "connection refused", 18) == 0);
+    stream_close(s);
+    /* A secure address is marked as such, whatever the reason (without
+     * OpenSSL it is another). */
+    snprintf(url, sizeof url, "https://127.0.0.1:%d/", port + 1);
+    s = stream_open(url);
+    CHECK_INT(settle(s), STREAM_FAILED);
+    CHECK(strncmp(stream_error(s), "HTTPS: ", 7) == 0);
     stream_close(s);
     s = stream_open("not an address");
     CHECK_INT(settle(s), STREAM_FAILED);
+    CHECK_STR(stream_error(s), "not a usable web address");
     stream_close(s);
     /* Closing at any moment is safe: while connecting, and mid-stream. */
     s = stream_open(address("/radio"));
@@ -301,8 +313,11 @@ static void test_playback(void)
         plat_sleep_ms(20);
     }
     CHECK(waited < 5000);
+    CHECK_STR(audio_error(), "the server answered 404");
     CHECK_INT(audio_state(), AUDIO_STOPPED);
     CHECK(!audio_is_stream());
+    CHECK(audio_open(address("/radio")));           /* the next attempt starts clean */
+    CHECK_STR(audio_error(), "");
     audio_shutdown();
 }
 

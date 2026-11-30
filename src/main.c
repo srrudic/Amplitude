@@ -128,6 +128,8 @@ static int jump_skip_text;          /* the key that opened the window also types
 /* Open location */
 static char url_text[1024];         /* the address being typed */
 static char stream_song[256];       /* what the station says it is playing */
+static char failed_path[1024];      /* the last track that could not be played, */
+static char failed_why[160];        /* and why ("": not known) */
 
 /* Mouse interaction */
 static int pressed;                 /* UI_* element held down */
@@ -514,6 +516,21 @@ static void show_title(void)
         snprintf(title, sizeof title, "%d. %s", track_index + 1, track->title);
 }
 
+/* Says that a track cannot be played and, if known, why. The reason comes
+ * first, as a long title would push it out of sight; the file info window
+ * shows it too. */
+static void show_failure(const Track *track)
+{
+    const char *why = audio_error();
+
+    snprintf(failed_path, sizeof failed_path, "%s", track->path);
+    snprintf(failed_why, sizeof failed_why, "%s", why);
+    if (why[0])
+        snprintf(title, sizeof title, "CANNOT PLAY (%s): %s", why, track->title);
+    else
+        snprintf(title, sizeof title, "CANNOT PLAY: %s", track->title);
+}
+
 /* Updates what is shown about a track the audio engine has just started on. */
 static void track_started(int index)
 {
@@ -559,10 +576,12 @@ static int load_track(int index)
         return 0;
     track_index = index;
     queued_index = -1;
+    if (strcmp(track->path, failed_path) == 0)
+        failed_path[0] = '\0';      /* a new attempt */
     if (!audio_open(track->path)) {
         playlist_dequeue(index);    /* or the queue would offer it again and again */
         track_loaded = 0;
-        snprintf(title, sizeof title, "CANNOT PLAY: %s", track->title);
+        show_failure(track);
         scroll_into_view(index);
         return 0;
     }
@@ -1853,6 +1872,8 @@ static void show_info(int index)
         if (genre[0])
             info_add("Genre", 1, "%s", genre);
     }
+    if (failed_why[0] && strcmp(track->path, failed_path) == 0)
+        info_add("Problem", 2, "%s", failed_why);
     if (!known && !is_url)
         info_add("Note", 2, "The file could not be opened for reading.");
     open_dialog(WIN_INFO, INFO_OFFSET);
@@ -2765,7 +2786,7 @@ static void stream_news(void)
     audio_update();
     if (audio_take_failed() && track) {
         track_loaded = 0;
-        snprintf(title, sizeof title, "CANNOT PLAY: %s", track->title);
+        show_failure(track);
         /* Like a file that cannot be played: passed over when the list
          * came to it by itself, left standing when it was asked for. A
          * list of nothing but dead stations must not go round for ever. */

@@ -25,10 +25,12 @@ int    audio_take_finished(void);
 /* Web addresses (http and https) open like files, but connecting and
  * buffering happen in the background: audio_open() succeeds at once and
  * audio_update(), called every frame, completes the job when enough has
- * arrived. If that fails, audio_take_failed() returns 1 once. Streams have
+ * arrived. If that fails, audio_take_failed() returns 1 once, and
+ * audio_error() says why until something else is opened. Streams have
  * no length and cannot be wound or queued for a gapless change. */
 void   audio_update(void);
 int    audio_take_failed(void);
+const char *audio_error(void);          /* a few words, or "" (always for a file) */
 int    audio_is_stream(void);
 int    audio_buffering(void);       /* connecting, or run dry and refilling */
 /* What a station says it is playing, when that has changed (UTF-8). */

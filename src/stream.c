@@ -22,6 +22,7 @@
 #include "tags.h"
 #include "util.h"
 
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -41,6 +42,7 @@
 #define ADTS_MAX_FRAME  8191
 #define MAX_REDIRECTS   5
 #define META_MAX        (255 * 16)
+#define STREAM_ERROR_MAX 128
 
 struct Stream {
     char url[1024];
@@ -54,6 +56,7 @@ struct Stream {
     unsigned char *ring;
     volatile size_t head, tail;
 
+    char error[STREAM_ERROR_MAX];   /* what went wrong last; emptied by each new request */
     char content_type[64], name[128];
     int bitrate;
 
@@ -331,44 +334,64 @@ static void drop_conn(Stream *s)
     unlock(s);
 }
 
+static void set_error(Stream *s, const char *text)
+{
+    snprintf(s->error, sizeof s->error, "%s", text);
+}
+
 /* Sends the request for one address and reads the response's header lines
  * into `headers`. Bytes of the body that arrived with them are returned in
- * `extra`. Returns 0 on any failure. */
+ * `extra`. Returns 0 on any failure, with the reason in s->error; "HTTPS:"
+ * in front of it tells that a secure address failed, which need not be the
+ * one the user gave. */
 static int request(Stream *s, const char *url, char *headers, unsigned char *extra, size_t *extra_len)
 {
     static const char ours[] = "User-Agent: Amplitude/" AMPLITUDE_VERSION " ( https://amplitude.cr.rs )\r\n"
                                "Icy-MetaData: 1\r\nAccept: */*\r\n";
-    char host[256], path[1024], text[1600];
+    char host[256], path[1024], text[1600], why[STREAM_ERROR_MAX - 8] = "could not connect";
     int secure, port, len = 0, got;
     PlatConn *conn;
     char *end;
 
     *extra_len = 0;
+    s->error[0] = '\0';
     drop_conn(s);       /* of an earlier request */
-    if (!stream_parse_url(url, &secure, host, sizeof host, &port, path, sizeof path))
+    if (!stream_parse_url(url, &secure, host, sizeof host, &port, path, sizeof path)) {
+        set_error(s, "not a usable web address");
         return 0;
-    conn = plat_net_connect(host, port, secure);
+    }
+    conn = plat_net_connect(host, port, secure, why, sizeof why);
     if (!conn && secure) {
         /* No way to make a secure connection ourselves; perhaps the system
          * can fetch the address as a whole. */
-        conn = plat_https_get(url, ours, headers, HEADER_MAX);
-        if (conn)
+        conn = plat_https_get(url, ours, headers, HEADER_MAX, why, sizeof why);
+        if (conn) {
             set_conn(s, conn);
-        return conn != NULL;
+            return 1;
+        }
     }
     if (!conn)
-        return 0;
+        goto failed;
     set_conn(s, conn);
     snprintf(text, sizeof text, "GET %s HTTP/1.0\r\nHost: %s\r\n%sConnection: close\r\n\r\n", path, host, ours);
-    if (!plat_net_send(conn, text, (int)strlen(text)))
-        return 0;
+    if (!plat_net_send(conn, text, (int)strlen(text))) {
+        plat_net_why(conn, why, sizeof why);
+        goto failed;
+    }
     /* The header lines end at the first empty line. */
     for (;;) {
-        if (len >= HEADER_MAX - 1 || s->quit)
-            return 0;
+        if (len >= HEADER_MAX - 1 || s->quit) {
+            snprintf(why, sizeof why, "the server's answer was not understood");
+            goto failed;
+        }
         got = plat_net_recv(conn, headers + len, HEADER_MAX - 1 - len);
-        if (got <= 0)
-            return 0;
+        if (got <= 0) {
+            if (got < 0)
+                plat_net_why(conn, why, sizeof why);
+            else
+                snprintf(why, sizeof why, "the server hung up without an answer");
+            goto failed;
+        }
         len += got;
         headers[len] = '\0';
         end = strstr(headers, "\r\n\r\n");
@@ -379,6 +402,10 @@ static int request(Stream *s, const char *url, char *headers, unsigned char *ext
     memcpy(extra, end + 4, *extra_len);
     end[2] = '\0';
     return 1;
+
+failed:
+    snprintf(s->error, sizeof s->error, "%s%s", secure ? "HTTPS: " : "", why);
+    return 0;
 }
 
 /* An address found at `base`, which may be given in full, from the root of
@@ -425,10 +452,16 @@ static int open_url(Stream *s, char *url, char *headers, unsigned char *extra, s
         if (code == 200)
             return 1;
         if (code < 301 || code > 308 || code == 304 || !header_value(headers, "location:", value, sizeof value) ||
-            !resolve_url(url, value, next, sizeof next))
+            !resolve_url(url, value, next, sizeof next)) {
+            if (code)
+                snprintf(s->error, sizeof s->error, "the server answered %d", code);
+            else
+                set_error(s, "the server's answer was not understood");
             return 0;
+        }
         memcpy(url, next, sizeof next);
     }
+    set_error(s, "redirected too many times");
     return 0;
 }
 
@@ -534,8 +567,10 @@ static int connect_to_audio(Stream *s, unsigned char *extra, size_t *extra_len)
             int named;
 
             drop_conn(s);
-            if (!body)
+            if (!body) {
+                set_error(s, "the station's playlist could not be read");
                 break;
+            }
             if (strstr(body, "#EXT-X-")) {
                 s->hls_playlist = body;
                 s->content_type[0] = '\0';      /* known when the first audio arrives */
@@ -545,8 +580,10 @@ static int connect_to_audio(Stream *s, unsigned char *extra, size_t *extra_len)
             }
             named = address_in_playlist(body, value, sizeof value);
             free(body);
-            if (!named)
+            if (!named) {
+                set_error(s, "no web address in the station's playlist");
                 break;
+            }
             snprintf(url, sizeof url, "%s", value);
             continue;
         }
@@ -1053,15 +1090,18 @@ static void hls_run(Stream *s)
             else if (starts_with(line, "#ext-x-endlist"))
                 ended = 1;
             else if (starts_with(line, "#ext-x-byterange") ||
-                     (starts_with(line, "#ext-x-key:") && !strstr(line, "METHOD=NONE")))
+                     (starts_with(line, "#ext-x-key:") && !strstr(line, "METHOD=NONE"))) {
                 refused = 1;    /* segments as parts of one file; encryption */
-            else if (starts_with(line, "#ext-x-map:") && !map[0]) {
+                set_error(s, starts_with(line, "#ext-x-key:") ? "encrypted streams are not supported"
+                                                              : "this kind of HLS stream is not supported");
+            } else if (starts_with(line, "#ext-x-map:") && !map[0]) {
                 const char *uri = strstr(line, "URI=\"");
                 size_t len = uri ? strcspn(uri + 5, "\"") : 0;
 
-                if (!len || len >= sizeof map || strstr(line, "BYTERANGE"))
+                if (!len || len >= sizeof map || strstr(line, "BYTERANGE")) {
                     refused = 1;
-                else
+                    set_error(s, "this kind of HLS stream is not supported");
+                } else
                     memcpy(map, uri + 5, len);      /* (map is all zeros beyond) */
             } else if (line[0] && line[0] != '#')
                 count++;
@@ -1073,6 +1113,8 @@ static void hls_run(Stream *s)
                                                                                : NULL;
 
             refused = !data || !mp4_map(s, data, size);
+            if (data && refused)
+                set_error(s, "unsupported audio format");
             free(data);
             memcpy(s->mp4_map, map, sizeof map);
         }
@@ -1131,6 +1173,8 @@ static void reader(void *arg)
 
     if (found == FOUND_HLS) {
         hls_run(s);
+        if (!s->hls_open && !s->error[0])
+            set_error(s, "no supported audio in the stream");
         s->state = s->hls_open ? STREAM_ENDED : STREAM_FAILED;
     } else if (found == FOUND_AUDIO && feed(s, chunk, have)) {
         s->state = STREAM_OPEN;
@@ -1141,6 +1185,8 @@ static void reader(void *arg)
         }
         s->state = STREAM_ENDED;
     } else {
+        if (!s->error[0])
+            set_error(s, chunk ? "could not be opened" : "not enough memory");
         s->state = STREAM_FAILED;
     }
     free(chunk);
@@ -1197,6 +1243,11 @@ void stream_close(Stream *s)
 int stream_state(const Stream *s)
 {
     return s->state;
+}
+
+const char *stream_error(const Stream *s)
+{
+    return s->error;
 }
 
 const char *stream_content_type(const Stream *s)

@@ -624,8 +624,10 @@ segments), `/file.mp3` (a file), `/nothing` (404) and `/hls/key.m3u8`
   Next to a file and back; close the player while it is still connecting.
   None of these may hang or crash, and the process must exit promptly.
 - **T6** An address that does not exist and one with a certificate error
-  (`https://expired.badssl.com/`): each ends in "CANNOT PLAY" within some
-  seconds, with the player still usable.
+  (`https://expired.badssl.com/`): each ends in "CANNOT PLAY" and the
+  reason in brackets within some seconds, with the player still usable.
+  "File info..." in the track's right-click menu shows the reason under
+  "Problem". Note the error numbers, above all on old Windows versions.
 - **T6a** AAC stations: `http://ice1.somafm.com/groovesalad-128-aac` and
   the AAC+ one, `http://ice1.somafm.com/groovesalad-64-aac`. Both play
   like T3, with clean sound and the song title shown.

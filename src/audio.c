@@ -68,6 +68,7 @@ typedef struct {
     int pending;            /* still connecting; the decoder is set up by audio_update() */
     int buffering;          /* ran dry: silence until the buffer has refilled */
     int waiting;            /* reads may wait for data (while the decoder is being set up) */
+    int starved;            /* ... and did so in vain */
     int refused;            /* not what it claimed to be: reads yield nothing */
     int measured_kbps, measured_twice;  /* the bitrate of a stream that does not state one */
     int own_codec;          /* decoded by one of ours (see stream_kind), which may know titles */
@@ -91,7 +92,8 @@ static char *wanted;
 static int advanced;        /* playback moved on to the queued track */
 static int state = AUDIO_STOPPED;
 static int finished;
-static int failed;          /* a stream could not be opened or understood */
+static int failed;          /* a stream could not be opened or understood, */
+static char error[160];     /* and why */
 static int seeking;         /* the main thread is moving the decoder: play silence meanwhile */
 static int gain_left = GAIN_UNITY, gain_right = GAIN_UNITY;
 static float vis[AUDIO_VIS_SAMPLES];
@@ -426,6 +428,8 @@ static size_t stream_feed(void *user, void *out, size_t size)
     if (done < size)
         done += slot->waiting ? stream_read_wait(slot->stream, (char *)out + done, size - done, STREAM_INIT_WAIT_MS)
                               : stream_read(slot->stream, (char *)out + done, size - done);
+    if (slot->waiting && done < size)
+        slot->starved = 1;
     return done;
 }
 
@@ -506,7 +510,7 @@ static int open_stream_decoder(Slot *slot)
 
     int kind;
 
-    slot->refused = 0;
+    slot->refused = slot->starved = 0;
     slot->waiting = 1;
     slot->head_pos = 0;
     slot->head_len = stream_read_wait(slot->stream, slot->head, sizeof slot->head, STREAM_INIT_WAIT_MS);
@@ -537,6 +541,21 @@ static int open_stream_decoder(Slot *slot)
     }
     slot->length = 0;       /* a station has none; a file's is not worked out */
     return 1;
+}
+
+/* Puts into words why open_stream_decoder() failed. */
+static void describe_stream_error(const Slot *slot)
+{
+    const char *type = stream_content_type(slot->stream);
+
+    if (!slot->head_len)
+        snprintf(error, sizeof error, "the server sent no audio");
+    else if (slot->starved && stream_state(slot->stream) == STREAM_OPEN)
+        snprintf(error, sizeof error, "the audio came too slowly");
+    else if (type[0])
+        snprintf(error, sizeof error, "unsupported or damaged audio (%s)", type);
+    else
+        snprintf(error, sizeof error, "unsupported or damaged audio");
 }
 
 /* --- Playback --------------------------------------------------------------- */
@@ -725,6 +744,7 @@ static void close_all(void)
     state = AUDIO_STOPPED;
     finished = 0;
     failed = 0;
+    error[0] = '\0';
     memset(vis, 0, sizeof vis);
     ma_mutex_unlock(&lock);
 }
@@ -763,6 +783,8 @@ int audio_open(const char *path)
      * follows in audio_update(). */
     slot->stream = stream_open(path);
     slot->pending = slot->stream != NULL;
+    if (!slot->stream)
+        snprintf(error, sizeof error, "not enough memory");
     slot->rate = slot->channels = 0;
     return slot->pending;
 }
@@ -780,6 +802,10 @@ void audio_update(void)
     if (status == STREAM_OPEN && stream_buffered(slot->stream) < stream_prebuffer(slot->stream))
         return;     /* connected; filling up */
     ok = status != STREAM_FAILED && open_stream_decoder(slot);
+    if (status == STREAM_FAILED)
+        snprintf(error, sizeof error, "%s", stream_error(slot->stream));
+    else if (!ok)
+        describe_stream_error(slot);
     ma_mutex_lock(&lock);
     slot->pending = 0;
     if (ok) {
@@ -801,6 +827,11 @@ int audio_take_failed(void)
 
     failed = 0;
     return was;
+}
+
+const char *audio_error(void)
+{
+    return error;
 }
 
 int audio_is_stream(void)

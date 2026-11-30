@@ -152,15 +152,21 @@ typedef struct PlatConn PlatConn;
 
 /* Connects to a host. `secure` asks for TLS, which is provided by whatever
  * the system has (OpenSSL on Linux, loaded on demand); NULL if it cannot be
- * done, for either reason. */
-PlatConn *plat_net_connect(const char *host, int port, int secure);
+ * done, for either reason, with the reason as a few words for the user in
+ * `why`. */
+PlatConn *plat_net_connect(const char *host, int port, int secure, char *why, size_t why_size);
 /* Where the system can only fetch a secure address as a whole (Windows):
  * sends a GET with the given extra request headers and returns a connection
  * positioned at the body, with the response's header lines in `response`.
- * NULL if not available, in which case plat_net_connect() is the way. */
-PlatConn *plat_https_get(const char *url, const char *request_headers, char *response, size_t response_size);
+ * NULL if that fails, with the reason in `why`; or if not available, in
+ * which case plat_net_connect() is the way and `why` is left as it is. */
+PlatConn *plat_https_get(const char *url, const char *request_headers, char *response, size_t response_size,
+                         char *why, size_t why_size);
 int  plat_net_send(PlatConn *conn, const void *data, int size);     /* 1 if all was sent */
 int  plat_net_recv(PlatConn *conn, void *buffer, int size);         /* bytes; 0 at the end, < 0 on error */
+/* The reason a send or recv has just failed in this thread. To be called
+ * before anything else is. */
+void plat_net_why(const PlatConn *conn, char *why, size_t why_size);
 /* Makes a recv() that is waiting in another thread return at once. */
 void plat_net_abort(PlatConn *conn);
 void plat_net_close(PlatConn *conn);
