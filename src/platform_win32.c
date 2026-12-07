@@ -931,17 +931,15 @@ int plat_open_folder_dialog(char *out, size_t out_size)
 #ifdef __CRTDLL__
 /* The 32-bit build links against crtdll.dll, the C runtime that every
  * Windows has had since Windows 95 and NT 3.1 (msvcrt.dll is missing from
- * a plain Windows 95). Two things it lacks are made up for here.
- *
- * _wfopen: what msvcrt's does, by hand. The file is opened with
- * CreateFileW, so any Unicode name works on NT-based Windows, with the
- * same sharing (others may read and write it) and the same text/binary
- * choice, and then handed to the C runtime as a FILE. The program's calls,
- * and miniaudio's, go through the import pointer the headers declare,
- * which is defined below in place of one from the DLL. */
+ * a plain Windows 95). It has no _wfopen, so here is what msvcrt's does,
+ * by hand. The file is opened with CreateFileW, so any Unicode name works
+ * on NT-based Windows, with the same sharing (others may read and write
+ * it) and the same text/binary choice, and then handed to the C runtime as
+ * a FILE. The program's calls, and miniaudio's, go through the import
+ * pointer the headers declare, which is defined below in place of one from
+ * the DLL. */
 #include <fcntl.h>
 #include <io.h>
-#include <time.h>
 
 static FILE *__cdecl wide_fopen(const wchar_t *path, const wchar_t *mode)
 {
@@ -983,17 +981,6 @@ static FILE *__cdecl wide_fopen(const wchar_t *path, const wchar_t *mode)
     return file;
 }
 FILE *(__cdecl *_imp___wfopen)(const wchar_t *, const wchar_t *) = wide_fopen;
-
-/* time: crtdll has it, but the headers ask for it as _time32, a name the
- * import library does not know. (Both are given by their linker names,
- * which on 32-bit Windows have a leading underscore added.) */
-extern __time32_t __cdecl crtdll_time(__time32_t *t) __asm__("_time");
-__time32_t __cdecl time32_for_crtdll(__time32_t *t) __asm__("__time32");
-
-__time32_t __cdecl time32_for_crtdll(__time32_t *t)
-{
-    return crtdll_time(t);
-}
 #endif
 
 FILE *plat_fopen(const char *path, const char *mode)

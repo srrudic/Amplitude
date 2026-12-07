@@ -508,7 +508,7 @@ To keep the executable loadable on Windows 9x and XP:
   newer). crtdll is the oldest C runtime, so a C library function new to
   the code may not be there; the link then fails. What the program needs
   and crtdll lacks is supplied under `__CRTDLL__` in `platform_win32.c`
-  (`_wfopen`, `time`). The 64-bit build uses msvcrt.
+  (`_wfopen`). The 64-bit build uses msvcrt.
 - Check the import list after changes:
   `i686-w64-mingw32-objdump -p build/win32/amplitude.exe | grep "DLL Name"`
   should show only KERNEL32, USER32, GDI32, COMDLG32, SHELL32 and CRTDLL

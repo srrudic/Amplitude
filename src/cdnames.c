@@ -9,14 +9,13 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
-#include <time.h>
 
 #ifndef AMPLITUDE_VERSION
 #define AMPLITUDE_VERSION "dev"
 #endif
 
 #define ANSWER_MAX      (2 * 1024 * 1024)
-#define RETRY_SECONDS   60              /* before a disc that was not found is asked about again */
+#define RETRY_MS        60000           /* before a disc that was not found is asked about again */
 #define DRIVE_WAIT_MS   30000           /* longest wait for playback to be read ahead before the disc is asked */
 #define LEAD_IN         150             /* sectors before sector 0, which disc IDs count in */
 #define MUSICBRAINZ     "https://musicbrainz.org/ws/2/discid/"
@@ -475,7 +474,7 @@ static volatile int reading;        /* and it is at the drive this moment */
 static volatile int ready;          /* `found` holds a result nobody has taken */
 static char asked_device[CD_DEVICE_MAX];
 static unsigned long asked_id;      /* the disc last looked up, so as not to ask twice */
-static time_t asked_at;
+static uint32_t asked_at;           /* plat_ticks_ms(); the difference survives its wrapping round */
 static int asked_online;            /* may the internet be asked? */
 static CdNames found;               /* kept, to answer at once when asked for the same disc again */
 static int found_any;
@@ -494,7 +493,7 @@ static void lookup(void *arg)
      * for the internet alone. */
     if (cd && id != asked_id) {
         asked_id = id;
-        asked_at = time(NULL);
+        asked_at = plat_ticks_ms();
         /* A drive can be seconds about it, most of all when the disc has
          * no names, and plays nothing meanwhile: a track of the disc that
          * is being listened to gets its sound read well ahead first. (A
@@ -506,8 +505,8 @@ static void lookup(void *arg)
         reading = 0;
         if (!found_any && asked_online)
             found_any = ask_musicbrainz(cd_toc(cd), &found) || ask_gnudb(cd_toc(cd), &found);
-    } else if (cd && !found_any && asked_online && time(NULL) - asked_at > RETRY_SECONDS) {
-        asked_at = time(NULL);
+    } else if (cd && !found_any && asked_online && plat_ticks_ms() - asked_at > RETRY_MS) {
+        asked_at = plat_ticks_ms();
         found_any = ask_musicbrainz(cd_toc(cd), &found) || ask_gnudb(cd_toc(cd), &found);
     }
     if (cd && found_any) {
