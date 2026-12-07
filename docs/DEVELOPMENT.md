@@ -504,9 +504,9 @@ To keep the executable loadable on Windows 9x and XP:
 - Use old struct sizes where Windows checks them (see
   `OPENFILENAME_SIZE_VERSION_400A`).
 - The 32-bit build links against `crtdll.dll`, not `msvcrt.dll`: a plain
-  Windows 95 has only the first (the Makefile's `WIN_CRT`; needs GCC 13 or
-  newer). crtdll is the oldest C runtime, so a C library function new to
-  the code may not be there; the link then fails. What the program needs
+  Windows 95 has only the first (the Makefile's `WIN32_CRT`). crtdll is
+  the oldest C runtime, so a C library function new to the code may not
+  be there; the link then fails. What the program needs
   and crtdll lacks is supplied under `__CRTDLL__` in `platform_win32.c`
   (`_wfopen`). The 64-bit build uses msvcrt.
 - Check the import list after changes:

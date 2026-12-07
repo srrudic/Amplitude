@@ -144,12 +144,22 @@ WIN_LDFLAGS := -mwindows -static-libgcc
 # The 32-bit build links against crtdll.dll, the C runtime every Windows
 # has had since Windows 95 and NT 3.1; msvcrt.dll is missing from a plain
 # Windows 95. What crtdll lacks is made up for in src/platform_win32.c
-# (under __CRTDLL__). -mcrtdll needs GCC 13 or newer; "WIN_CRT=" builds
-# against msvcrt as before. The 64-bit build always uses msvcrt.
-WIN_CRT ?= -mcrtdll=crtdll
+# (under __CRTDLL__). "WIN32_CRT=msvcrt" builds against msvcrt as before;
+# the 64-bit build always does.
+#
+# This is what GCC 14's -mcrtdll=crtdll does, spelled out so that older
+# compilers (GCC 13 on Ubuntu 24.04 has no -mcrtdll) build it the same way:
+# the headers are told which runtime it is, and the default libraries are
+# replaced by the same list with crtdll in place of msvcrt.
+WIN32_CRT ?= crtdll
+ifeq ($(WIN32_CRT),crtdll)
+WIN_CRT_CFLAGS := -U__MSVCRT__ -D__CRTDLL__
+CRTDLL_LIBS    := -lmingw32 -lgcc -lgcc_eh -lmingwex -lcrtdll -lkernel32
+WIN_CRT_LIBS   := -nodefaultlibs $(CRTDLL_LIBS) -ladvapi32 -lshell32 -luser32 -lkernel32 $(CRTDLL_LIBS)
+endif
 # No -fdata-sections here: on PE targets it moves zero-initialised data out
 # of .bss and into the file, which bloats the executable.
-$(eval $(call PLATFORM_RULES,$(WIN_DIR),$(WIN_CC) $(WIN_CRT),))
+$(eval $(call PLATFORM_RULES,$(WIN_DIR),$(WIN_CC) $(WIN_CRT_CFLAGS),))
 $(eval $(call PLATFORM_RULES,$(WIN64_DIR),$(WIN64_CC),))
 
 # The version number is compiled into these, so they follow the Makefile.
@@ -195,7 +205,7 @@ $(WIN64_DIR)/resources.o: packaging/amplitude.rc packaging/amplitude.ico
 	$(WIN64_WINDRES) -I packaging -o $@ $<
 
 $(WIN_DIR)/amplitude.exe: $(WIN_OBJ)
-	$(WIN_CC) $(WIN_CRT) $(LDFLAGS) $(WIN_LDFLAGS) -o $@ $^ $(WIN_LIBS)
+	$(WIN_CC) $(LDFLAGS) $(WIN_LDFLAGS) -o $@ $^ $(WIN_LIBS) $(WIN_CRT_LIBS)
 
 $(WIN64_DIR)/amplitude.exe: $(WIN64_OBJ)
 	$(WIN64_CC) $(LDFLAGS) $(WIN_LDFLAGS) -o $@ $^ $(WIN_LIBS)
