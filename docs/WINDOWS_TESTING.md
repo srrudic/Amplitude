@@ -125,7 +125,8 @@ preference:
    installed). Unpack the x64 and x86 releases of
    https://github.com/skeeto/w64devkit into `.toolchain\w64-x64` and
    `.toolchain\w64-x86`. Each holds `gcc`, `windres`, `objdump`, `make` and a
-   shell, and links against msvcrt. Build each player with that kit's `bin`
+   shell, and links against msvcrt (the 32-bit player against crtdll, as
+   the Makefile asks). Build each player with that kit's `bin`
    first in `PATH`:
 
        make windows64 WIN_CC=gcc WIN_WINDRES=windres WIN64_CC=gcc WIN64_WINDRES=windres
@@ -284,8 +285,9 @@ and look at it. "Ini" means stop the player and read the sandbox's
 - **S3** The same for the 32-bit build.
 - **S4** `amplitude.exe --help` exits at once. (It is a GUI program, so the
   text may not reach the console; note what happens.)
-- **S5** Both executables import only COMDLG32, GDI32, KERNEL32, msvcrt,
-  SHELL32 and USER32 (`dumpbin /imports`, or `objdump -p` from WSL).
+- **S5** Both executables import only COMDLG32, GDI32, KERNEL32, SHELL32,
+  USER32 and the C runtime: CRTDLL for the 32-bit build, msvcrt for the
+  64-bit one (`dumpbin /imports`, or `objdump -p` from WSL).
 - **S6** Start with no `--scale`: the size is 120% times the display
   scaling (125% display gives 150%). Record display scaling and window size.
 
@@ -306,6 +308,11 @@ and look at it. "Ini" means stop the player and read the sandbox's
   S1 and S2: settings are saved there.
 - **U6** *(needs the user)* Add the same files through "Add files..." and
   "Add folder...", and by dragging them from Explorer onto the player.
+- **U7** U1 to U5 again with the 32-bit build, on a 32-bit Windows XP if
+  there is one and on Windows 11. That build opens files through its own
+  `_wfopen` (it links against crtdll, which has none), so this is where a
+  mistake there would show: reading songs, writing the settings and the
+  playlist, and the portable `amplitude.ini` check (`r+b`).
 
 ### 4.3 Playback and formats
 

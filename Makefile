@@ -141,9 +141,15 @@ WIN_OBJ   := $(call objects,$(WIN_DIR),platform_win32.c smtc.c net_win32.c cd_wi
 WIN64_OBJ := $(call objects,$(WIN64_DIR),platform_win32.c smtc.c net_win32.c cd_win32.c) $(WIN64_DIR)/resources.o
 WIN_LIBS := -lgdi32 -lcomdlg32 -lshell32
 WIN_LDFLAGS := -mwindows -static-libgcc
+# The 32-bit build links against crtdll.dll, the C runtime every Windows
+# has had since Windows 95 and NT 3.1; msvcrt.dll is missing from a plain
+# Windows 95. What crtdll lacks is made up for in src/platform_win32.c
+# (under __CRTDLL__). -mcrtdll needs GCC 13 or newer; "WIN_CRT=" builds
+# against msvcrt as before. The 64-bit build always uses msvcrt.
+WIN_CRT ?= -mcrtdll=crtdll
 # No -fdata-sections here: on PE targets it moves zero-initialised data out
 # of .bss and into the file, which bloats the executable.
-$(eval $(call PLATFORM_RULES,$(WIN_DIR),$(WIN_CC),))
+$(eval $(call PLATFORM_RULES,$(WIN_DIR),$(WIN_CC) $(WIN_CRT),))
 $(eval $(call PLATFORM_RULES,$(WIN64_DIR),$(WIN64_CC),))
 
 # The version number is compiled into these, so they follow the Makefile.
@@ -189,7 +195,7 @@ $(WIN64_DIR)/resources.o: packaging/amplitude.rc packaging/amplitude.ico
 	$(WIN64_WINDRES) -I packaging -o $@ $<
 
 $(WIN_DIR)/amplitude.exe: $(WIN_OBJ)
-	$(WIN_CC) $(LDFLAGS) $(WIN_LDFLAGS) -o $@ $^ $(WIN_LIBS)
+	$(WIN_CC) $(WIN_CRT) $(LDFLAGS) $(WIN_LDFLAGS) -o $@ $^ $(WIN_LIBS)
 
 $(WIN64_DIR)/amplitude.exe: $(WIN64_OBJ)
 	$(WIN64_CC) $(LDFLAGS) $(WIN_LDFLAGS) -o $@ $^ $(WIN_LIBS)

@@ -928,6 +928,74 @@ int plat_open_folder_dialog(char *out, size_t out_size)
 
 /* --- Files ------------------------------------------------------------------ */
 
+#ifdef __CRTDLL__
+/* The 32-bit build links against crtdll.dll, the C runtime that every
+ * Windows has had since Windows 95 and NT 3.1 (msvcrt.dll is missing from
+ * a plain Windows 95). Two things it lacks are made up for here.
+ *
+ * _wfopen: what msvcrt's does, by hand. The file is opened with
+ * CreateFileW, so any Unicode name works on NT-based Windows, with the
+ * same sharing (others may read and write it) and the same text/binary
+ * choice, and then handed to the C runtime as a FILE. The program's calls,
+ * and miniaudio's, go through the import pointer the headers declare,
+ * which is defined below in place of one from the DLL. */
+#include <fcntl.h>
+#include <io.h>
+#include <time.h>
+
+static FILE *__cdecl wide_fopen(const wchar_t *path, const wchar_t *mode)
+{
+    DWORD access, disposition;
+    char narrow[16];
+    int flags, fd, i;
+    HANDLE handle;
+    FILE *file;
+
+    switch (mode[0]) {
+    case L'r': access = GENERIC_READ;  disposition = OPEN_EXISTING; flags = 0; break;
+    case L'w': access = GENERIC_WRITE; disposition = CREATE_ALWAYS; flags = 0; break;
+    case L'a': access = GENERIC_WRITE; disposition = OPEN_ALWAYS;   flags = _O_APPEND; break;
+    default:   return NULL;
+    }
+    for (i = 0; mode[i]; i++) {
+        if (i == (int)sizeof narrow - 1 || mode[i] > 0x7f)
+            return NULL;
+        narrow[i] = (char)mode[i];
+    }
+    narrow[i] = 0;
+    if (strchr(narrow, '+'))
+        access = GENERIC_READ | GENERIC_WRITE;
+    if (!strchr(narrow, 'b'))
+        flags |= _O_TEXT;   /* the default for fopen, as in msvcrt */
+
+    handle = CreateFileW(path, access, FILE_SHARE_READ | FILE_SHARE_WRITE, NULL,
+                         disposition, FILE_ATTRIBUTE_NORMAL, NULL);
+    if (handle == INVALID_HANDLE_VALUE)
+        return NULL;
+    fd = _open_osfhandle((intptr_t)handle, flags);
+    if (fd < 0) {
+        CloseHandle(handle);
+        return NULL;
+    }
+    file = _fdopen(fd, narrow);
+    if (!file)
+        _close(fd);         /* closes the handle as well */
+    return file;
+}
+FILE *(__cdecl *_imp___wfopen)(const wchar_t *, const wchar_t *) = wide_fopen;
+
+/* time: crtdll has it, but the headers ask for it as _time32, a name the
+ * import library does not know. (Both are given by their linker names,
+ * which on 32-bit Windows have a leading underscore added.) */
+extern __time32_t __cdecl crtdll_time(__time32_t *t) __asm__("_time");
+__time32_t __cdecl time32_for_crtdll(__time32_t *t) __asm__("__time32");
+
+__time32_t __cdecl time32_for_crtdll(__time32_t *t)
+{
+    return crtdll_time(t);
+}
+#endif
+
 FILE *plat_fopen(const char *path, const char *mode)
 {
     char ansi[MAX_PATH * 2];
