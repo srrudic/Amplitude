@@ -18,6 +18,25 @@ RequestExecutionLevel admin     ; writes to Program Files and the all-users Star
 !include "MUI2.nsh"
 !include "x64.nsh"
 
+; Sets $Windows64 to 1 on 64-bit Windows and to 0 elsewhere. ${RunningX64}
+; is not asked on its own: it calls IsWow64Process2 and IsWow64Process,
+; which Windows 95, 98, Me, NT 4 and 2000 do not have, and there its answer
+; cannot be trusted (on Windows 95 it let the 64-bit installer through). No
+; Windows without IsWow64Process came in a 64-bit edition, so where the
+; function is missing the answer is "no" without asking.
+Var Windows64
+!macro CHECK_64BIT_WINDOWS
+    System::Call 'kernel32::GetModuleHandleA(m "kernel32.dll")p.s'
+    System::Call 'kernel32::GetProcAddress(ps, m "IsWow64Process")p.s'
+    Pop $Windows64
+    ${If} $Windows64 != "0"
+    ${AndIf} ${RunningX64}
+        StrCpy $Windows64 1
+    ${Else}
+        StrCpy $Windows64 0
+    ${EndIf}
+!macroend
+
 !define UNINSTALL_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\Amplitude"
 
 ; --- File associations ---------------------------------------------------------
@@ -93,7 +112,8 @@ RequestExecutionLevel admin     ; writes to Program Files and the all-users Star
 ; File classes are looked up in the system's own registry view, not the
 ; 32-bit one the rest of the installer uses.
 !macro NATIVE_REGISTRY
-    ${If} ${RunningX64}
+    !insertmacro CHECK_64BIT_WINDOWS
+    ${If} $Windows64 == 1
         SetRegView 64
     ${EndIf}
 !macroend
@@ -146,7 +166,8 @@ Function .onInit
     ; differs: the 64-bit player belongs in the 64-bit Program Files. (If
     ; the other installer was used before, this one replaces that copy.)
 !if ${BITS} == 64
-    ${IfNot} ${RunningX64}
+    !insertmacro CHECK_64BIT_WINDOWS
+    ${If} $Windows64 != 1
         MessageBox MB_OK|MB_ICONSTOP "This is the 64-bit version of Amplitude, and this Windows is 32-bit.$\r$\n$\r$\nPlease use the 32-bit installer instead."
         Abort
     ${EndIf}
