@@ -929,15 +929,10 @@ int plat_open_folder_dialog(char *out, size_t out_size)
 /* --- Files ------------------------------------------------------------------ */
 
 #ifdef __CRTDLL__
-/* The 32-bit build links against crtdll.dll, the C runtime that every
- * Windows has had since Windows 95 and NT 3.1 (msvcrt.dll is missing from
- * a plain Windows 95). It has no _wfopen, so here is what msvcrt's does,
- * by hand. The file is opened with CreateFileW, so any Unicode name works
- * on NT-based Windows, with the same sharing (others may read and write
- * it) and the same text/binary choice, and then handed to the C runtime as
- * a FILE. The program's calls, and miniaudio's, go through the import
- * pointer the headers declare, which is defined below in place of one from
- * the DLL. */
+/* crtdll.dll (the 32-bit build's C runtime, see the Makefile) has no
+ * _wfopen. This one opens the file with CreateFileW, sharing and text mode
+ * as in msvcrt's, and is installed as the import pointer the headers call
+ * through, so miniaudio's calls use it too. */
 #include <fcntl.h>
 #include <io.h>
 

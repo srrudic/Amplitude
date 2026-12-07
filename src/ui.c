@@ -556,14 +556,10 @@ void ui_draw(uint32_t *framebuffer, int scale, const Skin *skin, const UiModel *
 }
 
 /* --- Drawing only what changed --------------------------------------------------
- * Nearly every frame differs from the one before in a small way: the title
- * has moved on a pixel, the spectrum has changed, a second has passed. Those
- * parts are known, with the rectangles they lie in. So what was last drawn
- * is remembered, and when nothing else is different the window is painted
- * again inside the rectangle around the parts that changed, by the same
- * code as paints all of it, with the canvas confined to that rectangle.
- * Whatever lies outside is passed over quickly, and nothing can be painted
- * differently from a full repaint, because it is the same painting. */
+ * Most frames differ only in small known parts (the title, the spectrum,
+ * the time). When nothing else changed, the window is repainted by the
+ * usual code with the canvas clipped to the rectangle around those parts,
+ * so the result cannot differ from a full repaint. */
 
 /* Rectangles with a margin: painting a little too much again does no harm. */
 static const Rect part_title = { 108, 22, 160, 16 };    /* the title, in whichever font */

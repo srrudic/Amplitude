@@ -141,16 +141,9 @@ WIN_OBJ   := $(call objects,$(WIN_DIR),platform_win32.c smtc.c net_win32.c cd_wi
 WIN64_OBJ := $(call objects,$(WIN64_DIR),platform_win32.c smtc.c net_win32.c cd_win32.c) $(WIN64_DIR)/resources.o
 WIN_LIBS := -lgdi32 -lcomdlg32 -lshell32
 WIN_LDFLAGS := -mwindows -static-libgcc
-# The 32-bit build links against crtdll.dll, the C runtime every Windows
-# has had since Windows 95 and NT 3.1; msvcrt.dll is missing from a plain
-# Windows 95. What crtdll lacks is made up for in src/platform_win32.c
-# (under __CRTDLL__). "WIN32_CRT=msvcrt" builds against msvcrt as before;
-# the 64-bit build always does.
-#
-# This is what GCC 14's -mcrtdll=crtdll does, spelled out so that older
-# compilers (GCC 13 on Ubuntu 24.04 has no -mcrtdll) build it the same way:
-# the headers are told which runtime it is, and the default libraries are
-# replaced by the same list with crtdll in place of msvcrt.
+# The 32-bit build uses crtdll.dll, which every Windows has; plain Windows 95
+# lacks msvcrt.dll. WIN32_CRT=msvcrt switches back. These flags are GCC 14's
+# -mcrtdll=crtdll spelled out, for compilers without it (GCC 13).
 WIN32_CRT ?= crtdll
 ifeq ($(WIN32_CRT),crtdll)
 WIN_CRT_CFLAGS := -U__MSVCRT__ -D__CRTDLL__

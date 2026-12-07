@@ -13,12 +13,8 @@
  * is read to its end, and only then is the next one read ahead (which, for
  * the following track of the disc, carries straight on).
  *
- * Reading goes a long way ahead, because the drive is also wanted for
- * something that cannot be hurried: the disc is asked for its names (see
- * cdnames.h), which sends the drive off to the start of the disc and, on a
- * disc that has none, can keep it there for six seconds and more. That is
- * put off until the track listened to is read as far ahead as it goes (see
- * codec_cd_ahead), and the music then plays on from what is in hand. */
+ * Reading goes far ahead so that asking the disc for its names (cdnames.h),
+ * which can hold the drive for seconds, waits until then (codec_cd_ahead). */
 #include "codec.h"
 
 #include "cd.h"
