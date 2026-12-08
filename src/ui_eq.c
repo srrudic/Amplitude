@@ -122,7 +122,7 @@ static void draw_shade(Canvas *c, const Skin *skin, const EqModel *m)
     float value[2] = { m->volume, (m->balance + 1) / 2 };
     int i;
 
-    skin_blit(c, skin, SKIN_EQ_EX, 0, 0, EQ_W, UI_SHADE_H, 0, 0);
+    skin_blit(c, skin, SKIN_EQ_EX, 0, m->focused ? 0 : 15, EQ_W, UI_SHADE_H, 0, 0);
     if (m->pressed == UI_EQ_SHADE)
         skin_blit(c, skin, SKIN_EQ_EX, 1, 47, 9, 9, 254, 3);
     if (m->pressed == UI_EQ_CLOSE)
@@ -150,7 +150,7 @@ void eq_draw(uint32_t *framebuffer, int scale, const Skin *skin, const EqModel *
     gfx_init(c, framebuffer, EQ_W, EQ_H, scale);
     gfx_rect(c, 0, 0, EQ_W, EQ_H, 0);
     skin_blit(c, skin, SKIN_EQMAIN, 0, 0, EQ_W, EQ_H, 0, 0);
-    skin_blit(c, skin, SKIN_EQMAIN, 0, 134, EQ_W, 14, 0, 0);
+    skin_blit(c, skin, SKIN_EQMAIN, 0, m->focused ? 134 : 149, EQ_W, 14, 0, 0);     /* title bar */
     if (m->pressed == UI_EQ_CLOSE)
         skin_blit(c, skin, SKIN_EQMAIN, 0, 125, 9, 9, 264, 3);
     if (m->pressed == UI_EQ_SHADE)

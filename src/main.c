@@ -69,6 +69,7 @@ typedef struct {
     int redraw;         /* draw it even if its model looks unchanged */
     int exposed;        /* the system has asked for it to be painted, so it is on screen */
     int shaded;         /* windowshade mode: rolled up to a bar (main, equaliser, playlist) */
+    int focused;        /* the active window, whose title bar shows it */
 } AppWindow;
 
 static AppWindow wins[WIN_COUNT] = {
@@ -2679,6 +2680,11 @@ static void handle_event(const PlatEvent *ev)
         close_menu();       /* a click elsewhere may never be reported; see the platform layers */
         return;
     }
+    if (ev->type == PEV_ACTIVATE) {
+        if (win >= 0)
+            wins[win].focused = ev->flags;
+        return;
+    }
     if (menu_win) {
         if (ev->win == menu_win) {
             int item = menu_item_at(menu_items, menu_count, menu_w, ev->x, ev->y);
@@ -2961,6 +2967,7 @@ static void render(void)
     model.vis = vis;
     model.vis_mode = vis_mode;
     model.shade = wins[WIN_MAIN].shaded;
+    model.focused = wins[WIN_MAIN].focused;
     /* The desktop's media controls show the track's own title, not the
      * numbered line or a slider's readout. */
     plat_media_update(model.state, track_loaded && playlist_get(track_index) ? playlist_get(track_index)->title : "",
@@ -2991,6 +2998,7 @@ static void render(void)
         memcpy(eq_model.sliders, eq_sliders, sizeof eq_sliders);
         eq_model.pressed = pressed;
         eq_model.pressed_slider = pressed_slider;
+        eq_model.focused = wins[WIN_EQ].focused;
         if (wins[WIN_EQ].shaded) {
             eq_model.shade = 1;
             eq_model.volume = volume;
@@ -3012,6 +3020,7 @@ static void render(void)
         pl_model.pressed = pressed;
         pl_model.position = track_loaded ? (int)audio_position() : -1;
         pl_model.revision = playlist_revision();
+        pl_model.focused = wins[WIN_PL].focused;
         if (wins[WIN_PL].shaded) {
             pl_model.shade = 1;
             pl_model.position = -1;     /* not shown in the bar */

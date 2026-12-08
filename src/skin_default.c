@@ -745,8 +745,8 @@ static void paint_pledit(Canvas *c)
         gfx_vline(c, 148, y, 14, COL_DARK);
         gfx_hline(c, 72, y + 13, 25, COL_DARK);
         gfx_hline(c, 99, y + 13, 50, COL_DARK);
-        for (k = 0; k < 3; k++)         /* resize grip: dots to the lower right */
-            gfx_rect(c, 99 + 21 + k * 3, y + 11 - k * 3, 2, 2, COL_LIGHT);
+        for (k = 0; k < 3; k++)         /* resize grip: dots to the lower right, lit when focused */
+            gfx_rect(c, 99 + 21 + k * 3, y + 11 - k * 3, 2, 2, i ? COL_LIGHT : COL_ACCENT);
         shade_button(c, 99 + 29, y + 3, 0, 1);
         close_button(c, 99 + 39, y + 3, 0);
     }

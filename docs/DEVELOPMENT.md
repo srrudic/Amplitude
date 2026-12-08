@@ -370,6 +370,14 @@ and the playlist's own height is kept apart (`pl_full_h`) while it is
 shaded. Shading is toggled by the button left of close, a double click on
 the title bar or Ctrl+W, and saved as `main_shade`, `eq_shade`, `pl_shade`.
 
+**Title bars** show whether their window is the active one, from the
+skin's unfocused rows (as in Winamp; each model has a `focused` flag). The
+platform layer reports `PEV_ACTIVATE` for that: on X11 from `FocusIn` and
+`FocusOut`, on Windows from `WM_ACTIVATE`. It is kept apart from
+`PEV_FOCUS_OUT`, which closes the menu and means the player as a whole
+lost the keyboard (`WM_ACTIVATEAPP` on Windows), so that activation moving
+between the player's own windows never closes a menu.
+
 Drawing and showing are both skipped when nothing changed. `render()` in
 `main.c` draws the equaliser and playlist only when their model differs
 from the one last drawn (the playlist model carries `playlist_revision()`,
@@ -669,7 +677,7 @@ it with `tests/drive.c`, which sends synthetic X11 key, mouse and
 drag-and-drop events and checks window sizes and positions. Afterwards the
 script inspects the saved `amplitude.ini` and playlist. It covers folder
 adding, docking and group dragging, playlist resizing and multi-select
-removal, the menus, presets (saving, loading and deleting one's own), drag and drop, jump to file, always on top, windowshade (each window, what is docked below following, the playlist's width), single-instance
+removal, the menus, presets (saving, loading and deleting one's own), drag and drop, jump to file, always on top, windowshade (each window, what is docked below following, the playlist's width), inactive title bars (by the pixels on screen), single-instance
 hand-over, restoring everything after a restart, changing size while
 running, stations and CD images. The player is given digital silence, so nothing is heard.
 
@@ -739,7 +747,7 @@ from `build/dist/`. Then change the version in the download buttons of
 
 Not implemented:
 
-- Unfocused title bars, shaped windows
+- Shaped windows
   (`region.txt`), skin cursors
 - WinAmp's per-song AUTO presets
 - ReplayGain, output device selection; output is always 44.1 kHz 16-bit

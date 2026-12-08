@@ -34,6 +34,8 @@
  *   mark W
  *   popup yes|no             a popup menu is / is not open
  *   above W yes|no           the window manager keeps W above others / does not
+ *   title W                  remember what W's title bar (the top 14 rows) shows
+ *   sametitle W yes|no       it shows the same as when remembered / something else
  */
 #include <X11/Xatom.h>
 #include <X11/Xlib.h>
@@ -47,6 +49,7 @@
 
 static Display *dpy;
 static long player_pid;
+static unsigned long remembered_title;     /* see "title" */
 static int failures;
 
 static const char *const titles[] = { "Amplitude", "Amplitude Equalizer", "Amplitude Playlist", "Jump to file",
@@ -103,6 +106,26 @@ static Window window(int index)
         exit(1);
     }
     return w;
+}
+
+/* A checksum of the pixels in a window's title bar, as on the screen. */
+static unsigned long title_sum(Window w)
+{
+    XWindowAttributes attrs;
+    XImage *image;
+    unsigned long sum = 0;
+    int x, y;
+
+    if (!XGetWindowAttributes(dpy, w, &attrs))
+        return 0;
+    image = XGetImage(dpy, w, 0, 0, (unsigned)attrs.width, 14, AllPlanes, ZPixmap);
+    if (!image)
+        return 0;
+    for (y = 0; y < 14; y++)
+        for (x = 0; x < attrs.width; x++)
+            sum = sum * 31 + XGetPixel(image, x, y);
+    XDestroyImage(image);
+    return sum;
 }
 
 /* Whether the window manager lists _NET_WM_STATE_ABOVE for a window. */
@@ -453,6 +476,20 @@ int main(int argc, char **argv)
             want = !strcmp(argv[i + 1], "yes");
             check((popup() != 0) == want, want ? "a popup menu is open" : "no popup menu is open");
             i += 1;
+        } else if (!strcmp(cmd, "title")) {
+            NEED(1);
+            pause_ms(300);      /* drawn in the player's next frame */
+            remembered_title = title_sum(window(ARG(1)));
+            i += 1;
+        } else if (!strcmp(cmd, "sametitle")) {
+            int want;
+
+            NEED(2);
+            want = !strcmp(argv[i + 2], "yes");
+            pause_ms(300);
+            snprintf(what, sizeof what, "window %d's title bar %s", ARG(1), want ? "is unchanged" : "changed");
+            check((title_sum(window(ARG(1))) == remembered_title) == want, what);
+            i += 2;
         } else if (!strcmp(cmd, "above")) {
             int want;
 

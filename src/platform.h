@@ -24,7 +24,8 @@ enum {
     PEV_KEY_DOWN,
     PEV_TEXT,       /* a character was typed (follows the PEV_KEY_DOWN of the key) */
     PEV_FILE,       /* a file was dropped on a window or sent by another instance */
-    PEV_FOCUS_OUT   /* the user turned to another window or program */
+    PEV_FOCUS_OUT,  /* the user turned to another window or program */
+    PEV_ACTIVATE    /* ev.win became the active window (flags 1) or stopped being it (flags 0) */
 };
 
 /* Keys are reported as uppercase ASCII where possible, otherwise PK_*. */
@@ -72,7 +73,7 @@ typedef struct {
     int wheel;      /* PEV_WHEEL: 1 = away from the user, -1 = towards */
     int key;
     int mods;       /* PMOD_* held during a mouse or key event */
-    int flags;      /* PFILE_* */
+    int flags;      /* PFILE_*, or for PEV_ACTIVATE whether active */
     const char *path;   /* PEV_FILE; valid until the next plat_poll_event() */
     char text[8];       /* PEV_TEXT: the character as UTF-8 */
 } PlatEvent;

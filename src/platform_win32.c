@@ -286,6 +286,13 @@ static LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lpar
             forced_exit_save = NULL;    /* once, though every window hears it */
         }
         return 0;
+    case WM_ACTIVATE:
+        /* For the title bar; activation that moves between our own
+         * windows must not close a menu, so this is not PEV_FOCUS_OUT. */
+        ev.type = PEV_ACTIVATE;
+        ev.flags = LOWORD(wparam) != WA_INACTIVE;
+        push_event(&ev);
+        break;
     case WM_ACTIVATEAPP:
         /* Another program came to the front: a click there takes the mouse
          * from the popup menu without the menu ever seeing it. */

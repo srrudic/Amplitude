@@ -410,5 +410,15 @@ drive size 0 275 14  size 1 275 14  below 0 1  below 1 2  click 0 258 7 0  size 
 quit
 ok "and turned off again" setting "main_shade=0"
 
+echo "--- inactive title bars"
+# The window with the keyboard shows its title bar active, the others not.
+# (Focus moves between the player's windows: some window managers give it
+# straight back when it is set to the root window, as "unfocus" does.)
+start --scale 1
+drive focus 0  title 0  focus 1  sametitle 0 no  focus 0  sametitle 0 yes
+drive title 1  focus 1  sametitle 1 no  focus 2  sametitle 1 yes
+drive focus 0  title 2  focus 2  sametitle 2 no  focus 0  sametitle 2 yes
+quit
+
 if [ $failed -eq 0 ]; then echo "gui test passed"; else echo "gui test FAILED"; fi
 exit $failed

@@ -442,7 +442,7 @@ static void draw_shade(Canvas *c, const Skin *skin, const UiModel *m)
     const Rect *seek = &shade_rects[UI_SHADE_SEEK];
     int seconds = (int)m->position, minutes = (seconds / 60) % 100, i;
 
-    skin_blit(c, skin, SKIN_TITLEBAR, 27, 29, UI_W, UI_SHADE_H, 0, 0);
+    skin_blit(c, skin, SKIN_TITLEBAR, 27, m->focused ? 29 : 42, UI_W, UI_SHADE_H, 0, 0);
     if (m->pressed == UI_MINIMIZE)
         skin_blit(c, skin, SKIN_TITLEBAR, 9, 9, 9, 9, shade_rects[UI_MINIMIZE].x, shade_rects[UI_MINIMIZE].y);
     skin_blit(c, skin, SKIN_TITLEBAR, m->pressed == UI_SHADE ? 9 : 0, 27, 9, 9,
@@ -531,8 +531,9 @@ static void draw_main(Canvas *c, const Skin *skin, const UiModel *m)
         gfx_rect(c, 0, 0, UI_W, UI_H, 0);
     skin_blit(c, skin, SKIN_MAIN, 0, 0, UI_W, UI_H, 0, 0);
 
-    /* Title bar; its strip already shows the buttons in their normal state. */
-    skin_blit(c, skin, SKIN_TITLEBAR, 27, 0, UI_W, 14, 0, 0);
+    /* Title bar, focused or not; its strip already shows the buttons in
+     * their normal state. */
+    skin_blit(c, skin, SKIN_TITLEBAR, 27, m->focused ? 0 : 15, UI_W, 14, 0, 0);
     if (m->pressed == UI_MINIMIZE)
         sprite(c, skin, SKIN_TITLEBAR, 9, 9, UI_MINIMIZE);
     if (m->pressed == UI_SHADE)

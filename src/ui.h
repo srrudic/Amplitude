@@ -134,6 +134,7 @@ typedef struct {
     const float *vis;       /* AUDIO_VIS_SAMPLES samples */
     int vis_mode;           /* VIS_* */
     int shade;              /* windowshade mode: the window is a UI_SHADE_H bar */
+    int focused;            /* active: the title bar says so */
 } UiModel;
 
 /* Every *_draw() function renders at `scale` percent into a framebuffer of
@@ -163,6 +164,7 @@ typedef struct {
     int pressed_slider;
     int shade;                      /* windowshade mode: a UI_SHADE_H bar */
     float volume, balance;          /* shown in that bar: 0..1, -1..1 */
+    int focused;                    /* active: the title bar says so */
 } EqModel;
 
 /* Bottom left corner of the PRESETS button, where its list drops down. */
@@ -186,6 +188,7 @@ typedef struct {
     int position;           /* seconds into the current track, -1 if none */
     unsigned revision;      /* playlist_revision(), so a model says when the list changed */
     int shade;              /* windowshade mode: a UI_SHADE_H bar showing the current track */
+    int focused;            /* active: the title bar says so */
 } PlModel;
 
 /* Sets the window size (unscaled pixels) used by every pl_* function. */

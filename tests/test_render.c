@@ -270,6 +270,7 @@ static void test_incremental(const Skin *skin, int scale)
         case 9: m.balance = (float)((seed >> 8) % 200) / 100.0f - 1.0f; break;
         case 10: m.shade = !m.shade; break;
         case 11: m.pressed = (seed >> 8) % 2 ? UI_SHADE : UI_SHADE_SEEK; break;
+        case 12: m.focused = !m.focused; break;
         default: break;
         }
         ui_update(kept, scale, skin, &m, &top, &bottom);
@@ -288,6 +289,64 @@ static void test_incremental(const Skin *skin, int scale)
     CHECK(memcmp(kept, full, size) == 0 && top == 0 && bottom == GFX_SCALED(UI_H, scale));
     free(full);
     free(kept);
+}
+
+/* Index of the last row of a w-wide framebuffer at which two differ, or -1. */
+static int last_differing_row(const uint32_t *a, const uint32_t *b, int w, int h)
+{
+    int row;
+
+    for (row = h - 1; row >= 0; row--)
+        if (memcmp(a + (size_t)row * w, b + (size_t)row * w, sizeof *a * (size_t)w) != 0)
+            return row;
+    return -1;
+}
+
+/* Focused and unfocused, each window and each shaded bar differ, and only
+ * in the title bar. */
+static void test_focus(const Skin *skin, int scale)
+{
+    int rw = GFX_SCALED(PL_MIN_W, scale), rh = GFX_SCALED(232, scale), title = GFX_SCALED(14, scale);
+    uint32_t *a = calloc((size_t)rw * rh, sizeof *a), *b = calloc((size_t)rw * rh, sizeof *b);
+    int pass, row;
+
+    pl_set_size(PL_MIN_W, 232);
+    for (pass = 0; pass < 6; pass++) {
+        int shade = pass % 2, h = shade ? UI_SHADE_H : pass < 4 ? UI_H : 232, focused;
+
+        for (focused = 0; focused < 2; focused++) {
+            uint32_t *px = focused ? b : a;
+
+            if (pass < 2) {
+                UiModel m;
+
+                memset(&m, 0, sizeof m);
+                m.title = "";
+                m.shade = shade;
+                m.focused = focused;
+                ui_draw(px, scale, skin, &m);
+            } else if (pass < 4) {
+                EqModel m;
+
+                memset(&m, 0, sizeof m);
+                m.shade = shade;
+                m.focused = focused;
+                eq_draw(px, scale, skin, &m);
+            } else {
+                PlModel m;
+
+                memset(&m, 0, sizeof m);
+                m.current = 1;
+                m.shade = shade;
+                m.focused = focused;
+                pl_draw(px, scale, skin, &m);
+            }
+        }
+        row = last_differing_row(a, b, rw, GFX_SCALED(h, scale));
+        CHECK(row >= 0 && row < title);
+    }
+    free(a);
+    free(b);
 }
 
 static void test_hit_testing(const Skin *skin)
@@ -443,6 +502,8 @@ int main(int argc, char **argv)
         test_sprite_cache(&skin, scales[i]);
     for (i = 0; i < sizeof scales / sizeof scales[0]; i++)
         test_incremental(&skin, scales[i]);
+    for (i = 0; i < sizeof scales / sizeof scales[0]; i++)
+        test_focus(&skin, scales[i]);
     skin_free(&skin);
 
     /* The same in another colour: the skin must pick the new shades up. */

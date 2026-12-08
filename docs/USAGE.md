@@ -183,6 +183,9 @@ tracks without a recognisable genre leave the sliders as they are.
 Drag a window by its title bar. Windows snap to each other, and windows
 docked to the main window move along with it.
 
+The title bar of the window that has the keyboard is lit; the others are
+shown dimmed, as the skin draws them.
+
 **Windowshade mode.** The button left of a window's close button, a double
 click on its title bar, or Ctrl+W rolls the window up to a thin bar, and
 back. Windows docked below it move up with it. The main window's bar keeps

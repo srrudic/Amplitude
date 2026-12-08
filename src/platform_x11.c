@@ -48,7 +48,7 @@ typedef struct {
 
 static Display *dpy;
 static XIM input_method;
-static PlatEvent pending_text;  /* PEV_TEXT waiting to follow its key event */
+static PlatEvent pending;   /* an event that follows another: PEV_TEXT its key, PEV_ACTIVATE a PEV_FOCUS_OUT */
 static PlatWindow *windows;
 static PlatWindow *main_window;     /* receives the media keys */
 
@@ -770,12 +770,12 @@ static void queue_text(PlatWindow *win, XKeyEvent *xkey)
             len = 2;
         }
     }
-    if (len <= 0 || len >= (int)sizeof pending_text.text || (unsigned char)buffer[0] < 0x20 || buffer[0] == 0x7F)
+    if (len <= 0 || len >= (int)sizeof pending.text || (unsigned char)buffer[0] < 0x20 || buffer[0] == 0x7F)
         return;
-    memset(&pending_text, 0, sizeof pending_text);
-    pending_text.type = PEV_TEXT;
-    pending_text.win = win;
-    memcpy(pending_text.text, buffer, (size_t)len);
+    memset(&pending, 0, sizeof pending);
+    pending.type = PEV_TEXT;
+    pending.win = win;
+    memcpy(pending.text, buffer, (size_t)len);
 }
 
 static int translate_mods(unsigned state)
@@ -796,9 +796,9 @@ int plat_poll_event(PlatEvent *ev)
             ev->type = PEV_QUIT;
             return 1;
         }
-        if (pending_text.type) {
-            *ev = pending_text;
-            pending_text.type = PEV_NONE;
+        if (pending.type) {
+            *ev = pending;
+            pending.type = PEV_NONE;
             return 1;
         }
         /* What the desktop's media controls asked for */
@@ -871,6 +871,17 @@ int plat_poll_event(PlatEvent *ev)
             if (xev.xfocus.mode != NotifyGrab && xev.xfocus.mode != NotifyUngrab &&
                 xev.xfocus.detail != NotifyInferior && xev.xfocus.detail != NotifyPointer) {
                 ev->type = PEV_FOCUS_OUT;
+                memset(&pending, 0, sizeof pending);
+                pending.type = PEV_ACTIVATE;
+                pending.win = ev->win;
+                return 1;
+            }
+            break;
+        case FocusIn:
+            if (xev.xfocus.mode != NotifyGrab && xev.xfocus.mode != NotifyUngrab &&
+                xev.xfocus.detail != NotifyInferior && xev.xfocus.detail != NotifyPointer) {
+                ev->type = PEV_ACTIVATE;
+                ev->flags = 1;
                 return 1;
             }
             break;
@@ -978,7 +989,7 @@ void plat_wait(int timeout_ms)
     int count = 1;
 
     XFlush(dpy);
-    if (XPending(dpy) || file_pos < file_count || pending_text.type || media_count || quit_signalled)
+    if (XPending(dpy) || file_pos < file_count || pending.type || media_count || quit_signalled)
         return;
     fds[0].fd = ConnectionNumber(dpy);
     fds[0].events = POLLIN;

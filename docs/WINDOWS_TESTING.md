@@ -430,6 +430,12 @@ window to the screen and has never run. Look hard here.
   the volume; the playlist bar shows the current track. Restart: each window
   comes back as it was left. Shots with the built-in skin and a real skin
   (K1).
+- **W9** *(added for 1.0.0)* Inactive title bars: click the equaliser; its
+  title bar is lit and the main window's dimmed (shot). Click the main
+  window: the other way round. Click another program: all three dimmed.
+  Open the menu by right click and pick an entry: while it is open the
+  title bar stays lit (if it dims, the menu took the activation; note it),
+  and the menu works as before. Shaded windows the same. Once on Windows 98.
 
 ### 4.6 Playlist commands
 

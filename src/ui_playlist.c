@@ -129,16 +129,16 @@ int pl_scroll_at(int y, int count)
     return (pos * max_scroll(count) + travel / 2) / travel;
 }
 
-static void draw_frame(Canvas *c, const Skin *skin)
+static void draw_frame(Canvas *c, const Skin *skin, int focused)
 {
-    int x, y;
+    int x, y, top = focused ? 0 : 21;
 
-    /* Top: corners, filler tiles, then the caption centred over them */
-    skin_blit(c, skin, SKIN_PLEDIT, 0, 0, 25, TOP_H, 0, 0);
+    /* Top, focused or not: corners, filler tiles, then the caption centred over them */
+    skin_blit(c, skin, SKIN_PLEDIT, 0, top, 25, TOP_H, 0, 0);
     for (x = 25; x < pl_w - 25; x += 25)
-        skin_blit(c, skin, SKIN_PLEDIT, 127, 0, 25, TOP_H, x, 0);
-    skin_blit(c, skin, SKIN_PLEDIT, 26, 0, 100, TOP_H, (pl_w - 100) / 2, 0);
-    skin_blit(c, skin, SKIN_PLEDIT, 153, 0, 25, TOP_H, pl_w - 25, 0);
+        skin_blit(c, skin, SKIN_PLEDIT, 127, top, 25, TOP_H, x, 0);
+    skin_blit(c, skin, SKIN_PLEDIT, 26, top, 100, TOP_H, (pl_w - 100) / 2, 0);
+    skin_blit(c, skin, SKIN_PLEDIT, 153, top, 25, TOP_H, pl_w - 25, 0);
 
     gfx_set_clip(c, 0, TOP_H, pl_w, LIST_H);
     for (y = TOP_H; y < pl_h - BOTTOM_H; y += 29) {
@@ -231,7 +231,7 @@ static void draw_shade(Canvas *c, const Skin *skin, const PlModel *m)
     skin_blit(c, skin, SKIN_PLEDIT, 72, 42, 25, UI_SHADE_H, 0, 0);
     for (x = 25; x < pl_w - 50; x += 25)
         skin_blit(c, skin, SKIN_PLEDIT, 72, 57, 25, UI_SHADE_H, x, 0);
-    skin_blit(c, skin, SKIN_PLEDIT, 99, 42, 50, UI_SHADE_H, pl_w - 50, 0);
+    skin_blit(c, skin, SKIN_PLEDIT, 99, m->focused ? 42 : 57, 50, UI_SHADE_H, pl_w - 50, 0);
     if (m->pressed == UI_PL_SHADE)
         skin_blit(c, skin, SKIN_PLEDIT, 150, 42, 9, 9, pl_w - 21, 3);
     if (m->pressed == UI_PL_CLOSE)
@@ -261,7 +261,7 @@ void pl_draw(uint32_t *framebuffer, int scale, const Skin *skin, const PlModel *
     }
     gfx_init(c, framebuffer, pl_w, pl_h, scale);
     gfx_rect(c, 0, 0, pl_w, pl_h, 0);
-    draw_frame(c, skin);
+    draw_frame(c, skin, m->focused);
     draw_times(c, skin, m);
     if (m->pressed == UI_PL_CLOSE)
         skin_blit(c, skin, SKIN_PLEDIT, 52, 42, 9, 9, pl_w - 11, 3);
