@@ -653,7 +653,7 @@ it with `tests/drive.c`, which sends synthetic X11 key, mouse and
 drag-and-drop events and checks window sizes and positions. Afterwards the
 script inspects the saved `amplitude.ini` and playlist. It covers folder
 adding, docking and group dragging, playlist resizing and multi-select
-removal, the menus, presets (saving, loading and deleting one's own), drag and drop, jump to file, single-instance
+removal, the menus, presets (saving, loading and deleting one's own), drag and drop, jump to file, always on top, single-instance
 hand-over, restoring everything after a restart, changing size while
 running, stations and CD images. The player is given digital silence, so nothing is heard.
 
@@ -723,7 +723,7 @@ from `build/dist/`. Then change the version in the download buttons of
 
 Not implemented:
 
-- Windowshade mode, always on top, unfocused title bars, shaped windows
+- Windowshade mode, unfocused title bars, shaped windows
   (`region.txt`), skin cursors
 - WinAmp's per-song AUTO presets
 - ReplayGain, output device selection; output is always 44.1 kHz 16-bit

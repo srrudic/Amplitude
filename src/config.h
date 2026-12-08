@@ -17,6 +17,7 @@ typedef struct {
     int color;                  /* 0xRRGGBB colour of the built-in look */
     int track;                  /* playlist position */
     int vis_mode;               /* 0 spectrum, 1 oscilloscope, 2 off */
+    int always_on_top;
     int pl_w, pl_h;             /* playlist window size, unscaled pixels */
     /* Window layout, in unscaled pixels. The equaliser and playlist are
      * stored relative to the main window. */

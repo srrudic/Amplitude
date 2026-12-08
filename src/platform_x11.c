@@ -33,7 +33,7 @@ struct PlatWindow {
     int w, h, scale;        /* framebuffer size and magnification in percent */
     int rw, rh;             /* window size in real pixels */
     int x, y;               /* last requested or reported position */
-    int mapped, owned, popup;
+    int mapped, owned, popup, above;
     int minimized;              /* taken off the screen by the window manager, not by us */
     XIC input;              /* text input context, NULL if unavailable */
     PlatWindow *next;
@@ -67,7 +67,7 @@ static const struct { KeySym sym; int key; } media_syms[] = {      /* from XF86k
     { 0x1008FF17, PK_MEDIA_NEXT },          /* XF86AudioNext */
 };
 #define MEDIA_SYMS ((int)(sizeof media_syms / sizeof media_syms[0]))
-static Atom wm_protocols, wm_delete_window, wm_state, net_wm_state, net_wm_skip_taskbar;
+static Atom wm_protocols, wm_delete_window, wm_state, net_wm_state, net_wm_skip_taskbar, net_wm_above;
 static Atom xdnd_aware, xdnd_enter, xdnd_position, xdnd_status, xdnd_drop, xdnd_finished;
 static Atom xdnd_selection, xdnd_action_copy, xdnd_type_list, uri_list;
 static Atom instance_selection, instance_command;
@@ -134,6 +134,7 @@ int plat_init(void)
     wm_delete_window = XInternAtom(dpy, "WM_DELETE_WINDOW", False);
     net_wm_state = XInternAtom(dpy, "_NET_WM_STATE", False);
     net_wm_skip_taskbar = XInternAtom(dpy, "_NET_WM_STATE_SKIP_TASKBAR", False);
+    net_wm_above = XInternAtom(dpy, "_NET_WM_STATE_ABOVE", False);
     xdnd_aware = XInternAtom(dpy, "XdndAware", False);
     xdnd_enter = XInternAtom(dpy, "XdndEnter", False);
     xdnd_position = XInternAtom(dpy, "XdndPosition", False);
@@ -402,9 +403,19 @@ void plat_window_show(PlatWindow *win, int visible)
         return;
     }
     set_size_hints(win);
-    if (win->owned)
+    {
+        /* The state a window starts in is set before it is mapped; the
+         * window manager takes it over from there. */
+        Atom state[2];
+        int count = 0;
+
+        if (win->owned)
+            state[count++] = net_wm_skip_taskbar;
+        if (win->above)
+            state[count++] = net_wm_above;
         XChangeProperty(dpy, win->xwin, net_wm_state, XA_ATOM, 32, PropModeReplace,
-                        (unsigned char *)&net_wm_skip_taskbar, 1);
+                        (unsigned char *)state, count);
+    }
     XMapWindow(dpy, win->xwin);
     XMoveWindow(dpy, win->xwin, win->x, win->y);
 }
@@ -466,6 +477,26 @@ void plat_window_set_pos(PlatWindow *win, int sx, int sy)
 int plat_window_minimized(PlatWindow *win)
 {
     return win->minimized;
+}
+
+void plat_window_set_above(PlatWindow *win, int above)
+{
+    XEvent request;
+
+    win->above = above;
+    if (!win->mapped)
+        return;     /* plat_window_show() sets it */
+    /* A mapped window asks the window manager (EWMH _NET_WM_STATE). */
+    memset(&request, 0, sizeof request);
+    request.xclient.type = ClientMessage;
+    request.xclient.window = win->xwin;
+    request.xclient.message_type = net_wm_state;
+    request.xclient.format = 32;
+    request.xclient.data.l[0] = above ? 1 : 0;     /* _NET_WM_STATE_ADD / _REMOVE */
+    request.xclient.data.l[1] = (long)net_wm_above;
+    request.xclient.data.l[3] = 1;                 /* from an application */
+    XSendEvent(dpy, DefaultRootWindow(dpy), False, SubstructureRedirectMask | SubstructureNotifyMask, &request);
+    XFlush(dpy);
 }
 
 void plat_window_minimize(PlatWindow *win)

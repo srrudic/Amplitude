@@ -669,6 +669,12 @@ int plat_window_minimized(PlatWindow *win)
     return IsIconic(win->hwnd) != 0;
 }
 
+void plat_window_set_above(PlatWindow *win, int above)
+{
+    SetWindowPos(win->hwnd, above ? HWND_TOPMOST : HWND_NOTOPMOST, 0, 0, 0, 0,
+                 SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+}
+
 void plat_window_minimize(PlatWindow *win)
 {
     ShowWindow(win->hwnd, SW_MINIMIZE);

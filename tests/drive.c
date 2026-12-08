@@ -32,6 +32,7 @@
  *   moved W dx dy            position relative to the last "mark W"
  *   mark W
  *   popup yes|no             a popup menu is / is not open
+ *   above W yes|no           the window manager keeps W above others / does not
  */
 #include <X11/Xatom.h>
 #include <X11/Xlib.h>
@@ -101,6 +102,23 @@ static Window window(int index)
         exit(1);
     }
     return w;
+}
+
+/* Whether the window manager lists _NET_WM_STATE_ABOVE for a window. */
+static int above(Window w)
+{
+    Atom type, wanted = XInternAtom(dpy, "_NET_WM_STATE_ABOVE", False);
+    int format, found = 0;
+    unsigned long count, left, i;
+    unsigned char *data = NULL;
+
+    if (XGetWindowProperty(dpy, w, XInternAtom(dpy, "_NET_WM_STATE", False), 0, 32, False, XA_ATOM,
+                           &type, &format, &count, &left, &data) == Success && data) {
+        for (i = 0; i < count; i++)
+            found |= ((Atom *)data)[i] == wanted;
+        XFree(data);
+    }
+    return found;
 }
 
 /* The player's popup menu: an unmanaged, viewable window carrying its pid. */
@@ -421,6 +439,16 @@ int main(int argc, char **argv)
             want = !strcmp(argv[i + 1], "yes");
             check((popup() != 0) == want, want ? "a popup menu is open" : "no popup menu is open");
             i += 1;
+        } else if (!strcmp(cmd, "above")) {
+            int want;
+
+            NEED(2);
+            want = !strcmp(argv[i + 2], "yes");
+            XSync(dpy, False);
+            pause_ms(300);      /* the window manager answers in its own time */
+            snprintf(what, sizeof what, "window %d is %skept above others", ARG(1), want ? "" : "not ");
+            check(above(window(ARG(1))) == want, what);
+            i += 2;
         } else {
             fprintf(stderr, "drive: unknown command %s\n", cmd);
             return 2;

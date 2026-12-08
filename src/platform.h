@@ -128,6 +128,8 @@ void plat_window_present_rows(PlatWindow *win, const uint32_t *pixels, int top, 
 void plat_window_get_pos(PlatWindow *win, int *sx, int *sy);
 void plat_window_set_pos(PlatWindow *win, int sx, int sy);
 void plat_window_minimize(PlatWindow *win);
+/* Keeps the window above those of other programs, or stops doing so. */
+void plat_window_set_above(PlatWindow *win, int above);
 /* Is the window minimised (by the user, the taskbar, or the call above)?
  * Then nothing drawn into it can be seen. */
 int  plat_window_minimized(PlatWindow *win);

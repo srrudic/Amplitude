@@ -34,6 +34,7 @@ int config_load(Config *config, const char *path)
         { "scale_percent", &config->scale, 0, 400 },
         { "track", &config->track, 0, 1000000 },
         { "vis_mode", &config->vis_mode, 0, 2 },
+        { "always_on_top", &config->always_on_top, 0, 1 },
         { "pl_w", &config->pl_w, 275, 2000 },
         { "pl_h", &config->pl_h, 116, 2000 },
         { "has_layout", &config->has_layout, 0, 1 },
@@ -107,5 +108,6 @@ int config_save(const Config *config, const char *path)
     fprintf(f, "eq_visible=%d\neq_x=%d\neq_y=%d\n", config->eq_visible, config->eq_x, config->eq_y);
     fprintf(f, "pl_visible=%d\npl_x=%d\npl_y=%d\n", config->pl_visible, config->pl_x, config->pl_y);
     fprintf(f, "pl_w=%d\npl_h=%d\nvis_mode=%d\n", config->pl_w, config->pl_h, config->vis_mode);
+    fprintf(f, "always_on_top=%d\n", config->always_on_top);
     return fclose(f) == 0;
 }

@@ -160,7 +160,7 @@ enum {
     CMD_QUEUE_SELECTED, CMD_QUEUE_CLEAR, CMD_JUMP, CMD_OPEN_URL, CMD_PLAY_CD, CMD_ADD_CD, CMD_CD_NAMES,
     CMD_PLAY_TRACK, CMD_QUEUE_TRACKS, CMD_DEQUEUE_TRACKS, CMD_FILE_INFO, CMD_SHOW_FOLDER,     /* a playlist track's menu */
     CMD_PRESETS_BACK, CMD_PRESETS_LOAD, CMD_PRESETS_SAVE, CMD_PRESETS_DELETE, CMD_PRESETS_MORE,  /* the equaliser's */
-    CMD_PRESET_NEW, CMD_PRESET_FROM_EQF, CMD_PRESET_TO_EQF,
+    CMD_PRESET_NEW, CMD_PRESET_FROM_EQF, CMD_PRESET_TO_EQF, CMD_ALWAYS_ON_TOP,
     CMD_SIZE_FIRST = 1500,      /* + index into size_choices */
     CMD_PRESET_FIRST = 1600,    /* + index into presets */
     CMD_COLOR_FIRST = 1700,     /* + index into theme_presets */
@@ -1328,6 +1328,16 @@ static int apply_scale(void)
     return 1;
 }
 
+/* All of the player's windows, as in Winamp; menus open above them anyway. */
+static void set_always_on_top(int on)
+{
+    int i;
+
+    config.always_on_top = on;
+    for (i = 0; i < WIN_COUNT; i++)
+        plat_window_set_above(wins[i].plat, on);
+}
+
 static int create_windows(void)
 {
     static const char *const titles[WIN_COUNT] = {
@@ -1339,6 +1349,7 @@ static int create_windows(void)
                                           i == WIN_MAIN ? NULL : wins[WIN_MAIN].plat);
         if (!wins[i].plat)
             return 0;
+        plat_window_set_above(wins[i].plat, config.always_on_top);
         wins[i].visible = 0;
         wins[i].exposed = 0;
     }
@@ -1887,6 +1898,7 @@ static void open_menu(int which)
         menu_add(NULL, 0, 0);
         menu_add("Equalizer", CMD_EQ, wins[WIN_EQ].visible);
         menu_add("Playlist", CMD_PL, wins[WIN_PL].visible);
+        menu_add("Always on top (Ctrl+A)", CMD_ALWAYS_ON_TOP, config.always_on_top);
         menu_add(NULL, 0, 0);
         menu_add("Shuffle", CMD_SHUFFLE, shuffle);
         menu_add(repeat == REPEAT_TRACK ? "Repeat one track" : "Repeat", CMD_REPEAT, repeat);
@@ -2306,6 +2318,9 @@ static void menu_command(int id)
     case CMD_BACK:
         open_menu(MENU_MAIN);
         break;
+    case CMD_ALWAYS_ON_TOP:
+        set_always_on_top(!config.always_on_top);
+        break;
     case CMD_PRESETS_BACK:
         open_menu(MENU_PRESETS);
         break;
@@ -2439,6 +2454,10 @@ static void handle_key(int win, int key, int mods)
     case 'S': do_action(UI_SHUFFLE); break;
     case 'R': do_action(UI_REPEAT); break;
     case 'G': do_action(UI_EQ_TOGGLE); break;
+    case 'A':                           /* in the playlist, Ctrl+A selects all */
+        if (mods & PMOD_CTRL)
+            set_always_on_top(!config.always_on_top);
+        break;
     case 'E': do_action(UI_PL_TOGGLE); break;
     case 'J':                           /* with or without Ctrl */
         open_jump();

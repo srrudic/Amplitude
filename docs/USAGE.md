@@ -33,8 +33,9 @@ and folders; on Windows the installer adds the same entry.
 Files, folders and `.wsz` skins can also be dragged onto the windows.
 Dropping on the playlist only adds; dropping elsewhere also starts playing.
 Right-click any window, or click the cog button in the main window, for the menu: add files or a folder, show or hide
-the equaliser and playlist, shuffle, repeat, and choose a skin, a size or a
-colour.
+the equaliser and playlist, keep the player above other windows ("Always
+on top", which is remembered), shuffle, repeat, and choose a skin, a size
+or a colour.
 
 | Key        | Action          |
 |------------|-----------------|
@@ -49,6 +50,7 @@ colour.
 | J, Ctrl+J  | Jump to file    |
 | G          | Show/hide equaliser |
 | E          | Show/hide playlist  |
+| Ctrl+A     | Always on top (in the playlist: select all) |
 | Left/Right | Seek 5 seconds  |
 | Up/Down    | Volume          |
 

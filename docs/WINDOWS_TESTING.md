@@ -455,6 +455,12 @@ With eight or more tracks loaded:
   places.
 - **E3** Shuffle and repeat buttons show their light when on; the same
   entries in the menu are ticked.
+- **E4** *(added for 1.0.0)* Ctrl+A in the main window, or "Always on top"
+  in the menu (then ticked): the player's windows stay above another
+  program's window brought to the front (Notepad, say), and the menu still
+  opens above them. Again turns it off. Ini has `always_on_top=1`, and after
+  a restart the windows are above others at once. Ctrl+A in the playlist
+  still selects all tracks and leaves the setting alone. Once on Windows 98.
 
 ### 4.8 Single instance
 
