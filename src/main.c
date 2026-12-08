@@ -2995,6 +2995,7 @@ int main(int argc, char **argv)
 
     while (running) {
         PlatEvent ev;
+        int wait;
 
         while (plat_poll_event(&ev))
             handle_event(&ev);
@@ -3017,14 +3018,27 @@ int main(int argc, char **argv)
         if (plat_window_minimized(wins[WIN_MAIN].plat)) {
             /* Nobody is watching: no frames to keep up, just the audio
              * engine to look in on (a track ending, a stream's news). */
-            plat_wait(audio_state() == AUDIO_PLAYING ? UNSEEN_MS : IDLE_MS);
+            wait = audio_state() == AUDIO_PLAYING ? UNSEEN_MS : IDLE_MS;
         } else if (audio_state() == AUDIO_PLAYING || pressed || menu_win || ui_title_scrolls()) {
             uint64_t beat = ui_title_scrolls() ? (uint64_t)ui_marquee_frame_us(scale) : FRAME_MS * 1000;
             uint64_t into = (uint64_t)plat_ticks_ms() * 1000 % beat;
 
-            plat_wait((int)((beat - into + 999) / 1000));
+            wait = (int)((beat - into + 999) / 1000);
         } else {
-            plat_wait(IDLE_MS);
+            wait = IDLE_MS;
+        }
+        /* Tracks just added still have tags to read: that is done instead
+         * of waiting, though for no longer than a frame, so that what the
+         * user does is not kept waiting. */
+        if (playlist_read_tags()) {
+            uint32_t start = plat_ticks_ms();
+
+            if (wait > FRAME_MS)
+                wait = FRAME_MS;
+            while (plat_ticks_ms() - start < (uint32_t)wait && playlist_read_tags())
+                ;
+        } else {
+            plat_wait(wait);
         }
     }
 

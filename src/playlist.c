@@ -14,6 +14,7 @@ static Track *tracks;
 static int count, capacity;
 static unsigned revision;
 static int queue_length;
+static int unread, unread_from;     /* tracks with tags_unread, and where to look for one */
 
 unsigned playlist_revision(void)
 {
@@ -63,6 +64,7 @@ static int add_track(const char *path, const char *known_title, int length)
     char text[600];
     Track track;
 
+    track.tags_unread = 0;
     if (count == capacity) {
         int grown_capacity = capacity ? capacity * 2 : 32;
         Track *grown = realloc(tracks, sizeof *tracks * grown_capacity);
@@ -88,8 +90,9 @@ static int add_track(const char *path, const char *known_title, int length)
 
         text_to_utf8(text, sizeof text, (const unsigned char *)(shown ? shown + 3 : path),
                      strlen(shown ? shown + 3 : path), TEXT_UTF8);
-    } else if (!title_from_tags(path, text, sizeof text)) {
-        /* No usable tags: "dir/Some Song.mp3" -> "Some Song" */
+    } else {
+        /* "dir/Some Song.mp3" -> "Some Song", until the tags are read */
+        track.tags_unread = 1;
         dot = strrchr(name, '.');
         text_to_utf8(text, sizeof text, (const unsigned char *)name,
                      dot && dot != name ? (size_t)(dot - name) : strlen(name), TEXT_UTF8);
@@ -105,6 +108,7 @@ static int add_track(const char *path, const char *known_title, int length)
         return -1;
     }
     tracks[count] = track;
+    unread += track.tags_unread;
     revision++;
     return count++;
 }
@@ -120,8 +124,28 @@ void playlist_reread_title(int index)
 
     if (index < 0 || index >= count || path_is_url(tracks[index].path) || path_is_cd(tracks[index].path))
         return;
+    if (tracks[index].tags_unread) {
+        tracks[index].tags_unread = 0;
+        unread--;
+    }
     if (title_from_tags(tracks[index].path, text, sizeof text))
         playlist_set_title(index, text);
+}
+
+int playlist_read_tags(void)
+{
+    int i;
+
+    for (i = 0; unread > 0 && i < count; i++) {
+        int at = (unread_from + i) % count;
+
+        if (tracks[at].tags_unread) {
+            unread_from = at + 1;
+            playlist_reread_title(at);
+            return 1;
+        }
+    }
+    return 0;
 }
 
 void playlist_remove(int index)
@@ -129,6 +153,7 @@ void playlist_remove(int index)
     if (index < 0 || index >= count)
         return;
     playlist_dequeue(index);
+    unread -= tracks[index].tags_unread;
     free(tracks[index].path);
     free(tracks[index].title);
     memmove(&tracks[index], &tracks[index + 1], sizeof *tracks * (count - index - 1));
@@ -302,8 +327,12 @@ static int compare_tracks(const void *pa, const void *pb)
 
 int playlist_sort(int by, int follow)
 {
-    int *order = identity_order();
+    int *order;
 
+    if (by == PLAYLIST_BY_TITLE)
+        while (playlist_read_tags())    /* titles, not file names, to sort by */
+            ;
+    order = identity_order();
     if (!order)
         return follow;
     sort_by = by;
@@ -597,8 +626,10 @@ int playlist_save(const char *path)
         const char *rest = below(path, dir_len, tracks[i].path);
 
         /* What the list shows, so that reading it back need not open
-         * every file again; -1 is a length not known yet. */
-        fprintf(f, "#EXTINF:%d,%s\n", tracks[i].length, tracks[i].title);
+         * every file again; -1 is a length not known yet. A file name
+         * standing in for the title is left out, to be read again. */
+        if (!tracks[i].tags_unread)
+            fprintf(f, "#EXTINF:%d,%s\n", tracks[i].length, tracks[i].title);
         if (!rest) {
             fprintf(f, "%s\n", tracks[i].path);
             continue;

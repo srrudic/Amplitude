@@ -5,6 +5,7 @@
 typedef struct {
     char *path;
     char *title;    /* UTF-8: "Artist - Title" from the tags, else the file name */
+    int tags_unread;    /* the title is the file name until playlist_read_tags() comes to it */
     int length;     /* seconds, -1 until the track has been opened */
     int selected;   /* highlighted in the playlist window */
     int queue;      /* place in the play queue: 1 is played next, 0 is not queued */
@@ -24,6 +25,11 @@ void         playlist_set_title(int index, const char *title);
 /* Takes a file's title from its tags again, if they give one: a title read
  * from a playlist file may be out of date. */
 void         playlist_reread_title(int index);
+/* A file is added under its file name, and its tags are read later, a
+ * track at a time, so that adding a big folder takes no longer than
+ * listing it. Reads the tags of one track still waiting for it; returns 0
+ * if there was none. */
+int          playlist_read_tags(void);
 void         playlist_free(void);
 
 void         playlist_select(int index, int selected);
@@ -57,12 +63,13 @@ int          playlist_random(int n);
  * what Winamp writes; text in the system's legacy code page is accepted as
  * well as UTF-8. Relative entries are resolved against the playlist's own
  * directory. Loading appends; returns the number added. Tracks whose
- * title the list does not give have their tags read, which for a long list
- * on a disk that is not cached yet can take seconds, so `breathe` (if not
- * NULL) is called every few tracks to let the caller keep its windows
- * alive meanwhile. */
+ * title the list does not give have their tags read later (see
+ * playlist_read_tags()). A long list on a disk that is not cached yet can
+ * still take seconds, so `breathe` (if not NULL) is called every few
+ * tracks to let the caller keep its windows alive meanwhile. */
 int          playlist_load(const char *path, void (*breathe)(void));
-/* Saves extended M3U in UTF-8, with every track's title and length. */
+/* Saves extended M3U in UTF-8, with every track's title and length (only
+ * the path, for a track whose tags have not been read yet). */
 int          playlist_save(const char *path);
 
 #endif

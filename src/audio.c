@@ -6,6 +6,8 @@
 #include "cd.h"
 #include "util.h"
 
+#include <ctype.h>
+
 /* Only the device and decoding parts of miniaudio are needed. */
 #define MA_NO_ENCODING
 #define MA_NO_GENERATION
@@ -243,7 +245,173 @@ static void codec_backend_uninit(void *user_data, ma_data_source *backend, const
 static ma_decoding_backend_vtable codec_backend = {
     codec_backend_init, NULL, NULL, NULL, codec_backend_uninit
 };
-static ma_decoding_backend_vtable *custom_backends[] = { &codec_backend };
+
+/* --- Gapless MP3 ---------------------------------------------------------------
+ * An MP3 starts with silence the encoder added (its "delay") and ends with
+ * padding to fill the last frame: a gap at every change of track. Encoders
+ * since LAME 3.90, and ffmpeg's, write both numbers into a header in the
+ * first frame ("Xing" or "Info", followed by the LAME extension). For such
+ * a file, miniaudio's own MP3 decoder is used through this wrapper, which
+ * drops them, counting in the file's own frames before any resampling;
+ * files without the header take miniaudio's usual way. What is dropped at
+ * the start is more than the delay: this decoder also puts out the header
+ * frame (as silence) and has a latency of its own, the 529 frames all MP3
+ * decoders have, which also moves the end: there only the padding less
+ * those 529 is dropped. tests/test_audio.c checks it against a FLAC copy. */
+
+#define MP3_DECODER_DELAY 529
+
+typedef struct {
+    ma_data_source_base base;
+    ma_mp3 mp3;
+    ma_uint64 skip, length, cursor;     /* frames of the file */
+} Mp3Source;
+
+/* From the start of the file: the frames to drop at the start and at the
+ * end. 0 if there is no such header. */
+static int mp3_gapless_header(ma_read_proc on_read, ma_seek_proc on_seek, void *io, ma_uint64 *skip,
+                              ma_uint64 *trim)
+{
+    unsigned char b[200];
+    size_t got = 0, at;
+    unsigned long flags;
+    int mpeg1, mono, frame;
+    ma_uint64 padding;
+
+    if (on_read(io, b, 10, &got) != MA_SUCCESS || got != 10)
+        return 0;
+    if (memcmp(b, "ID3", 3) == 0) {         /* a tag first: skip it */
+        ma_int64 tag = (ma_int64)(b[6] & 0x7F) << 21 | (b[7] & 0x7F) << 14 | (b[8] & 0x7F) << 7 | (b[9] & 0x7F);
+
+        if (on_seek(io, tag + (b[5] & 0x10 ? 10 : 0), ma_seek_origin_current) != MA_SUCCESS ||
+            on_read(io, b, sizeof b, &got) != MA_SUCCESS)
+            return 0;
+    } else if (on_read(io, b + 10, sizeof b - 10, &got) != MA_SUCCESS || (got += 10) == 0) {
+        return 0;
+    }
+    /* A layer III frame header: its version and channels say where the
+     * Xing header starts, after the side information. */
+    if (got < 4 || b[0] != 0xFF || (b[1] & 0xE0) != 0xE0 || (b[1] >> 1 & 3) != 1 || (b[1] >> 3 & 3) == 1)
+        return 0;
+    mpeg1 = (b[1] >> 3 & 3) == 3;
+    frame = mpeg1 ? 1152 : 576;
+    mono = b[3] >> 6 == 3;
+    at = 4 + (mpeg1 ? (mono ? 17 : 32) : (mono ? 9 : 17));
+    if (at + 8 > got || (memcmp(b + at, "Xing", 4) != 0 && memcmp(b + at, "Info", 4) != 0))
+        return 0;
+    flags = (unsigned long)b[at + 4] << 24 | (unsigned long)b[at + 5] << 16 | (unsigned long)b[at + 6] << 8 | b[at + 7];
+    at += 8 + (flags & 1 ? 4 : 0) + (flags & 2 ? 4 : 0) + (flags & 4 ? 100 : 0) + (flags & 8 ? 4 : 0);
+    /* The LAME extension: the encoder's name ("LAME3.100", "Lavc58.13"),
+     * and 21 bytes in, the delay and the padding, 12 bits each. */
+    if (at + 24 > got || !isalpha(b[at]) || !isalpha(b[at + 1]) || !isalpha(b[at + 2]) || !isalpha(b[at + 3]))
+        return 0;
+    *skip = frame + ((ma_uint64)b[at + 21] << 4 | b[at + 22] >> 4) + MP3_DECODER_DELAY;
+    padding = (ma_uint64)(b[at + 22] & 15) << 8 | b[at + 23];
+    *trim = padding > MP3_DECODER_DELAY ? padding - MP3_DECODER_DELAY : 0;
+    return 1;
+}
+
+static ma_result mp3_source_read(ma_data_source *source, void *out, ma_uint64 frame_count, ma_uint64 *frames_read)
+{
+    Mp3Source *s = (Mp3Source *)source;
+    ma_uint64 left = s->length - s->cursor, got = 0;
+
+    if (frame_count > left)
+        frame_count = left;         /* the padding is never read */
+    if (frame_count)
+        ma_mp3_read_pcm_frames(&s->mp3, out, frame_count, &got);
+    s->cursor += got;
+    if (frames_read)
+        *frames_read = got;
+    return got ? MA_SUCCESS : MA_AT_END;
+}
+
+static ma_result mp3_source_seek(ma_data_source *source, ma_uint64 frame)
+{
+    Mp3Source *s = (Mp3Source *)source;
+    ma_result result;
+
+    if (frame > s->length)
+        frame = s->length;
+    result = ma_mp3_seek_to_pcm_frame(&s->mp3, s->skip + frame);
+    if (result == MA_SUCCESS)
+        s->cursor = frame;
+    return result;
+}
+
+static ma_result mp3_source_format(ma_data_source *source, ma_format *format, ma_uint32 *channels,
+                                   ma_uint32 *rate, ma_channel *channel_map, size_t channel_map_cap)
+{
+    return ma_mp3_get_data_format(&((Mp3Source *)source)->mp3, format, channels, rate, channel_map, channel_map_cap);
+}
+
+static ma_result mp3_source_cursor(ma_data_source *source, ma_uint64 *cursor)
+{
+    *cursor = ((Mp3Source *)source)->cursor;
+    return MA_SUCCESS;
+}
+
+static ma_result mp3_source_length(ma_data_source *source, ma_uint64 *length)
+{
+    *length = ((Mp3Source *)source)->length;
+    return MA_SUCCESS;
+}
+
+static ma_data_source_vtable mp3_source_vtable = {
+    mp3_source_read, mp3_source_seek, mp3_source_format, mp3_source_cursor, mp3_source_length, NULL, 0
+};
+
+static ma_result mp3_backend_init(void *user_data, ma_read_proc on_read, ma_seek_proc on_seek, ma_tell_proc on_tell,
+                                  void *io_user_data, const ma_decoding_backend_config *config,
+                                  const ma_allocation_callbacks *alloc, ma_data_source **backend)
+{
+    ma_data_source_config source_config = ma_data_source_config_init();
+    ma_uint64 skip, trim, total;
+    Mp3Source *s;
+
+    (void)user_data;
+    if (!on_read || !on_seek || !mp3_gapless_header(on_read, on_seek, io_user_data, &skip, &trim) ||
+        on_seek(io_user_data, 0, ma_seek_origin_start) != MA_SUCCESS)
+        return MA_NO_BACKEND;
+    s = calloc(1, sizeof *s);
+    if (!s)
+        return MA_OUT_OF_MEMORY;
+    if (ma_mp3_init(on_read, on_seek, on_tell, io_user_data, config, alloc, &s->mp3) != MA_SUCCESS) {
+        free(s);
+        return MA_NO_BACKEND;
+    }
+    source_config.vtable = &mp3_source_vtable;
+    /* Counted, not taken from the header, which is wrong for files joined
+     * together. It reads the whole file, as opening any MP3 always has. */
+    if (ma_mp3_get_length_in_pcm_frames(&s->mp3, &total) != MA_SUCCESS || total <= skip + trim ||
+        ma_mp3_seek_to_pcm_frame(&s->mp3, skip) != MA_SUCCESS ||
+        ma_data_source_init(&source_config, &s->base) != MA_SUCCESS) {
+        ma_mp3_uninit(&s->mp3, alloc);
+        free(s);
+        return MA_NO_BACKEND;
+    }
+    s->skip = skip;
+    s->length = total - skip - trim;
+    *backend = s;
+    return MA_SUCCESS;
+}
+
+static void mp3_backend_uninit(void *user_data, ma_data_source *backend, const ma_allocation_callbacks *alloc)
+{
+    Mp3Source *s = (Mp3Source *)backend;
+
+    (void)user_data;
+    ma_mp3_uninit(&s->mp3, alloc);
+    ma_data_source_uninit(&s->base);
+    free(s);
+}
+
+static ma_decoding_backend_vtable mp3_backend = {
+    mp3_backend_init, NULL, NULL, NULL, mp3_backend_uninit
+};
+/* Our codecs first: a CD track has no file for the MP3 check to read, nor
+ * to rewind afterwards, and miniaudio gives up if it cannot rewind. */
+static ma_decoding_backend_vtable *custom_backends[] = { &codec_backend, &mp3_backend };
 
 /* The same for a station sending AAC, Vorbis or Opus; the user data is the
  * Slot, whose stream the decoder draws on through stream_feed(). */

@@ -213,6 +213,15 @@ static void test_playlist(void)
     playlist_add(expected);
     snprintf(expected, sizeof expected, "%s-elsewhere/not below.mp3", test_dir);   /* only the name begins alike */
     playlist_add(expected);
+    /* Tags not read yet: a file name is not saved as if it were the title. */
+    CHECK(playlist_save(copy));
+    snprintf(expected, sizeof expected,
+             "#EXTM3U\n#EXTINF:75,Given Title\nsub/relative song.mp3\n/abs/Other.Name.flac\n"
+             "#EXTINF:-1,radio.example/live\nhttp://radio.example/live\n#EXTINF:-1,CD Track 03\ncdda:///dev/sr0/3\n"
+             "beside.mp3\n%s-elsewhere/not below.mp3\n", test_dir);
+    CHECK_STR(read_text(copy), expected);
+    while (playlist_read_tags())    /* none to find: the names stay */
+        ;
     CHECK(playlist_save(copy));
     snprintf(expected, sizeof expected,
              "#EXTM3U\n#EXTINF:75,Given Title\nsub/relative song.mp3\n#EXTINF:-1,Other.Name\n/abs/Other.Name.flac\n"
@@ -302,8 +311,29 @@ static void test_playlist(void)
     }
     CHECK_INT(playlist_load(test_path("stale.m3u"), NULL), 1);
     CHECK_STR(playlist_get(0)->title, "Old Name");          /* the file was not opened */
+    CHECK(!playlist_read_tags());                           /* nor is it to be */
     playlist_reread_title(0);
     CHECK_STR(playlist_get(0)->title, "Artist - Fresh");
+    playlist_free();
+
+    /* An added file shows its name until its tags are read, later; then
+     * they give its title, also in a sort by title, which reads first. */
+    CHECK_INT(playlist_add(test_path("tagged.mp3")), 0);
+    CHECK_INT(playlist_add(test_path("b.mp3")), 1);
+    CHECK_STR(playlist_get(0)->title, "tagged");
+    CHECK(playlist_read_tags());
+    CHECK_STR(playlist_get(0)->title, "Artist - Fresh");
+    CHECK(playlist_read_tags());
+    CHECK(!playlist_read_tags());
+    CHECK_STR(playlist_get(1)->title, "b");
+    playlist_remove(1);
+    CHECK_INT(playlist_add(test_path("tagged.mp3")), 1);
+    CHECK_INT(playlist_add(test_path("b.mp3")), 2);
+    playlist_remove(1);                                     /* an unread one goes */
+    CHECK_INT(playlist_sort(PLAYLIST_BY_TITLE, -1), -1);
+    CHECK_STR(playlist_get(0)->title, "Artist - Fresh");
+    CHECK_STR(playlist_get(1)->title, "b");
+    CHECK(!playlist_read_tags());
     playlist_free();
 
     /* Shuffling reaches every track of a long list (rand() stops at 32767

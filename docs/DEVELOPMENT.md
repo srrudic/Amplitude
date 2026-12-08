@@ -379,7 +379,11 @@ display area to the screen.
   gapless queue if needed, draw every visible window, then wait for the
   next frame: every 40 ms while playing or interacting (or at the pace of
   a scrolling title), 250 ms when idle. Minimised, nothing is drawn and
-  the loop only looks in every 100 ms while playing.
+  the loop only looks in every 100 ms while playing. While tracks just
+  added still have tags to read (they are added under their file names),
+  the loop reads them instead of waiting, for at most 40 ms at a time
+  (`playlist_read_tags`), so adding a big folder takes no longer than
+  listing it. A save leaves out the `#EXTINF` of a track not read yet.
 - **Input.** `handle_event` turns a mouse press into a `pressed` element.
   `track_mouse` applies drags (window move, sliders, resize). On release, if
   the pointer is still on the pressed element, `do_action` runs it. Menu
@@ -419,7 +423,19 @@ the source is to that format.
   from the new one, then sets `advanced`. The main thread notices with
   `audio_take_advanced`. `audio_queue_next` returns -1 while an advance is
   waiting to be noticed, so the two sides cannot disagree about which track
-  is playing.
+  is playing. Lossy encoders add silence before the audio and pad its end,
+  which must be dropped for tracks to join without a gap:
+  - MP3: a file with a LAME/Info header (LAME 3.90 and later, ffmpeg) goes
+    through a small wrapper around miniaudio's MP3 decoder in `audio.c`
+    that drops the delay and padding the header gives.
+  - AAC in MP4/M4A: `codec_aac.c` takes the priming and the length from
+    the track's edit list (ffmpeg, newer encoders) or the iTunSMPB tag
+    (iTunes). Seeking decodes a frame early and drops it, so the target
+    frame comes out as if decoded from the start.
+  - Opus and Vorbis: their libraries do it, from the stream's own pre-skip
+    and granule positions. WAV, FLAC and CD tracks have nothing to drop.
+  `test_audio` and `test_codecs` check each against an exact length or
+  the same sound in FLAC.
 - **Equaliser.** Ten peaking biquads (RBJ cookbook) per channel plus a
   preamp, applied in the callback.
 - **Visualiser.** The callback keeps the last 512 mono samples;
@@ -594,8 +610,8 @@ small tracker module, so most inputs are created by the tests themselves.
 | `test_tags` | hand-assembled files for ID3v1, ID3v2.2/2.3/2.4, FLAC, Ogg Vorbis, Opus and MP4; text encodings; 1500 corrupted and truncated files |
 | `test_skin` | the ZIP reader and inflate against known deflate streams, BMP decoding in six pixel formats, `viscolor.txt` and `pledit.txt`, damaged archives and bitmaps |
 | `test_render` | draws every window and the menu at nine scales and checks that every pixel is written and none outside the buffer; hit testing of the controls |
-| `test_codecs` | Opus, Vorbis, AAC (MP4 and ADTS) and module decoding: format, length, full decode, seeking; rejection of junk |
-| `test_audio` | the playback engine: every format's length, play/pause/seek/finish, the equaliser path, and gapless hand-over measured by total playing time |
+| `test_codecs` | Opus, Vorbis, AAC (MP4 and ADTS) and module decoding: format, length, full decode, seeking; rejection of junk; gapless trimming of AAC (edit list, iTunSMPB, seeking) and of Vorbis and Opus |
+| `test_audio` | the playback engine: every format's length, play/pause/seek/finish, the equaliser path, gapless hand-over measured by total playing time, and MP3 delay and padding trimmed to the exact length of a FLAC copy |
 | `test_stream` | the HTTP client against `tests/stream_server.py`: stations, redirects, station metadata, HLS in its three forms, refusals, and decoding from a stream |
 | `test_cd` | CUE/BIN images, CD-Text, disc IDs and the replies of MusicBrainz and gnudb, and playing a CD track |
 
@@ -689,7 +705,7 @@ Not implemented:
 
 - Windowshade mode, always on top, unfocused title bars, shaped windows
   (`region.txt`), skin cursors
-- Playlist: drag to reorder, background tag reading
+- Playlist: drag to reorder
 - Saving user equaliser presets; WinAmp's per-song AUTO presets
 - ReplayGain, output device selection; output is always 44.1 kHz 16-bit
   stereo
@@ -701,8 +717,10 @@ Not implemented:
 
 Known limitations:
 
-- MP3 encoder padding is not trimmed, so MP3-to-MP3 changes can have a few
-  milliseconds of silence.
+- MP3s without a LAME/Info header (very old encoders), M4As with neither
+  an edit list nor iTunSMPB, and raw `.aac` files (which have no place to
+  say) keep their encoder delay and padding, so changes between them can
+  have a few milliseconds of silence.
 - The displayed bitrate is file size divided by length.
 - Long MP3s are slow to open because the length is found by scanning.
   The next track is opened in the background, so this shows only when a

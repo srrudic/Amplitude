@@ -17,7 +17,7 @@ static void sleep_ms(int ms)
 static void test_formats(const char *media)
 {
     static const struct { const char *file; int rate, channels; double seconds; } files[] = {
-        { "sfx.mp3", 48000, 1, 0.264 }, { "sfx.flac", 48000, 1, 0.21 }, { "sfx-opus.ogg", 48000, 2, 0.19 },
+        { "sfx.mp3", 48000, 1, 0.217 }, { "sfx.flac", 48000, 1, 0.21 }, { "sfx-opus.ogg", 48000, 2, 0.19 },
         { "sfx-vorbis.ogg", 48000, 1, 0.085 }, { "sfx-aac.mp4", 48000, 2, 0.19 }, { "sfx.aac", 48000, 2, 0.19 },
     };
     char path[512];
@@ -35,6 +35,47 @@ static void test_formats(const char *media)
     CHECK(!audio_open(test_path("missing.mp3")));
     test_write(test_path("junk.mp3"), "this is not audio in any format", 31);
     CHECK(!audio_open(test_path("junk.mp3")));
+}
+
+/* Gapless MP3: sfx.mp3 is sfx.flac (10240 frames at 48 kHz) encoded by
+ * ffmpeg, whose LAME header gives the delay, 576, but a padding of 0, as
+ * ffmpeg writes it when it cannot go back to fill it in. With the true
+ * padding put in (10 frames of 1152 = 576 + 10240 + 704), what is left
+ * after trimming must be exactly as long as the FLAC: not 11 ms longer
+ * (the decoder's latency trimmed only at the start) nor 24 ms (no
+ * padding trimmed), nor 47 ms (nothing trimmed). Without the header, the
+ * file plays untrimmed. */
+static void test_gapless_mp3(const char *media)
+{
+    char path[512];
+    unsigned char data[8192], *lame;
+    size_t size;
+    FILE *f;
+
+    snprintf(path, sizeof path, "%s/sfx.mp3", media);
+    f = fopen(path, "rb");
+    CHECK(f != NULL);
+    if (!f)
+        return;
+    size = fread(data, 1, sizeof data, f);
+    fclose(f);
+    CHECK(size < sizeof data);
+    lame = memmem(data, size, "Lavc", 4);
+    CHECK(lame != NULL);
+    if (!lame)
+        return;
+    CHECK_INT(lame[21] << 4 | lame[22] >> 4, 576);
+    lame[22] = 704 >> 8;
+    lame[23] = 704 & 0xFF;
+    test_write(test_path("padded.mp3"), data, size);
+    CHECK(audio_open(test_path("padded.mp3")));
+    printf("  gapless mp3      %.5f s, flac %.5f s\n", audio_length(), 10240 / 48000.0);
+    CHECK(fabs(audio_length() - 10240 / 48000.0) < 0.0005);
+
+    memcpy(lame - 120, "Xxxx", 4);                  /* "Info" no more */
+    test_write(test_path("plain.mp3"), data, size);
+    CHECK(audio_open(test_path("plain.mp3")));
+    CHECK(fabs(audio_length() - 12672 / 48000.0) < 0.0005);
 }
 
 static void test_transport(void)
@@ -257,6 +298,7 @@ int main(int argc, char **argv)
     }
     audio_set_volume(0);
     test_formats(media);
+    test_gapless_mp3(media);
     test_transport();
     test_gapless();
     test_queue_background(media);

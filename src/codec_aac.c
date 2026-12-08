@@ -30,6 +30,11 @@ typedef struct {
     long next_frame;            /* file offset of the next frame */
     unsigned frame_samples;     /* output frames per AAC frame: 1024, or 2048 with SBR */
 
+    /* Gapless (MP4), in output frames: where in the decoded stream the
+     * audio starts, and how long it is (see mp4_gapless); then what is
+     * still to be dropped before it, and what is left of it. */
+    uint64_t start, length, skip, left;
+
     /* Network stream */
     CodecFeed feed;
     void *feed_user;
@@ -188,7 +193,7 @@ static size_t aac_read(void *state, short *out, size_t frames)
     Aac *a = state;
     size_t done = 0;
 
-    while (done < frames) {
+    while (done < frames && a->left) {
         size_t n = a->pcm_frames - a->pcm_pos;
 
         if (!n) {
@@ -196,10 +201,20 @@ static size_t aac_read(void *state, short *out, size_t frames)
                 break;
             continue;
         }
+        if (a->skip) {                  /* the encoder's priming, or short of a seek's target */
+            if (n > a->skip)
+                n = (size_t)a->skip;
+            a->pcm_pos += n;
+            a->skip -= n;
+            continue;
+        }
         if (n > frames - done)
             n = frames - done;
+        if (n > a->left)
+            n = (size_t)a->left;        /* the encoder's padding is never handed out */
         memcpy(out + done * a->channels, a->pcm + a->pcm_pos * a->channels, n * a->channels * sizeof(short));
         a->pcm_pos += n;
+        a->left -= n;
         done += n;
     }
     return done;
@@ -216,20 +231,30 @@ static int aac_seek(void *state, uint64_t frame)
     a->pcm_frames = a->pcm_pos = 0;
     if (a->is_mp4) {
         /* Binary search for the last sample starting at or before the target. */
-        uint64_t target = frame * a->timescale / (unsigned)a->rate;
+        uint64_t target = a->start + frame, at;
+        uint64_t target_time = target * a->timescale / (unsigned)a->rate;
         unsigned lo = 0, hi = a->sample_count;
 
         while (hi - lo > 1) {
             unsigned mid = lo + (hi - lo) / 2;
 
             MP4D_frame_offset(&a->mp4, a->track, mid, &bytes, &timestamp, &duration);
-            if (timestamp <= target)
+            if (timestamp <= target_time)
                 lo = mid;
             else
                 hi = mid;
         }
+        /* A frame decoded without the one before it comes out wrong, so
+         * decoding starts a frame early, and that frame is dropped. From
+         * the start, the decoder drops the first frame itself. */
+        if (lo > 0)
+            lo--;
+        MP4D_frame_offset(&a->mp4, a->track, lo, &bytes, &timestamp, &duration);
+        at = lo > 0 ? (uint64_t)timestamp * (unsigned)a->rate / a->timescale : a->frame_samples;
         a->sample = lo;
         NeAACDecPostSeekReset(a->decoder, (long)lo);
+        a->skip = target > at ? target - at : 0;
+        a->left = a->length > frame ? a->length - frame : 0;
     } else {
         uint64_t index = frame / a->frame_samples, i;
         long offset = a->data_start;
@@ -259,6 +284,121 @@ static void aac_close(void *state)
         fclose(a->file);
     free(a->frame);
     free(a);
+}
+
+/* --- Gapless MP4 --------------------------------------------------------------
+ * An AAC encoder puts silence before the audio ("priming": 1024 frames from
+ * ffmpeg, 2112 from Apple's encoders) and pads the last frame. An MP4 file
+ * says how much, in the track's edit list (the standard way, written by
+ * ffmpeg and newer encoders) or in iTunes' "iTunSMPB" tag. Without either,
+ * the audio is taken to start one frame in, which is what the decoder
+ * drops by itself, and to last as long as the track says. */
+
+typedef struct {
+    long body, end;     /* file offsets: after the box's header, and after the box */
+} Box;
+
+static unsigned long be32(const unsigned char *p)
+{
+    return (unsigned long)p[0] << 24 | (unsigned long)p[1] << 16 | (unsigned long)p[2] << 8 | p[3];
+}
+
+static int read_at(FILE *f, long offset, void *buffer, size_t size)
+{
+    return fseek(f, offset, SEEK_SET) == 0 && fread(buffer, 1, size, f) == size;
+}
+
+/* Finds a box of the given type among those from `from` to `to`. */
+static int find_box(FILE *f, long from, long to, const char *type, Box *box)
+{
+    unsigned char header[8];
+
+    while (to - from >= 8 && read_at(f, from, header, sizeof header)) {
+        unsigned long size = be32(header);
+
+        if (size == 0)
+            size = (unsigned long)(to - from);      /* to the end */
+        if (size < 8 || size > (unsigned long)(to - from))
+            return 0;       /* 64-bit sizes are only for boxes bigger than this needs */
+        if (memcmp(header + 4, type, 4) == 0) {
+            box->body = from + 8;
+            box->end = from + (long)size;
+            return 1;
+        }
+        from += (long)size;
+    }
+    return 0;
+}
+
+/* Fills in a->start and a->length, which hold the defaults, from the file
+ * if it says. */
+static void mp4_gapless(Aac *a, long file_size)
+{
+    unsigned char d[24];
+    unsigned long movie_scale = 0, i, entries;
+    Box moov, box, trak, elst, item, name, data;
+
+    if (!find_box(a->file, 0, file_size, "moov", &moov))
+        return;
+    /* The movie's time scale follows two dates, of 4 or 8 bytes each. */
+    if (find_box(a->file, moov.body, moov.end, "mvhd", &box) && read_at(a->file, box.body, d, 24))
+        movie_scale = be32(d + (d[0] == 1 ? 20 : 12));
+
+    /* The edit list of the track being played: the first edit that is
+     * not an empty one (a media time of -1) gives the start, in the
+     * track's time scale, and the length, in the movie's. */
+    trak.end = moov.body;
+    for (i = 0; i <= a->track; i++)
+        if (!find_box(a->file, trak.end, moov.end, "trak", &trak))
+            break;
+    if (i > a->track && movie_scale && find_box(a->file, trak.body, trak.end, "edts", &box) &&
+        find_box(a->file, box.body, box.end, "elst", &elst) && read_at(a->file, elst.body, d, 8)) {
+        int wide = d[0] == 1;
+        long at = elst.body + 8;
+
+        for (entries = be32(d + 4); entries > 0; entries--, at += wide ? 20 : 12) {
+            uint64_t duration, media_time;
+
+            if (!read_at(a->file, at, d, wide ? 16 : 8))
+                break;
+            duration = wide ? (uint64_t)be32(d) << 32 | be32(d + 4) : be32(d);
+            media_time = wide ? (uint64_t)be32(d + 8) << 32 | be32(d + 12) : be32(d + 4);
+            if (media_time == (wide ? ~(uint64_t)0 : 0xFFFFFFFFu))
+                continue;
+            a->start = media_time * (unsigned)a->rate / a->timescale;
+            if (duration)
+                a->length = duration * (unsigned)a->rate / movie_scale;
+            return;
+        }
+    }
+
+    /* iTunSMPB, in moov/udta/meta/ilst, an item "----" with a "name" and
+     * "data" (text after 8 bytes of type and locale): " 00000000 00000840
+     * 000001C0 0000000000046E00 ...", in hex the priming, the padding and
+     * the length, in output frames. */
+    if (!find_box(a->file, moov.body, moov.end, "udta", &box) || !find_box(a->file, box.body, box.end, "meta", &box) ||
+        !find_box(a->file, box.body + 4, box.end, "ilst", &box))
+        return;
+    for (item.end = box.body; find_box(a->file, item.end, box.end, "----", &item);) {
+        char text[100], *p;
+        unsigned long priming, length;
+
+        if (!find_box(a->file, item.body, item.end, "name", &name) || name.end - name.body != 12 ||
+            !read_at(a->file, name.body + 4, d, 8) || memcmp(d, "iTunSMPB", 8) != 0 ||
+            !find_box(a->file, item.body, item.end, "data", &data) || data.end - data.body <= 8 ||
+            data.end - data.body - 8 >= (long)sizeof text || !read_at(a->file, data.body + 8, text, (size_t)(data.end - data.body - 8)))
+            continue;
+        text[data.end - data.body - 8] = '\0';
+        strtoul(text, &p, 16);
+        priming = strtoul(p, &p, 16);
+        strtoul(p, &p, 16);
+        length = strtoul(p, &p, 16);
+        if (length) {
+            a->start = priming;
+            a->length = length;
+        }
+        return;
+    }
 }
 
 static int open_mp4(Aac *a, long file_size, uint64_t *length)
@@ -337,6 +477,7 @@ int codec_open_aac_stream(CodecFeed feed, void *user, Codec *codec)
         return 0;
     a->feed = feed;
     a->feed_user = user;
+    a->left = (uint64_t)-1;     /* a stream goes on */
     a->decoder = NeAACDecOpen();
     /* Room for the largest frame and the start of the one after it. */
     if (!a->decoder || !reserve_frame(a, ADTS_MAX_FRAME + ADTS_HEADER_SIZE)) {
@@ -393,10 +534,18 @@ int codec_open_aac(const char *path, Codec *codec)
         return 0;
     }
     a->frame_samples = (unsigned)a->pcm_frames;
-    if (a->is_mp4)
-        length = length * (unsigned)a->rate / a->timescale;
-    else if (length)
+    a->left = (uint64_t)-1;
+    if (a->is_mp4) {
+        a->start = a->frame_samples;
+        a->length = length * (unsigned)a->rate / a->timescale;
+        mp4_gapless(a, file_size);
+        if (a->start < a->frame_samples)
+            a->start = a->frame_samples;    /* earlier than the decoder lets us see */
+        a->skip = a->start - a->frame_samples;
+        a->left = length = a->length;
+    } else if (length) {
         length = (length - 1) * a->frame_samples;   /* the decoder swallows the first frame */
+    }
 
     codec->state = a;
     codec->channels = a->channels;
