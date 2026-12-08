@@ -298,6 +298,25 @@ int playlist_reverse(int follow)
     return follow;
 }
 
+/* SplitMix64: small, fast and good enough to shuffle music with. */
+static unsigned long long random_state = 0x9E3779B97F4A7C15ull;
+
+void playlist_random_seed(unsigned long seed)
+{
+    random_state = 0x9E3779B97F4A7C15ull ^ seed;
+}
+
+int playlist_random(int n)
+{
+    unsigned long long z = random_state += 0x9E3779B97F4A7C15ull;
+
+    z = (z ^ z >> 30) * 0xBF58476D1CE4E5B9ull;
+    z = (z ^ z >> 27) * 0x94D049BB133111EBull;
+    z ^= z >> 31;
+    /* The top 32 bits scaled to 0..n-1: even to within n / 2^32. */
+    return (int)((z >> 32) * (unsigned long long)n >> 32);
+}
+
 int playlist_randomize(int follow)
 {
     int *order = identity_order(), i;
@@ -305,7 +324,7 @@ int playlist_randomize(int follow)
     if (!order)
         return follow;
     for (i = count - 1; i > 0; i--) {
-        int j = rand() % (i + 1), swap = order[i];
+        int j = playlist_random(i + 1), swap = order[i];
 
         order[i] = order[j];
         order[j] = swap;

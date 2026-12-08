@@ -44,6 +44,11 @@ int          playlist_sort(int by, int follow);
 int          playlist_reverse(int follow);
 int          playlist_randomize(int follow);
 
+/* Random numbers for shuffling: 0 to n - 1 (n > 0), spread evenly however
+ * long the list. (The C library's rand() stops at 32767 on Windows.) */
+void         playlist_random_seed(unsigned long seed);
+int          playlist_random(int n);
+
 /* Plain M3U: one path per line. Relative entries are resolved against the
  * playlist's own directory. Loading appends; returns the number added.
  * Reading the tags of a long list from a disk that is not cached yet can

@@ -609,7 +609,7 @@ static int next_track(int by_itself)
     if (by_itself && repeat == REPEAT_TRACK && playlist_get(track_index))
         return track_index;
     if (shuffle && count > 1) {
-        int index = rand() % (count - 1);
+        int index = playlist_random(count - 1);
 
         return index >= track_index ? index + 1 : index;
     }
@@ -2928,7 +2928,7 @@ int main(int argc, char **argv)
         set_skin(NULL);
     else
         set_skin(skin_arg ? skin_arg : config.skin);
-    srand((unsigned)plat_ticks_ms());
+    playlist_random_seed((unsigned long)plat_ticks_ms());
 
     /* Sound comes up before the windows do. Reaching the sound server can
      * take a while just after the computer has started, and nothing should

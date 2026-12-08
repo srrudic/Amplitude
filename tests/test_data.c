@@ -242,6 +242,21 @@ static void test_playlist(void)
     CHECK_STR(playlist_get(1)->path, expected);
     playlist_free();
     CHECK_INT(playlist_load(test_path("missing.m3u"), NULL), 0);
+
+    /* Shuffling reaches every track of a long list (rand() stops at 32767
+     * on Windows), and stays within it. */
+    {
+        int i, value, in_range = 1, high = 0;
+
+        playlist_random_seed(12345);
+        for (i = 0; i < 10000; i++) {
+            value = playlist_random(100000);
+            in_range &= value >= 0 && value < 100000;
+            high |= value >= 90000;
+        }
+        CHECK(in_range && high);
+        CHECK_INT(playlist_random(1), 0);
+    }
 }
 
 static const char *preset_name(const char *genre)
