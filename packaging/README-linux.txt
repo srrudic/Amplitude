@@ -12,7 +12,7 @@ already have. It was built for systems from about 2021 on (glibc 2.34 or
 later: Debian 12, Ubuntu 22.04, Fedora 35 and newer).
 
 Settings and the playlist are kept in this folder, in "amplitude.ini" and
-"amplitude.m3u", so the player can be carried around on a USB stick with
+"amplitude.m3u8", so the player can be carried around on a USB stick with
 everything it remembers, and leaves nothing behind on the computer. It is
 the file "amplitude.ini" being here that makes it so. Delete it, and the
 player keeps its settings in ~/.config/amplitude like an installed one.

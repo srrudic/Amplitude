@@ -397,7 +397,7 @@ function Get-AmpSetting([string]$Key) {
 }
 
 function Get-AmpPlaylist {
-    $path = Join-Path $script:AmpWork "amplitude.m3u"
+    $path = Join-Path $script:AmpWork "amplitude.m3u8"
     if (Test-Path $path) { return @(Get-Content -Encoding UTF8 $path | Where-Object { $_ -and -not $_.StartsWith("#") }) }
     return @()
 }

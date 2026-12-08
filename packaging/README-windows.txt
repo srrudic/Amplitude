@@ -5,7 +5,7 @@ This is the player by itself, with nothing to install. To start it, run
 amplitude.exe in this folder.
 
 Settings and the playlist are kept in this folder, in "amplitude.ini" and
-"amplitude.m3u", so the player can be carried around on a USB stick with
+"amplitude.m3u8", so the player can be carried around on a USB stick with
 everything it remembers, and leaves nothing behind on the computer. It is
 the file "amplitude.ini" being here that makes it so. Delete it, and the
 player keeps its settings in your user profile like an installed one.

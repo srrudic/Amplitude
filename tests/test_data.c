@@ -99,9 +99,9 @@ static const char *command_in(const char *dir, const char *command)
 static void test_playlist(void)
 {
     const char *list = test_path("list.m3u"), *copy = test_path("copy.m3u");
-    char expected[600];
+    char expected[1200];
     static const char m3u[] =
-        "\xEF\xBB\xBF#EXTM3U\r\n#EXTINF:1,ignored\r\nsub/relative song.mp3\r\n\r\n/abs/Other.Name.flac\n";
+        "\xEF\xBB\xBF#EXTM3U\r\n#EXTINF:75,Given Title\r\nsub/relative song.mp3\r\n\r\n/abs/Other.Name.flac\n";
 
     CHECK_INT(playlist_add("/music/Artist - Title.mp3"), 0);
     CHECK_INT(playlist_add("/music/noext"), 1);
@@ -185,18 +185,25 @@ static void test_playlist(void)
     playlist_free();
     CHECK_INT(playlist_count(), 0);
 
-    /* M3U: byte order mark, comments, CRLF, relative and absolute entries. */
+    /* M3U: byte order mark, comments, CRLF, relative and absolute entries;
+     * #EXTINF gives the title and length of the entry after it only. */
     test_write(list, m3u, sizeof m3u - 1);
     CHECK_INT(playlist_load(list, NULL), 2);
     snprintf(expected, sizeof expected, "%s/sub/relative song.mp3", test_dir);
     CHECK_STR(playlist_get(0)->path, expected);
+    CHECK_STR(playlist_get(0)->title, "Given Title");
+    CHECK_INT(playlist_get(0)->length, 75);
     CHECK_STR(playlist_get(1)->path, "/abs/Other.Name.flac");
     CHECK_STR(playlist_get(1)->title, "Other.Name");
+    CHECK_INT(playlist_get(1)->length, -1);
     CHECK(playlist_save(copy));
     playlist_free();
     CHECK_INT(playlist_load(copy, count_breath), 2);
     CHECK_INT(breaths, 0);                      /* too short a list to pause for */
     CHECK_STR(playlist_get(0)->path, expected);
+    CHECK_STR(playlist_get(0)->title, "Given Title");     /* titles and lengths come back */
+    CHECK_INT(playlist_get(0)->length, 75);
+    CHECK_INT(playlist_get(1)->length, -1);
 
     /* Saving: what lies in the playlist's folder or below it is written
      * relative to it, the rest in full; addresses and CD tracks as they are. */
@@ -207,13 +214,15 @@ static void test_playlist(void)
     snprintf(expected, sizeof expected, "%s-elsewhere/not below.mp3", test_dir);   /* only the name begins alike */
     playlist_add(expected);
     CHECK(playlist_save(copy));
-    snprintf(expected, sizeof expected, "sub/relative song.mp3\n/abs/Other.Name.flac\nhttp://radio.example/live\n"
-                                        "cdda:///dev/sr0/3\nbeside.mp3\n%s-elsewhere/not below.mp3\n", test_dir);
+    snprintf(expected, sizeof expected,
+             "#EXTM3U\n#EXTINF:75,Given Title\nsub/relative song.mp3\n#EXTINF:-1,Other.Name\n/abs/Other.Name.flac\n"
+             "#EXTINF:-1,radio.example/live\nhttp://radio.example/live\n#EXTINF:-1,CD Track 03\ncdda:///dev/sr0/3\n"
+             "#EXTINF:-1,beside\nbeside.mp3\n#EXTINF:-1,not below\n%s-elsewhere/not below.mp3\n", test_dir);
     CHECK_STR(read_text(copy), expected);
     /* Saved somewhere else, nothing is below it. */
     CHECK(system(command_in(test_dir, "mkdir other")) == 0);
     CHECK(playlist_save(test_path("other/far.m3u")));
-    CHECK(strstr(read_text(test_path("other/far.m3u")), "/sub/relative song.mp3\n/abs/") != NULL);
+    CHECK(strstr(read_text(test_path("other/far.m3u")), "/sub/relative song.mp3\n#EXTINF:-1,Other.Name\n/abs/") != NULL);
     CHECK(strstr(read_text(test_path("other/far.m3u")), "/beside.mp3\n") != NULL);
     playlist_free();
 
@@ -242,6 +251,60 @@ static void test_playlist(void)
     CHECK_STR(playlist_get(1)->path, expected);
     playlist_free();
     CHECK_INT(playlist_load(test_path("missing.m3u"), NULL), 0);
+
+    /* As Winamp writes it on Windows: the system's code page, not UTF-8
+     * (read as Latin-1 here), and attributes before the title's comma. */
+    {
+        static const char winamp[] = "#EXTM3U\r\n#EXTINF:215,Caf\xE9 Society - \xC0 la carte\r\nMusic\\Caf\xE9.mp3\r\n"
+                                     "#EXTINF:-1 tvg-name=\"A, B\",Station\r\nhttp://radio.example/a\r\n";
+
+        test_write(test_path("winamp.m3u"), winamp, sizeof winamp - 1);
+    }
+    CHECK_INT(playlist_load(test_path("winamp.m3u"), NULL), 2);
+    snprintf(expected, sizeof expected, "%s/Music/Caf\xC3\xA9.mp3", test_dir);
+    CHECK_STR(playlist_get(0)->path, expected);
+    CHECK_STR(playlist_get(0)->title, "Caf\xC3\xA9 Society - \xC3\x80 la carte");
+    CHECK_INT(playlist_get(0)->length, 215);
+    CHECK_STR(playlist_get(1)->title, "Station");
+    CHECK_INT(playlist_get(1)->length, -1);
+    playlist_free();
+
+    /* PLS: numbered keys in any letter case, read in the order of the
+     * file; a track without a title has its tags read. */
+    {
+        static const char pls[] = "[playlist]\r\nFile1=sub\\one.mp3\r\nTitle1=One Title\r\nLength1=61\r\n"
+                                  "file2=http://radio.example/stream\r\nTITLE2=Radio\r\nLength2=-1\r\n"
+                                  "File3=/abs/three.mp3\r\nNumberOfEntries=3\r\nVersion=2\r\n";
+
+        test_write(test_path("list.pls"), pls, sizeof pls - 1);
+    }
+    CHECK_INT(playlist_load(test_path("list.pls"), NULL), 3);
+    snprintf(expected, sizeof expected, "%s/sub/one.mp3", test_dir);
+    CHECK_STR(playlist_get(0)->path, expected);
+    CHECK_STR(playlist_get(0)->title, "One Title");
+    CHECK_INT(playlist_get(0)->length, 61);
+    CHECK_STR(playlist_get(1)->path, "http://radio.example/stream");
+    CHECK_STR(playlist_get(1)->title, "Radio");
+    CHECK_STR(playlist_get(2)->path, "/abs/three.mp3");
+    CHECK_STR(playlist_get(2)->title, "three");
+    playlist_free();
+
+    /* A title read from a list gives way to the file's own tags when the
+     * track is played (an ID3v2.3 tag with TPE1 and TIT2). */
+    {
+        static const char id3[] = "ID3\3\0\0\0\0\0\x21"
+                                  "TPE1\0\0\0\x07\0\0\0Artist"
+                                  "TIT2\0\0\0\x06\0\0\0Fresh";
+        static const char stale[] = "#EXTINF:10,Old Name\ntagged.mp3\n";
+
+        test_write(test_path("tagged.mp3"), id3, sizeof id3 - 1);
+        test_write(test_path("stale.m3u"), stale, sizeof stale - 1);
+    }
+    CHECK_INT(playlist_load(test_path("stale.m3u"), NULL), 1);
+    CHECK_STR(playlist_get(0)->title, "Old Name");          /* the file was not opened */
+    playlist_reread_title(0);
+    CHECK_STR(playlist_get(0)->title, "Artist - Fresh");
+    playlist_free();
 
     /* Shuffling reaches every track of a long list (rand() stops at 32767
      * on Windows), and stays within it. */

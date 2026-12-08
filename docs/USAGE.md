@@ -18,8 +18,8 @@ The built-in skin and all titles are drawn directly at the final resolution,
 so they stay sharp at any factor. Classic `.wsz` skins are bitmaps: they are
 pixel-perfect at whole factors (1, 2, 3) and slightly softened in between,
 with the title and playlist text still sharp. Arguments
-can be audio files, `.m3u` playlists or folders (added recursively, in name
-order). Started without files, Amplitude brings back the previous playlist.
+can be audio files, playlists (`.m3u`, `.m3u8`, `.pls`) or folders (added
+recursively, in name order). Started without files, Amplitude brings back the previous playlist.
 
 Only one player runs at a time: starting Amplitude again hands its files to
 the running one, which plays the first of them, or just adds them with
@@ -89,7 +89,7 @@ The other buttons along the bottom each open a menu too:
 | REM    | Remove selected, Crop to selected, Remove missing files, Remove all |
 | SEL    | Select all, Select none, Invert selection |
 | MISC   | Sort by title, by file name, or by folder and file; Reverse list; Randomize list; Queue selected to play next; Clear queue |
-| LIST   | New list, Open list..., Save list... (as `.m3u`) |
+| LIST   | New list, Open list..., Save list... (as `.m3u8`) |
 
 **Streams.** Internet radio stations and audio files on a web server play
 like any other entry. Give the address to "Open location..." (Ctrl+L, or in
@@ -176,13 +176,21 @@ the playlist are saved on exit and restored on the next start:
 - Windows: `%APPDATA%\Amplitude\`, or next to `amplitude.exe` on systems
   without that folder (Windows 9x).
 
-**Paths in playlists.** A saved `.m3u` names the tracks that lie in its own
+**Paths in playlists.** A saved playlist names the tracks that lie in its own
 folder, or in folders below it, by their path from there
 (`Album/01 Song.mp3`), and everything else by its full path. So a list
 saved next to the music it is about keeps working when that folder is
 moved, renamed or copied to another computer, Windows or Linux. The same
 goes for the playlist the player remembers between runs, which matters
 for a portable copy with the music beside it on the same stick.
+
+**Playlist files.** Lists saved by Winamp and most other players open as
+they are, `.m3u` and `.pls` alike, whether written in UTF-8 or in the old
+Windows code page. Amplitude saves `.m3u8`: the same in UTF-8, the
+standard for it, so names in any language survive. Lists are saved in
+the extended form, with each track's title and length, so a long list
+comes back at once without every file being read; when a track starts,
+its title is refreshed from the file's own tags.
 
 For a portable install, on either system, create an empty `amplitude.ini`
 next to the program and everything stays in that folder. The portable

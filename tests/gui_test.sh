@@ -15,7 +15,7 @@ PLAYER=$(realpath "$1"); DRIVE=$(realpath "$2"); MKWAV=$(realpath "$3")
 WORK=$(mktemp -d /tmp/amplitude-gui-XXXXXX)
 export XDG_CONFIG_HOME="$WORK/config"
 INI="$XDG_CONFIG_HOME/amplitude/amplitude.ini"
-M3U="$XDG_CONFIG_HOME/amplitude/amplitude.m3u"
+M3U="$XDG_CONFIG_HOME/amplitude/amplitude.m3u8"
 failed=0
 DRIVE_PID=
 
@@ -31,7 +31,7 @@ ok() {
     if "$@" >/dev/null 2>&1; then echo "ok    $what"; else echo "FAIL  $what"; failed=1; fi
 }
 setting() { grep -qx "$1" "$INI"; }
-tracks() { [ "$(wc -l < "$M3U")" -eq "$1" ]; }
+tracks() { [ "$(grep -vc '^#' "$M3U")" -eq "$1" ]; }     # the lines that are not #EXTM3U, #EXTINF
 
 start() {       # start <player arguments...>
     "$PLAYER" "$@" 2>"$WORK/stderr" &
@@ -170,7 +170,7 @@ start --scale 1 "$WORK/skip"
 sleep 3.5
 quit
 ok "playback moved past the broken file to the last track" setting "track=2"
-ok "all three are still in the list" sh -c "[ \$(wc -l < '$XDG_CONFIG_HOME/amplitude/amplitude.m3u') -eq 3 ]"
+ok "all three are still in the list" sh -c "[ \$(grep -vc '^#' '$XDG_CONFIG_HOME/amplitude/amplitude.m3u8') -eq 3 ]"
 
 echo "--- a queued track plays next, ahead of list order"
 export XDG_CONFIG_HOME="$WORK/config-queue"
@@ -190,7 +190,7 @@ echo "--- several starts in one moment are a single request"
 # start that comes later is a new request and plays.
 export XDG_CONFIG_HOME="$WORK/config-burst"
 INI="$XDG_CONFIG_HOME/amplitude/amplitude.ini"
-M3U="$XDG_CONFIG_HOME/amplitude/amplitude.m3u"
+M3U="$XDG_CONFIG_HOME/amplitude/amplitude.m3u8"
 start --scale 1 "$WORK/queue/1 first.wav"
 "$PLAYER" "$WORK/queue/2 second.wav"; "$PLAYER" "$WORK/queue/3 third.wav"; "$PLAYER" "$WORK/music/Album A/01 alpha.wav"
 sleep 0.5
@@ -232,7 +232,7 @@ echo "--- streams: a station file given at start, and the Open location window"
 # station (see tests/stream_server.py); Ctrl+L opens the window for typing one.
 export XDG_CONFIG_HOME="$WORK/config-stream"
 INI="$XDG_CONFIG_HOME/amplitude/amplitude.ini"
-M3U="$XDG_CONFIG_HOME/amplitude/amplitude.m3u"
+M3U="$XDG_CONFIG_HOME/amplitude/amplitude.m3u8"
 mkdir -p "$XDG_CONFIG_HOME/amplitude"
 printf 'volume=0\n' > "$INI"      # the station plays a real sound, unlike the silent files above
 STREAM_PORT=$((21000 + $$ % 10000))
@@ -265,7 +265,7 @@ echo "--- audio CD: an image of a disc given at start"
 # two audio tracks of two seconds each.
 export XDG_CONFIG_HOME="$WORK/config-cd"
 INI="$XDG_CONFIG_HOME/amplitude/amplitude.ini"
-M3U="$XDG_CONFIG_HOME/amplitude/amplitude.m3u"
+M3U="$XDG_CONFIG_HOME/amplitude/amplitude.m3u8"
 mkdir -p "$WORK/cd" "$XDG_CONFIG_HOME/amplitude"
 printf 'cd_names=0\n' > "$INI"     # no asking the internet what this disc is
 head -c $((2352 * 300)) /dev/zero > "$WORK/cd/disc.bin"

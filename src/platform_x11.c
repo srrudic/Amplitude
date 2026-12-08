@@ -1098,9 +1098,9 @@ void plat_show_in_folder(const char *path)
 int plat_save_file_dialog(char *out, size_t out_size)
 {
     static const char *const commands[] = {
-        "zenity --file-selection --save --confirm-overwrite --title='Save playlist' --filename=playlist.m3u"
-        " --file-filter='Playlists (*.m3u) | *.m3u' --file-filter='All files | *' 2>/dev/null",
-        "kdialog --title 'Save playlist' --getsavefilename ./playlist.m3u 'Playlists (*.m3u);;All files (*)' 2>/dev/null",
+        "zenity --file-selection --save --confirm-overwrite --title='Save playlist' --filename=playlist.m3u8"
+        " --file-filter='Playlists (*.m3u8, *.m3u) | *.m3u8 *.m3u' --file-filter='All files | *' 2>/dev/null",
+        "kdialog --title 'Save playlist' --getsavefilename ./playlist.m3u8 'Playlists (*.m3u8 *.m3u);;All files (*)' 2>/dev/null",
     };
     PathBuffer buffer = { out, out_size };
 

@@ -21,6 +21,9 @@ void         playlist_remove(int index);
 void         playlist_set_length(int index, int seconds);
 /* Replaces a track's title (a station's name, once it is known). */
 void         playlist_set_title(int index, const char *title);
+/* Takes a file's title from its tags again, if they give one: a title read
+ * from a playlist file may be out of date. */
+void         playlist_reread_title(int index);
 void         playlist_free(void);
 
 void         playlist_select(int index, int selected);
@@ -49,12 +52,17 @@ int          playlist_randomize(int follow);
 void         playlist_random_seed(unsigned long seed);
 int          playlist_random(int n);
 
-/* Plain M3U: one path per line. Relative entries are resolved against the
- * playlist's own directory. Loading appends; returns the number added.
- * Reading the tags of a long list from a disk that is not cached yet can
- * take seconds, so `breathe` (if not NULL) is called every few tracks to
- * let the caller keep its windows alive meanwhile. */
+/* Playlist files: M3U, plain or extended (#EXTINF lines give each track's
+ * title and length), and PLS, chosen by the file's extension. These are
+ * what Winamp writes; text in the system's legacy code page is accepted as
+ * well as UTF-8. Relative entries are resolved against the playlist's own
+ * directory. Loading appends; returns the number added. Tracks whose
+ * title the list does not give have their tags read, which for a long list
+ * on a disk that is not cached yet can take seconds, so `breathe` (if not
+ * NULL) is called every few tracks to let the caller keep its windows
+ * alive meanwhile. */
 int          playlist_load(const char *path, void (*breathe)(void));
+/* Saves extended M3U in UTF-8, with every track's title and length. */
 int          playlist_save(const char *path);
 
 #endif

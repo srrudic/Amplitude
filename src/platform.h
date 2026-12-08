@@ -227,5 +227,9 @@ FILE *plat_fopen(const char *path, const char *mode);
 void plat_args(int *argc, char ***argv);
 /* Turns a possibly relative path into an absolute one. Returns 0 on failure. */
 int  plat_absolute_path(const char *path, char *out, size_t out_size);
+#ifdef _WIN32
+/* Text in the system's legacy code page ("ANSI") as UTF-8. */
+void plat_ansi_to_utf8(const char *text, char *out, size_t out_size);
+#endif
 
 #endif

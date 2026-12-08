@@ -281,7 +281,7 @@ and look at it. "Ini" means stop the player and read the sandbox's
   275x116 at scale 1. Shot. (Since the first run of this plan, a start with
   no saved layout also shows the equaliser and playlist, docked below.)
 - **S2** Close with the close button. The process exits within a second;
-  `amplitude.ini` now has content; an `amplitude.m3u` exists.
+  `amplitude.ini` now has content; an `amplitude.m3u8` exists.
 - **S3** The same for the 32-bit build.
 - **S4** `amplitude.exe --help` exits at once. (It is a GUI program, so the
   text may not reach the console; note what happens.)
@@ -421,7 +421,7 @@ With eight or more tracks loaded:
 - **L4** Delete key removes the selection; Ctrl+click and Shift+click
   select as described in `docs/USAGE.md`.
 - **L5** *(needs the user for the dialogs)* LIST: Save list writes a
-  `.m3u` (the dialog offers "Playlists (*.m3u)"), Open list replaces the
+  `.m3u8` (the dialog offers "Playlists (*.m3u8, *.m3u)"), Open list replaces the
   list with it, New list empties it. Save and reopen a list containing the
   Cyrillic names.
 

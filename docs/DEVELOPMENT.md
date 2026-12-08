@@ -28,12 +28,20 @@ Working and tested on Linux:
 
 - Playback of MP3, FLAC, WAV, Ogg Vorbis, Opus, AAC (MP4/M4A and ADTS),
   MOD/XM/S3M/IT, with gapless track changes
+- Internet radio (Shoutcast and Icecast stations, with the song playing)
+  and HLS streams; files on web servers
+- Audio CDs, from a drive or a CUE/BIN image, named from CD-Text,
+  MusicBrainz or gnudb
 - Main window, equaliser (10 bands, presets, genre-based AUTO), resizable
-  playlist with multi-select, jump-to-file search, right-click menu
-- Classic skin loading, built-in resolution-independent skin, Unicode titles
+  playlist with multi-select, sorting and a play queue, jump-to-file
+  search, menus
+- Classic skin loading, built-in resolution-independent skin in a choice of
+  colours, Unicode titles
 - Tags (ID3v1/v2, Vorbis comments, MP4, module names)
+- Playlists: M3U, plain and extended, and PLS, including Winamp's
 - Drag and drop, folder adding, single instance, saved settings and playlist
-- `.deb` package with icon and desktop entry
+- Media keys and the desktop's media controls
+- `.deb` and `.rpm` packages with icon and desktop entry
 
 **Windows 11 has been tested twice**, by script. On 4 October 2026: start-up,
 Unicode file names, every format, drawing at four sizes, menus on two
@@ -148,7 +156,7 @@ for the two symbols the library still references.
 
     main.c          application: windows, input, playback control, settings
       |
-      +-- ui.c, ui_eq.c, ui_playlist.c, ui_jump.c, ui_about.c, ui_info.c, ui_dialog.c, ui_menu.c
+      +-- ui.c, ui_eq.c, ui_playlist.c, ui_jump.c, ui_about.c, ui_info.c, ui_url.c, ui_dialog.c, ui_menu.c
       |       draw each window from a small "model" struct; hit testing
       |         |
       |         +-- skin.c / skin_default.c   sprites: bitmaps or drawing code
@@ -156,31 +164,44 @@ for the two symbols the library still references.
       |
       +-- audio.c       output device, gapless slots, equaliser, visualiser tap
       |     +-- codec.c, codec_*.c   decoders miniaudio lacks
+      |     +-- stream.c             internet radio and HLS, on a thread of its own
+      |     +-- cd.c, cdnames.c      audio CDs and disc images; their track names
       |
-      +-- playlist.c, tags.c, presets.c, config.c   data, no UI or platform
+      +-- playlist.c, tags.c, presets.c, config.c, theme.c   data, no UI or platform
       |
       +-- platform.h    the only interface to the operating system
-            +-- platform_x11.c | platform_win32.c
+            +-- platform_x11.c, mpris.c  | platform_win32.c, smtc.c
+            +-- net_posix.c              | net_win32.c      connections, threads
+            +-- cd_linux.c               | cd_win32.c       CD drives
 
 Rules that keep this manageable:
 
-- Only `platform_*.c` may include OS headers. Everything else is portable C.
+- Only the platform layer may include OS headers: `platform_*.c` and the
+  files beside it in the diagram (`net_*.c`, `cd_linux.c`, `cd_win32.c`,
+  `mpris.c`, `smtc.c`). Everything else is portable C.
 - `ui*.c` never changes state. It draws what its model says and reports
   which element is under a point. All behaviour is in `main.c`.
 - `audio.c` is the only file that includes miniaudio.
 
 | File | Lines | Purpose |
 |---|---|---|
-| `main.c` | 1670 | everything that ties the modules together |
-| `platform_x11.c`, `platform_win32.c` | 880, 630 | windows, events, dialogs, drag and drop, single instance |
-| `gfx.c` | 550 | drawing primitives, font selection, scaled blit |
-| `skin_default.c` | 510 | the built-in skin as drawing code |
-| `audio.c` | 500 | playback engine |
-| `tags.c` | 440 | tag parsers and text conversion |
-| `ui.c` | 400 | main window |
-| `skin.c`, `zip.c` | 390, 370 | `.wsz` loading: ZIP, inflate, BMP |
-| `codec_aac.c` | 310 | AAC from MP4 or ADTS |
-| the rest | under 180 each | see "Source layout" below |
+| `main.c` | 3000 | everything that ties the modules together |
+| `stream.c` | 1290 | HTTP client, station metadata, HLS |
+| `platform_x11.c`, `platform_win32.c` | 1240, 1220 | windows, events, dialogs, drag and drop, single instance |
+| `audio.c` | 1170 | playback engine |
+| `skin_default.c` | 720 | the built-in skin as drawing code |
+| `ui.c` | 660 | main window |
+| `gfx.c` | 630 | drawing primitives, font selection, scaled blit |
+| `playlist.c` | 620 | track list, playlist files |
+| `skin.c`, `zip.c` | 560, 370 | `.wsz` loading: ZIP, inflate, BMP |
+| `cdnames.c` | 540 | CD track names: CD-Text, MusicBrainz, gnudb |
+| `mpris.c`, `smtc.c` | 440, 310 | the desktop's media controls |
+| `tags.c` | 430 | tag parsers and text conversion |
+| `codec_aac.c` | 410 | AAC from MP4 or ADTS |
+| `net_win32.c`, `net_posix.c` | 380, 330 | connections and threads |
+| the rest | under 340 each | see "Source layout" below |
+
+(Counted in December 2026, `font_data.c` aside, which is generated.)
 
 ### Source layout
 
@@ -198,16 +219,26 @@ Rules that keep this manageable:
     src/ui_playlist.c     playlist window
     src/ui_about.c        About window
     src/ui_info.c         file info window
-    src/ui_dialog.c       frame and title bar shared by the two small windows
+    src/ui_url.c          open location window
+    src/ui_dialog.c       frame and title bar shared by the small windows
     src/util.h            small shared helpers (paths, clamp, array length)
     src/mpris.c           Linux: media keys and controls over D-Bus (MPRIS)
     src/smtc.c            Windows: media keys and controls through the media overlay
-    src/ui_menu.c         right-click popup menu
+    src/ui_menu.c         popup menus
     src/ui_jump.c         jump-to-file window
-    src/playlist.c        track list, M3U loading and saving
+    src/playlist.c        track list; M3U and PLS loading, extended M3U saving
     src/tags.c            artist/title tag reading
     src/config.c          saved settings
     src/presets.c         equaliser presets and genre matching
+    src/theme.c           the built-in skin's colours, derived from one
+    src/stream.c          HTTP streams: internet radio, HLS, files on web servers
+    src/net_posix.c       Linux: connections (TLS through OpenSSL) and threads
+    src/net_win32.c       Windows: connections (Winsock, WinINet) and threads
+    src/cd.c              audio CDs: track lists, sectors, CUE/BIN images
+    src/cd_linux.c        Linux: CD drives
+    src/cd_win32.c        Windows: CD drives (DeviceIoControl, ASPI on 9x)
+    src/cdnames.c         CD track names
+    src/icon_data.c       generated program icon
     assets/               logo (SVG) and icons, generated by tools/genlogo.py
     src/main.c            window management, input handling, main loop
     src/codec*.c          decoders beyond miniaudio's built-in WAV/FLAC/MP3
@@ -313,9 +344,10 @@ tolerate truncated files.
 
 Each window has a draw function taking a framebuffer, the scale, the skin
 and a model struct, and a hit function returning a `UI_*` element id
-(`ui.h`). Ids are unique across windows. The menu, the jump window and the
-About window use fixed built-in colours and ignore the skin; the two small
-windows share their frame and title bar (`ui_dialog.c`).
+(`ui.h`). Ids are unique across windows. The menu and the small windows
+(jump to file, open location, About, file info) use the built-in look and
+ignore the skin; the small windows share their frame and title bar
+(`ui_dialog.c`).
 
 Drawing and showing are both skipped when nothing changed. `render()` in
 `main.c` draws the equaliser and playlist only when their model differs
@@ -323,19 +355,26 @@ from the one last drawn (the playlist model carries `playlist_revision()`,
 which counts every change to the list) or the window's `redraw` flag is
 set, which happens when it is shown, uncovered or resized and when the
 skin, colour or scale changes. So anything a draw function reads must be
-in its model, or the window will not update. `plat_window_present` keeps
+in its model, or the window will not update. The About and file info
+windows are drawn only when shown or uncovered or when their close button
+is pressed, the menu only when another item comes under the pointer.
+`plat_window_present` keeps
 a copy of the last frame and sends only the rows that differ, so the main
 window, which is drawn every frame for the visualiser, pushes just the
 display area to the screen.
 
 ## 6. How `main.c` works
 
-- **Windows.** `wins[]` holds the four windows (main, equaliser, playlist,
-  jump) with logical size, real screen position and visibility. A hidden
-  window keeps its offset from the main window (`rel_x`, `rel_y`).
+- **Windows.** `wins[]` holds the seven windows (main, equaliser,
+  playlist, jump to file, About, open location, file info) with logical
+  size, real screen position and visibility. A hidden window keeps its
+  offset from the main window (`rel_x`, `rel_y`).
 - **Main loop.** Drain platform events, handle a gapless advance or the end
-  of the playlist, refresh the gapless queue if needed, draw every visible
-  window, then wait up to 33 ms (playing or interacting) or 250 ms (idle).
+  of the playlist, take in news from a stream or a CD lookup, refresh the
+  gapless queue if needed, draw every visible window, then wait for the
+  next frame: every 40 ms while playing or interacting (or at the pace of
+  a scrolling title), 250 ms when idle. Minimised, nothing is drawn and
+  the loop only looks in every 100 ms while playing.
 - **Input.** `handle_event` turns a mouse press into a `pressed` element.
   `track_mouse` applies drags (window move, sliders, resize). On release, if
   the pointer is still on the pressed element, `do_action` runs it. Menu
@@ -346,10 +385,13 @@ display area to the screen.
 - **Scale changes** (`set_scale`) destroy and recreate all windows at the
   new size and restore the layout from logical offsets.
 - **Menus.** `open_menu` fills `menu_items` for one of several lists (main,
-  skins, sizes, presets, add) and creates a popup window; `menu_command`
-  handles the choice.
-- **Adding.** `add_path` accepts a file, an `.m3u`, a folder (recursive,
-  sorted, audio files only) or a `.wsz` (which switches skin instead).
+  skins, sizes, presets, colours, a track's own, and those of the
+  playlist's ADD, REM, SEL, MISC and LIST buttons) and creates a popup
+  window; `menu_command` handles the choice.
+- **Adding.** `add_path` accepts a file, a playlist (`.m3u`, `.m3u8`,
+  `.pls`), a folder (recursive, sorted, audio files only), a web address,
+  a CD (a drive, a CUE sheet or a `.cda` file) or a `.wsz` (which switches
+  skin instead).
 - **Gapless queue.** After any change that affects what plays next,
   `queue_dirty` is set and `update_queue` asks the audio engine to open the
   next track in advance.
@@ -361,8 +403,11 @@ stereo. Each file is opened through `ma_decoder`, which converts whatever
 the source is to that format.
 
 - **Threads.** miniaudio calls `data_callback` on its own thread. One mutex
-  guards all shared state. Decoders are opened and closed only on the main
-  thread.
+  guards all shared state. Decoders are opened on the main thread, with
+  one exception: the track queued for a gapless hand-over is opened by a
+  short-lived thread of its own (`prepare`), which on a slow machine can
+  take seconds and is paced so as not to starve the windows. While it
+  runs (`preparing`) the idle slot is that thread's alone.
 - **Gapless.** There are two decoder slots. `audio_queue_next` opens the
   next file into the idle slot. When the current decoder runs out
   mid-buffer, the callback switches slots and fills the rest of the buffer
@@ -384,8 +429,13 @@ the source is to that format.
 - **`tags.c`** reads only the header bytes it needs, without the decoders.
   All text is converted to UTF-8 (`text_to_utf8`), which is the internal
   encoding everywhere.
-- **`playlist.c`** owns the track array (path, title, length, selected flag)
-  and reads and writes plain M3U.
+- **`playlist.c`** owns the track array (path, title, length, selection,
+  place in the play queue). It reads M3U, plain or extended, and PLS, in
+  UTF-8 or the system's legacy code page (which Winamp writes), and saves
+  extended M3U: each path follows an `#EXTINF` line with the title and
+  length, so a list read back needs no tags read. Since a file's tags may
+  have changed since, `playlist_reread_title` takes the title from them
+  again when the track starts.
 - **`stream.c`** fetches audio over HTTP: internet radio and files on web
   servers. `stream_open` starts a thread that connects, follows redirects
   and station playlist files, strips the stations' in-band metadata ("ICY")
@@ -468,8 +518,9 @@ the source is to that format.
   either way, which is how a key pressed while the player has the keyboard
   arrives. The overlay is tied to a window, so it is attached anew when
   the windows are recreated.
-- **`config.c`** reads and writes `amplitude.ini` as `key=value` lines of
-  integers. Window offsets are stored in logical pixels.
+- **`config.c`** reads and writes `amplitude.ini` as `key=value` lines:
+  numbers, the colour and the skin's path. Window offsets are stored in
+  logical pixels.
 - **`presets.c`** holds the equaliser presets and maps a genre tag to one.
 - **Platform layer.** `platform.h` documents every function. Points worth
   knowing:
@@ -520,8 +571,8 @@ To keep the executable loadable on Windows 9x and XP:
 
 ## 10. Testing
 
-    make test       # under 10 seconds once built
-    make test-gui   # about 20 seconds; opens real windows
+    make test       # about 30 seconds once built
+    make test-gui   # about a minute and a half; opens real windows
 
 ### Unit tests (`make test`)
 
@@ -534,12 +585,14 @@ small tracker module, so most inputs are created by the tests themselves.
 | Test | What it covers |
 |---|---|
 | `test_gfx` | coordinate mapping at ten scales (no gaps between touching shapes, even line thickness), clipping of every primitive, text widths, whole-factor blits |
-| `test_data` | settings round trip and bad input, playlist operations and M3U, preset and genre matching |
+| `test_data` | settings round trip and bad input, playlist operations, M3U (plain, extended, Winamp's code page) and PLS, shuffling, preset and genre matching |
 | `test_tags` | hand-assembled files for ID3v1, ID3v2.2/2.3/2.4, FLAC, Ogg Vorbis, Opus and MP4; text encodings; 1500 corrupted and truncated files |
-| `test_skin` | the ZIP reader and inflate against known deflate streams, BMP decoding in six pixel formats, `viscolor.txt` and `pledit.txt`, damaged archives |
+| `test_skin` | the ZIP reader and inflate against known deflate streams, BMP decoding in six pixel formats, `viscolor.txt` and `pledit.txt`, damaged archives and bitmaps |
 | `test_render` | draws every window and the menu at nine scales and checks that every pixel is written and none outside the buffer; hit testing of the controls |
 | `test_codecs` | Opus, Vorbis, AAC (MP4 and ADTS) and module decoding: format, length, full decode, seeking; rejection of junk |
 | `test_audio` | the playback engine: every format's length, play/pause/seek/finish, the equaliser path, and gapless hand-over measured by total playing time |
+| `test_stream` | the HTTP client against `tests/stream_server.py`: stations, redirects, station metadata, HLS in its three forms, refusals, and decoding from a stream |
+| `test_cd` | CUE/BIN images, CD-Text, disc IDs and the replies of MusicBrainz and gnudb, and playing a CD track |
 
 `test_audio` opens the sound device and plays for a few seconds at zero
 volume. `test_render` takes a directory as a second argument and then also
@@ -560,8 +613,8 @@ drag-and-drop events and checks window sizes and positions. Afterwards the
 script inspects the saved `amplitude.ini` and playlist. It covers folder
 adding, docking and group dragging, playlist resizing and multi-select
 removal, the menus, presets, drag and drop, jump to file, single-instance
-hand-over, restoring everything after a restart, and changing size while
-running. The player is given digital silence, so nothing is heard.
+hand-over, restoring everything after a restart, changing size while
+running, stations and CD images. The player is given digital silence, so nothing is heard.
 
 Two safeguards matter, because the player is single-instance:
 
@@ -629,13 +682,11 @@ Not implemented:
 
 - Windowshade mode, always on top, unfocused title bars, shaped windows
   (`region.txt`), skin cursors
-- Playlist: drag to reorder, sorting, the SEL/MISC/LIST buttons, `.pls`
-  files, the mini transport at the bottom, background tag reading
+- Playlist: drag to reorder, background tag reading
 - Saving user equaliser presets; WinAmp's per-song AUTO presets
-- Internet radio, ReplayGain, output device selection; output is always
-  44.1 kHz 16-bit stereo
-- WMA, ALAC, WavPack, Musepack, APE, MIDI, audio CDs
-- Media keys, global hotkeys, MPRIS
+- ReplayGain, output device selection; output is always 44.1 kHz 16-bit
+  stereo
+- WMA, ALAC, WavPack, Musepack, APE, MIDI
 - macOS backend; native Wayland (it runs through XWayland)
 - Typing characters outside the system code page into the jump-to-file box
   on Windows
@@ -647,6 +698,8 @@ Known limitations:
   milliseconds of silence.
 - The displayed bitrate is file size divided by length.
 - Long MP3s are slow to open because the length is found by scanning.
+  The next track is opened in the background, so this shows only when a
+  track is chosen.
 - On Wayland desktops, clicking a native Wayland window does not close an
   open popup menu.
 - Old tags marked Latin-1 but written in a local code page show wrong
@@ -657,7 +710,7 @@ Before a public release:
 
 - Run and fix the Windows build on real XP and 98 systems.
 - Ship the licence texts of the bundled libraries with every binary.
-- Add a Debian copyright file and changelog to the package.
+- Add a changelog to the Debian package.
 - Check the name "Amplitude" for trademark conflicts.
 
 ## 13. Recipes
@@ -667,7 +720,8 @@ Before a public release:
 `codec.h`, detect the format in `codec_open` (`codec.c`), and add the file
 to `COMMON_SRC` and any library sources to `TP_SRC` in the `Makefile`. Then
 add the extension to `is_audio_file` in `main.c`, the Windows file dialog
-filter, and the MIME types in `packaging/amplitude.desktop`. Add tag support
+filter, the installer's list in `packaging/installer.nsi`, and the MIME
+types in `packaging/amplitude.desktop`. Add tag support
 in `tags.c` if the format has its own.
 
 **Add a button or control.** Add a `UI_*` id in `ui.h`, its rectangle and

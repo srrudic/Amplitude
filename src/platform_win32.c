@@ -153,6 +153,11 @@ static void ansi_to_utf8(const char *text, char *out, size_t out_size)
     wide_to_utf8(wide, out, out_size);
 }
 
+void plat_ansi_to_utf8(const char *text, char *out, size_t out_size)
+{
+    ansi_to_utf8(text, out, out_size);
+}
+
 static void push_event(const PlatEvent *ev)
 {
     int next = (queue_tail + 1) % QUEUE_SIZE;
@@ -855,10 +860,10 @@ int plat_save_file_dialog(char *out, size_t out_size)
 
         memset(&ofn, 0, sizeof ofn);
         ofn.lStructSize = OPENFILENAME_SIZE_VERSION_400W;
-        ofn.lpstrFilter = L"Playlists (*.m3u)\0*.m3u\0All files\0*.*\0";
+        ofn.lpstrFilter = L"Playlists (*.m3u8, *.m3u)\0*.m3u8;*.m3u\0All files\0*.*\0";
         ofn.lpstrFile = wide;
         ofn.nMaxFile = PATH_CHARS;
-        ofn.lpstrDefExt = L"m3u";
+        ofn.lpstrDefExt = L"m3u8";
         ofn.Flags = OFN_OVERWRITEPROMPT | OFN_HIDEREADONLY | OFN_PATHMUSTEXIST;
         if (!save_wide(&ofn))
             return 0;
@@ -869,10 +874,10 @@ int plat_save_file_dialog(char *out, size_t out_size)
 
         memset(&ofn, 0, sizeof ofn);
         ofn.lStructSize = OPENFILENAME_SIZE_VERSION_400A;
-        ofn.lpstrFilter = "Playlists (*.m3u)\0*.m3u\0All files\0*.*\0";
+        ofn.lpstrFilter = "Playlists (*.m3u8, *.m3u)\0*.m3u8;*.m3u\0All files\0*.*\0";
         ofn.lpstrFile = ansi;
         ofn.nMaxFile = PATH_CHARS;
-        ofn.lpstrDefExt = "m3u";
+        ofn.lpstrDefExt = "m3u8";
         ofn.Flags = OFN_OVERWRITEPROMPT | OFN_HIDEREADONLY | OFN_PATHMUSTEXIST;
         if (!GetSaveFileNameA(&ofn))
             return 0;

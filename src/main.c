@@ -552,6 +552,7 @@ static void track_started(int index)
     playlist_dequeue(index);        /* its turn has come */
     if (length > 0)
         playlist_set_length(index, (int)length);
+    playlist_reread_title(index);   /* the one a playlist file gave may be out of date */
     show_title();
     if (path_is_cd(track->path)) {
         char device[CD_DEVICE_MAX];
@@ -1044,24 +1045,6 @@ static int disc_from_path(const char *path, char *device, size_t size, int *any)
     return 1;
 }
 
-/* A station's .pls file: "File1=address" lines, among others. */
-static void add_pls(const char *path, int depth)
-{
-    char line[2048];
-    FILE *f = plat_fopen(path, "r");
-
-    if (!f)
-        return;
-    while (depth < MAX_FOLDER_DEPTH && fgets(line, sizeof line, f)) {
-        char *value = strchr(line, '=');
-
-        line[strcspn(line, "\r\n")] = '\0';
-        if (value && (line[0] == 'F' || line[0] == 'f') && strncmp(line + 1, "ile", 3) == 0 && value[1])
-            add_path(value + 1, depth + 1);
-    }
-    fclose(f);
-}
-
 /* Adds whatever `path` is: a track, a web address, a playlist, a folder
  * (recursively, in name order, audio files only) or a skin, which is loaded
  * instead. */
@@ -1087,10 +1070,6 @@ static void add_path(const char *path, int depth)
         queue_dirty = 1;
         return;
     }
-    if (path_has_extension(path, ".pls")) {
-        add_pls(path, depth);
-        return;
-    }
     /* Absolute paths keep the saved playlist valid from any directory. */
     if (!plat_absolute_path(path, full, sizeof full))
         snprintf(full, sizeof full, "%s", path);
@@ -1105,7 +1084,8 @@ static void add_path(const char *path, int depth)
             free(list.items[i]);
         }
         free(list.items);
-    } else if (path_has_extension(full, ".m3u") || path_has_extension(full, ".m3u8")) {
+    } else if (path_has_extension(full, ".m3u") || path_has_extension(full, ".m3u8") ||
+               path_has_extension(full, ".pls")) {
         playlist_load(full, NULL);
     } else if (path_has_extension(full, ".cue")) {
         add_cd(full);       /* an image of a disc */
@@ -1146,7 +1126,7 @@ static void replace_from_dialog(const char *path, void *user)
 
 static void save_list(void)
 {
-    static const char extension[] = ".m3u";
+    static const char extension[] = ".m3u8";     /* M3U in UTF-8, which is what is written */
     char path[1024];
 
     if (!plat_save_file_dialog(path, sizeof path - sizeof extension))
@@ -2910,7 +2890,7 @@ int main(int argc, char **argv)
     config_defaults(&config);
     if (plat_config_dir(config_dir, sizeof config_dir)) {
         snprintf(config_path, sizeof config_path, "%samplitude.ini", config_dir);
-        snprintf(playlist_path, sizeof playlist_path, "%samplitude.m3u", config_dir);
+        snprintf(playlist_path, sizeof playlist_path, "%samplitude.m3u8", config_dir);
         config_load(&config, config_path);
     }
     /* A scale given on the command line is remembered; "auto" forgets it. */

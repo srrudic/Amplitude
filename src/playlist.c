@@ -41,10 +41,26 @@ static char *dup_range(const char *s, size_t len)
     return copy;
 }
 
-int playlist_add(const char *path)
+/* "Artist - Title" from a file's tags, if they name a title. */
+static int title_from_tags(const char *path, char *text, size_t size)
+{
+    char artist[256], title[256];
+
+    if (!tags_read(path, artist, sizeof artist, title, sizeof title))
+        return 0;
+    if (artist[0])
+        snprintf(text, size, "%s - %s", artist, title);
+    else
+        snprintf(text, size, "%s", title);
+    return 1;
+}
+
+/* Adds a track. A playlist file may already give its title and length
+ * (NULL and -1 if not), which saves opening the file to read its tags. */
+static int add_track(const char *path, const char *known_title, int length)
 {
     const char *name = path_basename(path), *dot;
-    char artist[256], title[256], text[600];
+    char text[600];
     Track track;
 
     if (count == capacity) {
@@ -57,7 +73,9 @@ int playlist_add(const char *path)
         capacity = grown_capacity;
     }
 
-    if (path_is_cd(path)) {
+    if (known_title && known_title[0]) {
+        snprintf(text, sizeof text, "%s", known_title);
+    } else if (path_is_cd(path)) {
         char device[CD_DEVICE_MAX];
         int number = 0;
 
@@ -70,12 +88,7 @@ int playlist_add(const char *path)
 
         text_to_utf8(text, sizeof text, (const unsigned char *)(shown ? shown + 3 : path),
                      strlen(shown ? shown + 3 : path), TEXT_UTF8);
-    } else if (tags_read(path, artist, sizeof artist, title, sizeof title)) {
-        if (artist[0])
-            snprintf(text, sizeof text, "%s - %s", artist, title);
-        else
-            snprintf(text, sizeof text, "%s", title);
-    } else {
+    } else if (!title_from_tags(path, text, sizeof text)) {
         /* No usable tags: "dir/Some Song.mp3" -> "Some Song" */
         dot = strrchr(name, '.');
         text_to_utf8(text, sizeof text, (const unsigned char *)name,
@@ -83,7 +96,7 @@ int playlist_add(const char *path)
     }
     track.path = dup_range(path, strlen(path));
     track.title = dup_range(text, strlen(text));
-    track.length = -1;
+    track.length = length >= 0 ? length : -1;
     track.selected = 0;
     track.queue = 0;
     if (!track.path || !track.title) {
@@ -94,6 +107,21 @@ int playlist_add(const char *path)
     tracks[count] = track;
     revision++;
     return count++;
+}
+
+int playlist_add(const char *path)
+{
+    return add_track(path, NULL, -1);
+}
+
+void playlist_reread_title(int index)
+{
+    char text[600];
+
+    if (index < 0 || index >= count || path_is_url(tracks[index].path) || path_is_cd(tracks[index].path))
+        return;
+    if (title_from_tags(tracks[index].path, text, sizeof text))
+        playlist_set_title(index, text);
 }
 
 void playlist_remove(int index)
@@ -349,56 +377,184 @@ static int is_absolute(const char *path)
     return path[0] == '/' || path[0] == '\\' || (path[0] && path[1] == ':') || path_is_url(path) || path_is_cd(path);
 }
 
+/* Does `text` begin with `prefix`, ASCII letters in either case? */
+static int starts_with(const char *text, const char *prefix)
+{
+    for (; *prefix; text++, prefix++)
+        if ((*text | 0x20) != (*prefix | 0x20))
+            return 0;
+    return 1;
+}
+
+static int is_utf8(const unsigned char *p)
+{
+    while (*p) {
+        int extra = *p < 0x80 ? 0 : *p >= 0xC2 && *p < 0xE0 ? 1 : (*p & 0xF0) == 0xE0 ? 2 : *p >= 0xF0 && *p < 0xF5 ? 3 : -1;
+
+        if (extra < 0)
+            return 0;
+        for (p++; extra > 0; extra--, p++)
+            if ((*p & 0xC0) != 0x80)
+                return 0;
+    }
+    return 1;
+}
+
+/* Reads the next line, without its line break, as UTF-8. Lists written
+ * by Winamp and other Windows programs are in the system's legacy code
+ * page instead, which shows as text that is not valid UTF-8: on Windows
+ * that code page is used to read it, elsewhere Latin-1. */
+static int read_line(FILE *f, char *out, size_t out_size)
+{
+    char raw[2048];
+    size_t len;
+
+    if (!fgets(raw, sizeof raw, f))
+        return 0;
+    len = strlen(raw);
+    while (len && (raw[len - 1] == '\n' || raw[len - 1] == '\r'))
+        raw[--len] = '\0';
+    if (is_utf8((const unsigned char *)raw))
+        snprintf(out, out_size, "%s", strncmp(raw, "\xEF\xBB\xBF", 3) == 0 ? raw + 3 : raw);    /* less a byte order mark */
+    else
+#ifdef _WIN32
+        plat_ansi_to_utf8(raw, out, out_size);
+#else
+        text_to_utf8(out, out_size, (const unsigned char *)raw, len, TEXT_LATIN1);
+#endif
+    return 1;
+}
+
+/* An entry of the playlist at `list` as a path: as it stands if it is
+ * absolute, otherwise taken from the playlist's own folder. */
+static void entry_path(const char *list, const char *entry, char *full, size_t size)
+{
+    size_t dir_len = (size_t)(path_basename(list) - list);
+
+    if (is_absolute(entry)) {
+        snprintf(full, size, "%s", entry);
+        return;
+    }
+    snprintf(full, size, "%.*s%s", (int)dir_len, list, entry);
+#ifndef _WIN32
+    /* One written on Windows may use its separator; here that is an
+     * ordinary character, so it is only taken for one when no file has
+     * the name as it stands. */
+    if (strchr(entry, '\\')) {
+        FILE *there = plat_fopen(full, "rb");
+        char *p;
+
+        if (there)
+            fclose(there);
+        else
+            for (p = full + dir_len; *p; p++)
+                if (*p == '\\')
+                    *p = '/';
+    }
+#endif
+}
+
 #define BREATHE_EVERY 16    /* tracks */
+
+typedef struct {
+    const char *list;
+    void (*breathe)(void);
+    int added;
+} Loader;
+
+static void load_entry(Loader *loader, const char *entry, const char *title, int length)
+{
+    char full[4096];
+
+    entry_path(loader->list, entry, full, sizeof full);
+    if (add_track(full, title, length) >= 0 && ++loader->added % BREATHE_EVERY == 0 && loader->breathe)
+        loader->breathe();
+}
+
+/* M3U: a path on each line. In the extended form (#EXTM3U) a line
+ * "#EXTINF:<seconds>,<title>" before a path describes it. Any other line
+ * starting with # is a comment. */
+static void load_m3u(Loader *loader, FILE *f)
+{
+    char line[4096], title[600] = "";
+    int length = -1;
+
+    while (read_line(f, line, sizeof line)) {
+        if (starts_with(line, "#EXTINF:")) {
+            /* Before the comma some lists put attributes, which may
+             * hold commas of their own inside quotes. */
+            const char *p = line + 8;
+            int quoted = 0;
+
+            length = atoi(p);
+            for (; *p && (*p != ',' || quoted); p++)
+                if (*p == '"')
+                    quoted = !quoted;
+            text_to_utf8(title, sizeof title, (const unsigned char *)(*p ? p + 1 : p),
+                         strlen(*p ? p + 1 : p), TEXT_UTF8);
+        } else if (line[0] && line[0] != '#') {
+            load_entry(loader, line, title, length);
+            title[0] = '\0';
+            length = -1;
+        }
+    }
+}
+
+/* PLS: an INI file, "File1=...", "Title1=..." and "Length1=..." for each
+ * track. Winamp writes the three of a track together, and so they are
+ * read: a track is complete when a line about another one comes. */
+static void load_pls(Loader *loader, FILE *f)
+{
+    char line[4096], file[4096] = "", title[600] = "";
+    long number = 0;
+    int length = -1;
+
+    while (read_line(f, line, sizeof line)) {
+        static const char *const keys[] = { "file", "title", "length" };
+        char *p = line, *value = strchr(line, '=');
+        long n;
+        int key;
+
+        for (key = 0; key < 3 && !starts_with(line, keys[key]); key++)
+            ;
+        if (key == 3 || !value)
+            continue;
+        p += strlen(keys[key]);
+        n = strtol(p, &p, 10);
+        if (n <= 0 || p != value)
+            continue;
+        if (n != number) {
+            if (file[0])
+                load_entry(loader, file, title, length);
+            file[0] = title[0] = '\0';
+            length = -1;
+            number = n;
+        }
+        value++;
+        if (key == 0)
+            snprintf(file, sizeof file, "%s", value);
+        else if (key == 1)
+            text_to_utf8(title, sizeof title, (const unsigned char *)value, strlen(value), TEXT_UTF8);
+        else
+            length = atoi(value);
+    }
+    if (file[0])
+        load_entry(loader, file, title, length);
+}
 
 int playlist_load(const char *path, void (*breathe)(void))
 {
-    char line[2048], full[4096];
-    const char *dir_end = path_basename(path);
+    Loader loader = { path, breathe, 0 };
     FILE *f = plat_fopen(path, "r");
-    int added = 0;
 
     if (!f)
         return 0;
-    while (fgets(line, sizeof line, f)) {
-        char *entry = line;
-        size_t len = strlen(line);
-
-        while (len && (line[len - 1] == '\n' || line[len - 1] == '\r'))
-            line[--len] = '\0';
-        if (memcmp(entry, "\xEF\xBB\xBF", 3) == 0)
-            entry += 3;     /* UTF-8 byte order mark */
-        if (!*entry || *entry == '#')
-            continue;
-        if (is_absolute(entry)) {
-            snprintf(full, sizeof full, "%s", entry);
-        } else {
-            /* Relative to where the playlist is. */
-            snprintf(full, sizeof full, "%.*s%s", (int)(dir_end - path), path, entry);
-#ifndef _WIN32
-            /* One written on Windows may use its separator; here that is
-             * an ordinary character, so it is only taken for one when no
-             * file has the name as it stands. */
-            if (strchr(entry, '\\')) {
-                FILE *there = plat_fopen(full, "rb");
-                char *p;
-
-                if (there)
-                    fclose(there);
-                else
-                    for (p = full + (dir_end - path); *p; p++)
-                        if (*p == '\\')
-                            *p = '/';
-            }
-#endif
-        }
-        if (playlist_add(full) >= 0)
-            added++;
-        if (breathe && added % BREATHE_EVERY == 0)
-            breathe();
-    }
+    if (path_has_extension(path, ".pls"))
+        load_pls(&loader, f);
+    else
+        load_m3u(&loader, f);
     fclose(f);
-    return added;
+    return loader.added;
 }
 
 /* If `path` lies in the folder `dir` (given with its closing separator, as
@@ -436,9 +592,13 @@ int playlist_save(const char *path)
 
     if (!f)
         return 0;
+    fputs("#EXTM3U\n", f);
     for (i = 0; i < count; i++) {
         const char *rest = below(path, dir_len, tracks[i].path);
 
+        /* What the list shows, so that reading it back need not open
+         * every file again; -1 is a length not known yet. */
+        fprintf(f, "#EXTINF:%d,%s\n", tracks[i].length, tracks[i].title);
         if (!rest) {
             fprintf(f, "%s\n", tracks[i].path);
             continue;
