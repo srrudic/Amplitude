@@ -296,7 +296,7 @@ static int mp3_gapless_header(ma_read_proc on_read, ma_seek_proc on_seek, void *
     mpeg1 = (b[1] >> 3 & 3) == 3;
     frame = mpeg1 ? 1152 : 576;
     mono = b[3] >> 6 == 3;
-    at = 4 + (mpeg1 ? (mono ? 17 : 32) : (mono ? 9 : 17));
+    at = 4 + (b[1] & 1 ? 0 : 2) + (mpeg1 ? (mono ? 17 : 32) : (mono ? 9 : 17));  /* after a CRC, if any */
     if (at + 8 > got || (memcmp(b + at, "Xing", 4) != 0 && memcmp(b + at, "Info", 4) != 0))
         return 0;
     flags = (unsigned long)b[at + 4] << 24 | (unsigned long)b[at + 5] << 16 | (unsigned long)b[at + 6] << 8 | b[at + 7];
