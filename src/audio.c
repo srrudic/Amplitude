@@ -896,9 +896,27 @@ static void close_slot(Slot *slot)
 
 static void set_wanted(const char *path);
 
-static void close_all(void)
+/* Stops the device and discards audio sent but not yet played. Other
+ * backends do this themselves; PulseAudio keeps it, and it would play
+ * before the next track. (Pause wants it kept: it calls ma_device_stop.)
+ * Once ma_device_stop returns, miniaudio's thread leaves the stream alone. */
+static void stop_device(void)
 {
     ma_device_stop(&device);
+#ifdef MA_HAS_PULSEAUDIO
+    if (have_device && device.pContext->backend == ma_backend_pulseaudio && device.pulse.pStreamPlayback) {
+        ma_pa_operation *op = ((ma_pa_stream_flush_proc)device.pContext->pulse.pa_stream_flush)(
+            (ma_pa_stream *)device.pulse.pStreamPlayback, NULL, NULL);
+
+        if (op)
+            ma_wait_for_operation_and_unref__pulse(device.pContext, device.pulse.pMainLoop, op);
+    }
+#endif
+}
+
+static void close_all(void)
+{
+    stop_device();
     ma_mutex_lock(&lock);
     close_slot(&slots[current]);
     /* A track being opened for later is now wrong; its thread is told so,
@@ -1210,7 +1228,7 @@ void audio_pause(void)
 
 void audio_stop(void)
 {
-    ma_device_stop(&device);
+    stop_device();
     ma_mutex_lock(&lock);
     if (slots[current].loaded && !slots[current].stream)
         ma_decoder_seek_to_pcm_frame(&slots[current].decoder, 0);
