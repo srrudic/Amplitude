@@ -1,0 +1,29 @@
+--- miniaudio.h
++++ miniaudio.h
+@@ -26383,7 +26383,8 @@
+         pWAVEHDR = (MA_WAVEHDR*)pDevice->winmm.pWAVEHDRPlayback;
+         for (iPeriod = 0; iPeriod < pDevice->playback.internalPeriods; iPeriod += 1) {
+             if (pWAVEHDR[iPeriod].dwUser == 1) { /* 1 = locked. */
+-                if (WaitForSingleObject((HANDLE)pDevice->winmm.hEventPlayback, INFINITE) != WAIT_OBJECT_0) {
++                /* Amplitude: not for a buffer already done, whose signal may have been lost (see ma_device_write__winmm). */
++                if ((pWAVEHDR[iPeriod].dwFlags & MA_WHDR_DONE) == 0 && WaitForSingleObject((HANDLE)pDevice->winmm.hEventPlayback, INFINITE) != WAIT_OBJECT_0) {
+                     break;  /* An error occurred so just abandon ship and stop the device without draining. */
+                 }
+ 
+@@ -26467,6 +26468,16 @@
+             continue;
+         }
+ 
++        /*
++        Amplitude: the next buffer may already be done. Its signal is lost if it finished before the ResetEvent() above
++        (likely where threads wake late, as on Windows 9x), and waiting would then leave one buffer fewer queued for good.
++        */
++        if ((pWAVEHDR[pDevice->winmm.iNextHeaderPlayback].dwFlags & MA_WHDR_DONE) != 0) {
++            pWAVEHDR[pDevice->winmm.iNextHeaderPlayback].dwUser = 0;
++            pDevice->winmm.headerFramesConsumedPlayback = 0;
++            continue;
++        }
++
+         /* Getting here means there isn't enough room in the buffer and we need to wait for one to become available. */
+         if (WaitForSingleObject((HANDLE)pDevice->winmm.hEventPlayback, INFINITE) != WAIT_OBJECT_0) {
+             result = MA_ERROR;

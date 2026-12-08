@@ -127,8 +127,12 @@ tree.
 | minimp4 | pinned commit | MP4 container |
 | libxmp-lite | 4.6.0 | tracker modules |
 
-`fetch.sh` also patches two things: it writes `ogg/config_types.h` (normally
-produced by configure) and removes a `dllexport` from libfaad's header.
+`fetch.sh` also patches three things: it writes `ogg/config_types.h`
+(normally produced by configure), removes a `dllexport` from libfaad's
+header, and applies `miniaudio-winmm.patch`. Without that patch, WinMM
+playback (Windows 95 without DirectX) loses a "buffer done" signal now and
+then, each time leaving one buffer fewer queued, until it stutters; pausing
+could then hang. An update of miniaudio must keep or replace it.
 opusfile's `stream.c` is deliberately not compiled, because it uses
 wide-character file APIs; `codec_opus.c` supplies stdio callbacks and stubs
 for the two symbols the library still references.

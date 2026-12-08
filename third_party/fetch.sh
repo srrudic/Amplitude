@@ -1,6 +1,6 @@
 #!/bin/sh
 # Downloads the pinned third-party decoder sources into this directory,
-# keeping only what the build needs. Re-run to refresh; needs curl and tar.
+# keeping only what the build needs. Re-run to refresh; needs curl, tar and patch.
 set -eu
 cd "$(dirname "$0")"
 
@@ -29,6 +29,8 @@ fetch_tree() {
 }
 
 curl -fsSL -o miniaudio.h "https://raw.githubusercontent.com/mackron/miniaudio/$MINIAUDIO/miniaudio.h"
+# WinMM playback (Windows 95 without DirectX) lost buffers and stuttered.
+patch -s -p0 < miniaudio-winmm.patch
 curl -fsSL -o stb_vorbis.c "https://raw.githubusercontent.com/mackron/miniaudio/$MINIAUDIO/extras/stb_vorbis.c"
 curl -fsSL -o minimp4.h "https://raw.githubusercontent.com/lieff/minimp4/$MINIMP4/minimp4.h"
 

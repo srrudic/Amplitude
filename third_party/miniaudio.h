@@ -26383,7 +26383,8 @@ static ma_result ma_device_stop__winmm(ma_device* pDevice)
         pWAVEHDR = (MA_WAVEHDR*)pDevice->winmm.pWAVEHDRPlayback;
         for (iPeriod = 0; iPeriod < pDevice->playback.internalPeriods; iPeriod += 1) {
             if (pWAVEHDR[iPeriod].dwUser == 1) { /* 1 = locked. */
-                if (WaitForSingleObject((HANDLE)pDevice->winmm.hEventPlayback, INFINITE) != WAIT_OBJECT_0) {
+                /* Amplitude: not for a buffer already done, whose signal may have been lost (see ma_device_write__winmm). */
+                if ((pWAVEHDR[iPeriod].dwFlags & MA_WHDR_DONE) == 0 && WaitForSingleObject((HANDLE)pDevice->winmm.hEventPlayback, INFINITE) != WAIT_OBJECT_0) {
                     break;  /* An error occurred so just abandon ship and stop the device without draining. */
                 }
 
@@ -26464,6 +26465,16 @@ static ma_result ma_device_write__winmm(ma_device* pDevice, const void* pPCMFram
             }
 
             /* Getting here means there's more to process. */
+            continue;
+        }
+
+        /*
+        Amplitude: the next buffer may already be done. Its signal is lost if it finished before the ResetEvent() above
+        (likely where threads wake late, as on Windows 9x), and waiting would then leave one buffer fewer queued for good.
+        */
+        if ((pWAVEHDR[pDevice->winmm.iNextHeaderPlayback].dwFlags & MA_WHDR_DONE) != 0) {
+            pWAVEHDR[pDevice->winmm.iNextHeaderPlayback].dwUser = 0;
+            pDevice->winmm.headerFramesConsumedPlayback = 0;
             continue;
         }
 
