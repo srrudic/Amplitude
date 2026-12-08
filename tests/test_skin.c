@@ -325,6 +325,34 @@ static void test_skin_load(void)
     CHECK(skin.sheet[SKIN_MAIN].px[0] == 0);
     CHECK(skin.sheet[SKIN_MAIN].px[115 * 275 + 6] == pattern(6, 115));
     skin_free(&skin);
+
+    /* Run-length data that never ends its line: the runs carry on far past
+     * the edge, as many as would take the column past INT_MAX. They are
+     * drawn as far as the edge and no further. */
+    {
+        long runs;
+
+        b.data = NULL;
+        b.size = b.capacity = 0;
+        bmp_header(&b, 275, 116, 8, 1, 8, 0);
+        bmp_palette(&b);
+        for (runs = 0; runs < 8500000; runs++) {
+            bytes_u8(&b, 255);
+            bytes_u8(&b, 1);
+        }
+        bytes_u8(&b, 0);
+        bytes_u8(&b, 1);                        /* end of bitmap */
+        memset(&writer, 0, sizeof writer);
+        zip_add(&writer, "main.bmp", 0, b.data, b.size, b.size);
+        zip_save(&writer, path);
+        free(b.data);
+    }
+    skin_init_default(&skin);
+    CHECK_INT(skin_load(&skin, path), 1);
+    CHECK(skin.sheet[SKIN_MAIN].px[115 * 275] == pattern(3, 0));          /* the bottom row, stored first */
+    CHECK(skin.sheet[SKIN_MAIN].px[115 * 275 + 274] == pattern(3, 0));
+    CHECK(skin.sheet[SKIN_MAIN].px[114 * 275] == 0);                      /* the row above: untouched */
+    skin_free(&skin);
 }
 
 static void test_text_cells(void)

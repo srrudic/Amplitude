@@ -257,6 +257,8 @@ static unsigned char *rle_expand(const unsigned char *p, const unsigned char *en
     while (end - p >= 2 && y < h) {
         int count = p[0], value = p[1];
 
+        if (x > w)
+            x = w;      /* nothing past the edge is drawn; this keeps x from growing without bound */
         p += 2;
         if (count) {                    /* run */
             for (i = 0; i < count; i++, x++) {
