@@ -190,6 +190,20 @@ ok "the tracks are in the order they were moved to" \
     sh -c "[ \"\$(grep -v '^#' '$XDG_CONFIG_HOME/amplitude/amplitude.m3u8' | sed 's|.*/||' | tr '\n' ' ')\" = '4.wav 1.wav 3.wav 2.wav ' ]"
 ok "the playing track was followed" setting "track=1"
 
+echo "--- dragging past the bottom of a long list scrolls it"
+# 40 tracks, more than the window shows. The first (playing) is held below
+# the window, without moving: only the scrolling takes it to the end.
+export XDG_CONFIG_HOME="$WORK/config-scroll"
+INI="$XDG_CONFIG_HOME/amplitude/amplitude.ini"
+mkdir -p "$WORK/long"
+for n in $(seq -w 1 40); do "$MKWAV" "$WORK/long/$n.wav" 10 440 0; done     # longer than the test
+start --scale 1 "$WORK/long"
+drive click 2 100 21 0  hold 2 100 21 0 240 1500
+quit
+ok "the held track was carried to the end" \
+    sh -c "[ \"\$(grep -v '^#' '$XDG_CONFIG_HOME/amplitude/amplitude.m3u8' | tail -1 | sed 's|.*/||')\" = 01.wav ]"
+ok "and is still the one playing" setting "track=39"
+
 echo "--- a queued track plays next, ahead of list order"
 export XDG_CONFIG_HOME="$WORK/config-queue"
 INI="$XDG_CONFIG_HOME/amplitude/amplitude.ini"

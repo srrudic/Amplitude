@@ -15,6 +15,7 @@
  *   click W x y mods         left click
  *   rclick W x y sx sy       right click; sx, sy is the screen position reported
  *   drag W x y dx dy         left-button drag by (dx, dy)
+ *   hold W x y dx dy ms      the same, held still at the end for ms before release
  *   menu x y                 click inside the open popup menu
  *   onscreen W               check that all of a window is on the screen
  *   restore W                bring a minimised window back
@@ -304,11 +305,12 @@ int main(int argc, char **argv)
             send_button(window(ARG(1)), ButtonRelease, ARG(2), ARG(3), ARG(4), ARG(5), 3, 0);
             pause_ms(300);
             i += 5;
-        } else if (!strcmp(cmd, "drag")) {
+        } else if (!strcmp(cmd, "drag") || !strcmp(cmd, "hold")) {
+            int hold = !strcmp(cmd, "hold");
             Window win;
             int dx, dy;
 
-            NEED(5);
+            NEED(5 + hold);
             win = window(ARG(1));
             x = ARG(2);
             y = ARG(3);
@@ -317,9 +319,11 @@ int main(int argc, char **argv)
             send_button(win, ButtonPress, x, y, 1000, 1000, 1, 0);
             send_motion(win, x + dx / 2, y + dy / 2, 1000 + dx / 2, 1000 + dy / 2);
             send_motion(win, x + dx, y + dy, 1000 + dx, 1000 + dy);
+            if (hold)
+                pause_ms(ARG(6));
             send_button(win, ButtonRelease, x + dx, y + dy, 1000 + dx, 1000 + dy, 1, 0);
             pause_ms(300);
-            i += 5;
+            i += 5 + hold;
         } else if (!strcmp(cmd, "menu")) {
             Window menu = popup();
 

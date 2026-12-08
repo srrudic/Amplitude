@@ -122,6 +122,7 @@ static uint32_t click_ticks;
  * track of a bigger selection that was pressed, to be selected alone on
  * release if it was not dragged after all (or -1). */
 static int pl_drag_row = -1, pl_select_on_release = -1;
+static int pl_drag_y;      /* where the pointer is, for scrolling while it is held past the edge */
 
 /* Jump to file */
 static char jump_query[QUERY_MAX];
@@ -2303,6 +2304,31 @@ static int round_to_step(int distance, int step)
     return (distance >= 0 ? distance + step / 2 : distance - step / 2) / step * step;
 }
 
+/* Moves the dragged tracks so that the one held is at `row`, and keeps it
+ * in view. */
+static void drag_tracks_to(int row)
+{
+    int target = CLAMP(row, 0, playlist_count() - 1);
+    int moved = target != pl_drag_row ? move_selected(target - pl_drag_row) : 0;
+
+    if (moved) {
+        pl_drag_row += moved;
+        pl_select_on_release = -1;
+        scroll_into_view(target);
+    }
+}
+
+/* Called every frame: while dragged tracks are held past the top or bottom
+ * of the list, it scrolls on, a row a frame and a row more for each row's
+ * height further out, as file managers do. */
+static void drag_scroll(void)
+{
+    int row = pl_row_at(pl_drag_y);     /* -1 just above the list, and so on */
+
+    if (pressed == UI_PL_LIST && pl_drag_row >= 0 && (row < 0 || row >= pl_visible_rows()))
+        drag_tracks_to(pl_scroll + row);
+}
+
 /* Applies the held slider or drag to the current mouse position. */
 static void track_mouse(const PlatEvent *ev)
 {
@@ -2333,18 +2359,10 @@ static void track_mouse(const PlatEvent *ev)
         pl_scroll = pl_scroll_at(ev->y, playlist_count());
         break;
     case UI_PL_LIST:
-        /* Dragging tracks: they follow the pointer a row at a time, and
-         * the list scrolls when it goes past the top or bottom. */
-        if (pl_drag_row >= 0) {
-            int target = CLAMP(pl_scroll + pl_row_at(ev->y), 0, playlist_count() - 1);
-            int moved = target != pl_drag_row ? move_selected(target - pl_drag_row) : 0;
-
-            if (moved) {
-                pl_drag_row += moved;
-                pl_select_on_release = -1;
-                scroll_into_view(target);
-            }
-        }
+        /* Dragging tracks: they follow the pointer a row at a time. */
+        pl_drag_y = ev->y;
+        if (pl_drag_row >= 0)
+            drag_tracks_to(pl_scroll + pl_row_at(ev->y));
         break;
     case UI_PL_RESIZE:
         resize_playlist(resize_start_w + round_to_step(to_logical(ev->sx - drag_sx), PL_STEP_W),
@@ -3085,6 +3103,7 @@ int main(int argc, char **argv)
         cd_names_news();
         if (queue_dirty)
             update_queue();
+        drag_scroll();
 
         render();
         /* Until the next beat of the frame clock, which runs by the wall
