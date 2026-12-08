@@ -74,12 +74,19 @@ int pl_row_at(int y)
     return below_top >= 0 ? below_top / ROW_H : (below_top - ROW_H + 1) / ROW_H;
 }
 
-int pl_hit(const Skin *skin, int x, int y)
+int pl_hit(const Skin *skin, int shade, int x, int y)
 {
     int builtin = skin->builtin[SKIN_PLEDIT], grip = builtin ? GRIP_SIZE_BUILTIN : GRIP_SIZE;
 
     if (inside(x, y, pl_w - 11, 3, 9, 9))
         return UI_PL_CLOSE;
+    if (inside(x, y, pl_w - 21, 3, 9, 9))
+        return UI_PL_SHADE;
+    if (shade) {
+        if (inside(x, y, pl_w - 29, 3, 9, 9))
+            return UI_PL_RESIZE;        /* the width only */
+        return y < UI_SHADE_H ? UI_PL_TITLEBAR : UI_NONE;
+    }
     if (y < TOP_H)
         return UI_PL_TITLEBAR;
     if (inside(x, y, LIST_X, LIST_Y + 2, LIST_W, pl_visible_rows() * ROW_H))
@@ -190,18 +197,76 @@ static void draw_times(Canvas *c, const Skin *skin, const PlModel *m)
     }
 }
 
+/* Text in the shaded bar: in the skin's own letters where they can spell
+ * it and stay crisp (as in the main window), else in the small font. */
+static int shade_text(Canvas *c, const Skin *skin, int x, const char *text, int measure_only)
+{
+    int classic = !skin->builtin[SKIN_TEXT] && c->scale % 100 == 0, col, row;
+    const char *p;
+
+    for (p = text; classic && *p; p++)
+        if ((unsigned char)*p >= 0x80 || !skin_text_cell((unsigned char)*p, &col, &row))
+            classic = 0;
+    if (!classic) {
+        if (!measure_only)
+            gfx_utext(c, &font_small, x, 3, text, skin->text_color);
+        return gfx_utext_width(c->scale, &font_small, text);
+    }
+    for (p = text; *p && !measure_only; p++, x += skin->text_w) {
+        skin_text_cell((unsigned char)*p, &col, &row);
+        skin_blit(c, skin, SKIN_TEXT, col * skin->text_w, row * skin->text_h, skin->text_w, skin->text_h, x, 4);
+    }
+    return (int)strlen(text) * skin->text_w;
+}
+
+/* The shaded window (Winamp's layout): a bar tiled from pledit.bmp with the
+ * current track's number and title, its length, and the resize, shade and
+ * close buttons at the right. */
+static void draw_shade(Canvas *c, const Skin *skin, const PlModel *m)
+{
+    const Track *track = playlist_get(m->current);
+    char text[600], time[24] = "";
+    int x;
+
+    skin_blit(c, skin, SKIN_PLEDIT, 72, 42, 25, UI_SHADE_H, 0, 0);
+    for (x = 25; x < pl_w - 50; x += 25)
+        skin_blit(c, skin, SKIN_PLEDIT, 72, 57, 25, UI_SHADE_H, x, 0);
+    skin_blit(c, skin, SKIN_PLEDIT, 99, 42, 50, UI_SHADE_H, pl_w - 50, 0);
+    if (m->pressed == UI_PL_SHADE)
+        skin_blit(c, skin, SKIN_PLEDIT, 150, 42, 9, 9, pl_w - 21, 3);
+    if (m->pressed == UI_PL_CLOSE)
+        skin_blit(c, skin, SKIN_PLEDIT, 52, 42, 9, 9, pl_w - 11, 3);
+
+    if (!track)
+        return;
+    snprintf(text, sizeof text, "%d. %s", m->current + 1, track->title);
+    if (track->length >= 0)
+        snprintf(time, sizeof time, "%d:%02d", track->length / 60, track->length % 60);
+    shade_text(c, skin, pl_w - 30 - shade_text(c, skin, 0, time, 1), time, 0);
+    gfx_set_clip(c, 5, 0, pl_w - 70, UI_SHADE_H);
+    shade_text(c, skin, 5, text, 0);
+    gfx_reset_clip(c);
+}
+
 void pl_draw(uint32_t *framebuffer, int scale, const Skin *skin, const PlModel *m)
 {
     Canvas canvas, *c = &canvas;
     int count = playlist_count(), row, travel = LIST_H - HANDLE_H;
     int limit = max_scroll(count);
 
+    if (m->shade) {
+        gfx_init(c, framebuffer, pl_w, UI_SHADE_H, scale);
+        draw_shade(c, skin, m);
+        return;
+    }
     gfx_init(c, framebuffer, pl_w, pl_h, scale);
     gfx_rect(c, 0, 0, pl_w, pl_h, 0);
     draw_frame(c, skin);
     draw_times(c, skin, m);
     if (m->pressed == UI_PL_CLOSE)
         skin_blit(c, skin, SKIN_PLEDIT, 52, 42, 9, 9, pl_w - 11, 3);
+    if (m->pressed == UI_PL_SHADE)
+        skin_blit(c, skin, SKIN_PLEDIT, 62, 42, 9, 9, pl_w - 21, 3);
     if (travel >= 0)
         skin_blit(c, skin, SKIN_PLEDIT, m->pressed == UI_PL_SCROLL ? 61 : 52, 53, HANDLE_W, HANDLE_H, SCROLL_X,
                  LIST_Y + (limit ? m->scroll * travel / limit : 0));

@@ -10,6 +10,7 @@
 
 #define UI_W 275
 #define UI_H 116
+#define UI_SHADE_H 14       /* any window in windowshade mode */
 #define EQ_W 275
 #define EQ_H 116
 /* The playlist grows from its minimum size in steps of one frame tile. */
@@ -41,6 +42,8 @@ enum {
     UI_SEEK,
     UI_VOLUME,
     UI_BALANCE,
+    UI_SHADE,               /* windowshade mode on and off */
+    UI_SHADE_SEEK,          /* the small position bar of the shaded window */
     /* Equaliser window */
     UI_EQ_TITLEBAR,
     UI_EQ_CLOSE,
@@ -51,6 +54,9 @@ enum {
     UI_EQ_ZERO,
     UI_EQ_MIN,
     UI_EQ_SLIDER,
+    UI_EQ_SHADE,            /* windowshade mode on and off */
+    UI_EQ_VOLUME,           /* the shaded bar's volume and balance */
+    UI_EQ_BALANCE,
     /* Playlist window */
     UI_PL_TITLEBAR,
     UI_PL_CLOSE,
@@ -69,6 +75,7 @@ enum {
     UI_PL_NEXT,
     UI_PL_OPEN,
     UI_PL_RESIZE,
+    UI_PL_SHADE,            /* windowshade mode on and off */
     /* Jump to file window */
     UI_JUMP_TITLEBAR,
     UI_JUMP_CLOSE,
@@ -126,6 +133,7 @@ typedef struct {
     uint32_t ticks;         /* drives the title marquee */
     const float *vis;       /* AUDIO_VIS_SAMPLES samples */
     int vis_mode;           /* VIS_* */
+    int shade;              /* windowshade mode: the window is a UI_SHADE_H bar */
 } UiModel;
 
 /* Every *_draw() function renders at `scale` percent into a framebuffer of
@@ -138,8 +146,9 @@ void  ui_draw(uint32_t *framebuffer, int scale, const Skin *skin, const UiModel 
  * contents are lost or the skin or the colours have changed. */
 void  ui_update(uint32_t *framebuffer, int scale, const Skin *skin, const UiModel *model, int *top, int *bottom);
 void  ui_invalidate(void);
-int   ui_hit(const Skin *skin, int x, int y);
-/* Maps an x coordinate to 0..1 along the UI_SEEK, UI_VOLUME or UI_BALANCE slider. */
+int   ui_hit(const Skin *skin, int shade, int x, int y);
+/* Maps an x coordinate to 0..1 along the UI_SEEK, UI_SHADE_SEEK, UI_VOLUME or
+ * UI_BALANCE slider. */
 float ui_slider_value(int element, int x);
 
 /* --- Equaliser window ----------------------------------------------------- */
@@ -152,6 +161,8 @@ typedef struct {
     float sliders[EQ_SLIDERS];      /* -1 .. 1 */
     int pressed;
     int pressed_slider;
+    int shade;                      /* windowshade mode: a UI_SHADE_H bar */
+    float volume, balance;          /* shown in that bar: 0..1, -1..1 */
 } EqModel;
 
 /* Bottom left corner of the PRESETS button, where its list drops down. */
@@ -160,7 +171,9 @@ typedef struct {
 
 void  eq_draw(uint32_t *framebuffer, int scale, const Skin *skin, const EqModel *model);
 /* For UI_EQ_SLIDER, *slider receives the slider index. */
-int   eq_hit(int x, int y, int *slider);
+int   eq_hit(int shade, int x, int y, int *slider);
+/* Maps an x coordinate to 0..1 along UI_EQ_VOLUME or UI_EQ_BALANCE. */
+float eq_shade_value(int element, int x);
 /* Maps a y coordinate to a slider value of -1 .. 1. */
 float eq_slider_value(int y);
 
@@ -172,6 +185,7 @@ typedef struct {
     int pressed;
     int position;           /* seconds into the current track, -1 if none */
     unsigned revision;      /* playlist_revision(), so a model says when the list changed */
+    int shade;              /* windowshade mode: a UI_SHADE_H bar showing the current track */
 } PlModel;
 
 /* Sets the window size (unscaled pixels) used by every pl_* function. */
@@ -180,7 +194,7 @@ void pl_set_size(int w, int h);
  * Call whenever the skin changes. */
 void pl_set_skin(const Skin *skin);
 void pl_draw(uint32_t *framebuffer, int scale, const Skin *skin, const PlModel *model);
-int  pl_hit(const Skin *skin, int x, int y);
+int  pl_hit(const Skin *skin, int shade, int x, int y);
 /* Left edge of the ADD, REM, SEL and MISC buttons (n = 0..3) and of LIST,
  * for placing their menus. */
 #define PL_BUTTON_PITCH 29

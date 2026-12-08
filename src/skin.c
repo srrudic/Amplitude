@@ -23,6 +23,7 @@ static const char *const sheet_files[SKIN_SHEET_COUNT] = {
     [SKIN_SHUFREP]  = "shufrep.bmp",
     [SKIN_EQMAIN]   = "eqmain.bmp",
     [SKIN_PLEDIT]   = "pledit.bmp",
+    [SKIN_EQ_EX]    = "eq_ex.bmp",
 };
 
 /* --- Painted sprites, remembered -------------------------------------------

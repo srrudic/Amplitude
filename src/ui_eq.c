@@ -26,12 +26,33 @@ static int inside(int x, int y, int rx, int ry, int rw, int rh)
     return x >= rx && x < rx + rw && y >= ry && y < ry + rh;
 }
 
-int eq_hit(int x, int y, int *slider)
+/* The shaded bar (Winamp's layout): volume and balance sliders with 3x7
+ * thumbs, and the shade and close buttons. */
+#define SHADE_THUMB_W 3
+static const struct { int x, w; } shade_slider[2] = { { 61, 97 }, { 164, 43 } };    /* volume, balance */
+
+float eq_shade_value(int element, int x)
+{
+    int i = element == UI_EQ_BALANCE;
+    float v = (float)(x - shade_slider[i].x - SHADE_THUMB_W / 2) / (float)(shade_slider[i].w - SHADE_THUMB_W);
+
+    return v < 0 ? 0 : v > 1 ? 1 : v;
+}
+
+int eq_hit(int shade, int x, int y, int *slider)
 {
     int i;
 
     if (inside(x, y, 264, 3, 9, 9))
         return UI_EQ_CLOSE;
+    if (inside(x, y, 254, 3, 9, 9))
+        return UI_EQ_SHADE;
+    if (shade) {
+        for (i = 0; i < 2; i++)
+            if (inside(x, y, shade_slider[i].x, 3, shade_slider[i].w, 9))
+                return i ? UI_EQ_BALANCE : UI_EQ_VOLUME;
+        return y < UI_SHADE_H ? UI_EQ_TITLEBAR : UI_NONE;
+    }
     if (inside(x, y, 14, 18, 26, 12))
         return UI_EQ_ON;
     if (inside(x, y, 40, 18, 32, 12))
@@ -96,17 +117,44 @@ static void draw_graph(Canvas *c, const Skin *skin, const EqModel *m)
     }
 }
 
+static void draw_shade(Canvas *c, const Skin *skin, const EqModel *m)
+{
+    float value[2] = { m->volume, (m->balance + 1) / 2 };
+    int i;
+
+    skin_blit(c, skin, SKIN_EQ_EX, 0, 0, EQ_W, UI_SHADE_H, 0, 0);
+    if (m->pressed == UI_EQ_SHADE)
+        skin_blit(c, skin, SKIN_EQ_EX, 1, 47, 9, 9, 254, 3);
+    if (m->pressed == UI_EQ_CLOSE)
+        skin_blit(c, skin, SKIN_EQ_EX, 11, 47, 9, 9, 264, 3);
+    /* Thumbs for the left, middle and right third of each slider */
+    for (i = 0; i < 2; i++) {
+        float v = value[i];
+        int x = shade_slider[i].x + (int)(v * (float)(shade_slider[i].w - SHADE_THUMB_W) + 0.5f);
+
+        skin_blit(c, skin, SKIN_EQ_EX, (i ? 11 : 1) + (v < 1 / 3.0f ? 0 : v < 2 / 3.0f ? 3 : 6), 30,
+                  SHADE_THUMB_W, 7, x, 4);
+    }
+}
+
 void eq_draw(uint32_t *framebuffer, int scale, const Skin *skin, const EqModel *m)
 {
     Canvas canvas, *c = &canvas;
     int i, pressed = m->pressed == UI_EQ_ON;
 
+    if (m->shade) {
+        gfx_init(c, framebuffer, EQ_W, UI_SHADE_H, scale);
+        draw_shade(c, skin, m);
+        return;
+    }
     gfx_init(c, framebuffer, EQ_W, EQ_H, scale);
     gfx_rect(c, 0, 0, EQ_W, EQ_H, 0);
     skin_blit(c, skin, SKIN_EQMAIN, 0, 0, EQ_W, EQ_H, 0, 0);
     skin_blit(c, skin, SKIN_EQMAIN, 0, 134, EQ_W, 14, 0, 0);
     if (m->pressed == UI_EQ_CLOSE)
         skin_blit(c, skin, SKIN_EQMAIN, 0, 125, 9, 9, 264, 3);
+    if (m->pressed == UI_EQ_SHADE)
+        skin_blit(c, skin, SKIN_EQ_EX, 1, 38, 9, 9, 254, 3);
 
     /* ON and AUTO toggles (off, on, off pressed, on pressed), then PRESETS */
     skin_blit(c, skin, SKIN_EQMAIN, m->on ? (pressed ? 187 : 69) : (pressed ? 128 : 10), 119, 26, 12, 14, 18);

@@ -51,6 +51,7 @@ or a colour.
 | G          | Show/hide equaliser |
 | E          | Show/hide playlist  |
 | Ctrl+A     | Always on top (in the playlist: select all) |
+| Ctrl+W     | Windowshade mode for the window in front |
 | Left/Right | Seek 5 seconds  |
 | Up/Down    | Volume          |
 
@@ -181,6 +182,14 @@ tracks without a recognisable genre leave the sliders as they are.
 
 Drag a window by its title bar. Windows snap to each other, and windows
 docked to the main window move along with it.
+
+**Windowshade mode.** The button left of a window's close button, a double
+click on its title bar, or Ctrl+W rolls the window up to a thin bar, and
+back. Windows docked below it move up with it. The main window's bar keeps
+the transport controls, the time, a small visualiser and a position bar;
+the equaliser's keeps volume and balance; the playlist's shows the current
+track, and its width can still be changed with the grip left of its
+buttons. Each window's mode is remembered.
 
 ## Settings
 

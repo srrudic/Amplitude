@@ -28,7 +28,26 @@ static const Rect rects[] = {
     [UI_SEEK]     = { 16, 72, 248, 10 },
     [UI_VOLUME]   = { 107, 57, 68, 13 },
     [UI_BALANCE]  = { 177, 57, 38, 13 },
+    [UI_SHADE]    = { 254, 3, 9, 9 },
+    [UI_SHADE_SEEK] = { 226, 4, 17, 7 },
 };
+
+/* The shaded main window: a bar with small transport controls, whose
+ * pictures are part of the bar's own, the time and a position bar. */
+static const Rect shade_rects[] = {
+    [UI_MINIMIZE] = { 244, 3, 9, 9 },
+    [UI_CLOSE]    = { 264, 3, 9, 9 },
+    [UI_PREV]     = { 169, 2, 7, 10 },
+    [UI_PLAY]     = { 176, 2, 10, 10 },
+    [UI_PAUSE]    = { 186, 2, 9, 10 },
+    [UI_STOP]     = { 195, 2, 9, 10 },
+    [UI_NEXT]     = { 204, 2, 10, 10 },
+    [UI_OPEN]     = { 215, 2, 10, 10 },
+    [UI_SHADE]    = { 254, 3, 9, 9 },
+    [UI_SHADE_SEEK] = { 226, 4, 17, 7 },
+};
+static const Rect shade_vis = { 79, 5, 38, 5 };
+#define SHADE_TIME_X 127
 
 /* The built-in skin shows shuffle and repeat as icons on small buttons,
  * which leaves room for a third: the cog that opens the menu. Classic skins
@@ -69,6 +88,7 @@ int ui_title_scrolls(void)
     return title_scrolls;
 }
 #define SEEK_THUMB_W   29
+#define SHADE_THUMB_W  3
 #define SLIDER_THUMB_W 14
 #define SLIDER_FRAMES  28
 #define SLIDER_THUMB_Y 422      /* thumb sprites inside volume/balance sheets */
@@ -78,21 +98,20 @@ static int inside(const Rect *r, int x, int y)
     return x >= r->x && x < r->x + r->w && y >= r->y && y < r->y + r->h;
 }
 
-/* The built-in skin has no shade button, so its minimize button takes that
- * place, right next to close. */
-static int minimize_x(const Skin *skin)
+int ui_hit(const Skin *skin, int shade, int x, int y)
 {
-    return skin->builtin[SKIN_TITLEBAR] ? 254 : rects[UI_MINIMIZE].x;
-}
-
-int ui_hit(const Skin *skin, int x, int y)
-{
-    Rect minimize = rects[UI_MINIMIZE];
     int i;
 
-    minimize.x = minimize_x(skin);
-    if (inside(&minimize, x, y))
+    if (shade) {
+        for (i = UI_MINIMIZE; i <= UI_SHADE_SEEK; i++)
+            if (i < ARRAY_LEN(shade_rects) && shade_rects[i].w && inside(&shade_rects[i], x, y))
+                return i;
+        return y < UI_SHADE_H ? UI_TITLEBAR : UI_NONE;
+    }
+    if (inside(&rects[UI_MINIMIZE], x, y))
         return UI_MINIMIZE;
+    if (inside(&rects[UI_SHADE], x, y))
+        return UI_SHADE;
     /* The title bar covers its own buttons, so test it last. */
     for (i = UI_CLOSE; i <= UI_BALANCE; i++)
         if (inside(element_rect(skin, i), x, y))
@@ -102,7 +121,7 @@ int ui_hit(const Skin *skin, int x, int y)
 
 static int thumb_width(int element)
 {
-    return element == UI_SEEK ? SEEK_THUMB_W : SLIDER_THUMB_W;
+    return element == UI_SEEK ? SEEK_THUMB_W : element == UI_SHADE_SEEK ? SHADE_THUMB_W : SLIDER_THUMB_W;
 }
 
 float ui_slider_value(int element, int x)
@@ -260,13 +279,13 @@ static void draw_time(Canvas *c, const Skin *skin, const UiModel *m)
         skin_blit(c, skin, SKIN_NUMBERS, digits[i] * 9, 0, 9, 13, digit_x[i], 26);
 }
 
-static void vis_background(Canvas *c, const Skin *skin)
+/* The small display of the shaded window has no grid. */
+static void vis_background(Canvas *c, const Skin *skin, const Rect *r)
 {
-    const Rect *r = &rects[UI_VIS];
     int x, y;
 
     gfx_rect(c, r->x, r->y, r->w, r->h, skin->vis[0]);
-    for (y = 0; y < r->h; y += 2)
+    for (y = 0; r != &shade_vis && y < r->h; y += 2)
         for (x = 0; x < r->w; x += 4)
             gfx_pixel(c, r->x + x, r->y + y, skin->vis[1]);
 }
@@ -274,9 +293,8 @@ static void vis_background(Canvas *c, const Skin *skin)
 /* The line is placed by real pixels, not by the rows of the layout: 16 rows
  * are 8 steps either way, too coarse for anything quiet to leave the centre
  * line, and a magnified display has more to offer. */
-static void draw_scope(Canvas *c, const Skin *skin, const UiModel *m)
+static void draw_scope(Canvas *c, const Skin *skin, const UiModel *m, const Rect *r)
 {
-    const Rect *r = &rects[UI_VIS];
     int x, x0, x1, top, bottom, centre, dot, half;
 
     gfx_real_rect(c, r->x, r->y, r->w, r->h, &x0, &top, &x1, &bottom);
@@ -284,7 +302,7 @@ static void draw_scope(Canvas *c, const Skin *skin, const UiModel *m)
     dot -= centre;
     half = centre - top;
 
-    vis_background(c, skin);
+    vis_background(c, skin, r);
     for (x = 0; x < r->w; x++) {
         int dy = (int)floorf(m->vis[x * AUDIO_VIS_SAMPLES / r->w] * (float)half + 0.5f);
         int shade;
@@ -349,8 +367,9 @@ static void fft(float *re, float *im, int n)
 #define PEAK_FALL       0.012f  /* as a share of the display's height */
 
 /* Classic bar analyser: logarithmic bands, bars that fall back gradually
- * and a peak marker that lingers above each one. */
-static void draw_spectrum(Canvas *c, const Skin *skin, const UiModel *m)
+ * and a peak marker that lingers above each one. In the shaded window's
+ * display, half as wide and 5 tall, the bars are one pixel wide. */
+static void draw_spectrum(Canvas *c, const Skin *skin, const UiModel *m, const Rect *r)
 {
     static float bar[SPECTRUM_BARS], peak[SPECTRUM_BARS];
     /* Worked out on the first call: the Hann window (against spectral
@@ -359,8 +378,7 @@ static void draw_spectrum(Canvas *c, const Skin *skin, const UiModel *m)
     static float window[AUDIO_VIS_SAMPLES];
     static int edge[SPECTRUM_BARS + 1];
     float re[AUDIO_VIS_SAMPLES], im[AUDIO_VIS_SAMPLES];
-    const Rect *r = &rects[UI_VIS];
-    int i, k;
+    int i, k, pitch = r->w / SPECTRUM_BARS;
 
     if (!edge[SPECTRUM_BARS]) {
         for (i = 0; i < AUDIO_VIS_SAMPLES; i++)
@@ -374,7 +392,7 @@ static void draw_spectrum(Canvas *c, const Skin *skin, const UiModel *m)
     }
     fft(re, im, AUDIO_VIS_SAMPLES);
 
-    vis_background(c, skin);
+    vis_background(c, skin, r);
     for (i = 0; i < SPECTRUM_BARS; i++) {
         int lo = edge[i], hi = edge[i + 1] > edge[i] ? edge[i + 1] : edge[i] + 1;
         float power = 0, level;
@@ -399,21 +417,58 @@ static void draw_spectrum(Canvas *c, const Skin *skin, const UiModel *m)
 
         height = (int)(bar[i] * (float)r->h + 0.5f);
         for (k = 0; k < height; k++)    /* colour 17 at the bottom up to 2 at the top */
-            gfx_rect(c, r->x + i * 4, r->y + r->h - 1 - k, 3, 1, skin->vis[17 - k]);
+            gfx_rect(c, r->x + i * pitch, r->y + r->h - 1 - k, pitch - 1, 1, skin->vis[17 - k * 16 / r->h]);
         top = (int)(peak[i] * (float)r->h + 0.5f);
         if (top > 0)
-            gfx_rect(c, r->x + i * 4, r->y + r->h - (top > r->h ? r->h : top), 3, 1, skin->vis[23]);
+            gfx_rect(c, r->x + i * pitch, r->y + r->h - (top > r->h ? r->h : top), pitch - 1, 1, skin->vis[23]);
     }
 }
 
-static void draw_vis(Canvas *c, const Skin *skin, const UiModel *m)
+static void draw_vis(Canvas *c, const Skin *skin, const UiModel *m, const Rect *r)
 {
     if (m->state == AUDIO_STOPPED || !m->vis)
         return;
     if (m->vis_mode == VIS_SPECTRUM)
-        draw_spectrum(c, skin, m);
+        draw_spectrum(c, skin, m, r);
     else if (m->vis_mode == VIS_SCOPE)
-        draw_scope(c, skin, m);
+        draw_scope(c, skin, m, r);
+}
+
+/* The shaded window (Winamp's layout): its bar from the title bar sheet,
+ * which shows the small transport buttons and the frames of the rest. */
+static void draw_shade(Canvas *c, const Skin *skin, const UiModel *m)
+{
+    static const int digit_x[4] = { 7, 12, 20, 25 };    /* after a sign that is not shown */
+    const Rect *seek = &shade_rects[UI_SHADE_SEEK];
+    int seconds = (int)m->position, minutes = (seconds / 60) % 100, i;
+
+    skin_blit(c, skin, SKIN_TITLEBAR, 27, 29, UI_W, UI_SHADE_H, 0, 0);
+    if (m->pressed == UI_MINIMIZE)
+        skin_blit(c, skin, SKIN_TITLEBAR, 9, 9, 9, 9, shade_rects[UI_MINIMIZE].x, shade_rects[UI_MINIMIZE].y);
+    skin_blit(c, skin, SKIN_TITLEBAR, m->pressed == UI_SHADE ? 9 : 0, 27, 9, 9,
+              shade_rects[UI_SHADE].x, shade_rects[UI_SHADE].y);
+    if (m->pressed == UI_CLOSE)
+        skin_blit(c, skin, SKIN_TITLEBAR, 18, 9, 9, 9, shade_rects[UI_CLOSE].x, shade_rects[UI_CLOSE].y);
+
+    draw_vis(c, skin, m, &shade_vis);
+    if (m->state != AUDIO_STOPPED && !(m->state == AUDIO_PAUSED && (m->ticks / UI_BLINK_MS) % 2)) {
+        int digits[4] = { minutes / 10, minutes % 10, (seconds % 60) / 10, seconds % 10 };
+
+        for (i = 0; i < 4; i++) {
+            char digit[2] = { (char)('0' + digits[i]), '\0' };
+
+            draw_text(c, skin, SHADE_TIME_X + digit_x[i], 4, digit);
+        }
+    }
+    if (m->loaded && m->length > 0) {
+        /* Three thumbs: for the left, middle and right of the bar. */
+        float value = (float)(m->position / m->length);
+        int x = seek->x + (int)(value * (float)(seek->w - SHADE_THUMB_W) + 0.5f);
+
+        skin_blit(c, skin, SKIN_TITLEBAR, 0, 36, seek->w, seek->h, seek->x, seek->y);
+        skin_blit(c, skin, SKIN_TITLEBAR, value < 1 / 3.0f ? 17 : value < 2 / 3.0f ? 20 : 23, 36,
+                  SHADE_THUMB_W, seek->h, x, seek->y);
+    }
 }
 
 /* A "1" at the right of the repeat button while a single track is
@@ -466,6 +521,10 @@ static void draw_main(Canvas *c, const Skin *skin, const UiModel *m)
     float balance = m->balance < 0 ? -m->balance : m->balance;
     int i;
 
+    if (m->shade) {
+        draw_shade(c, skin, m);
+        return;
+    }
     /* A skin's background normally covers the window; only one that is too
      * small leaves anything to clear. */
     if (skin->sheet[SKIN_MAIN].w < UI_W || skin->sheet[SKIN_MAIN].h < UI_H)
@@ -475,14 +534,16 @@ static void draw_main(Canvas *c, const Skin *skin, const UiModel *m)
     /* Title bar; its strip already shows the buttons in their normal state. */
     skin_blit(c, skin, SKIN_TITLEBAR, 27, 0, UI_W, 14, 0, 0);
     if (m->pressed == UI_MINIMIZE)
-        skin_blit(c, skin, SKIN_TITLEBAR, 9, 9, 9, 9, minimize_x(skin), rects[UI_MINIMIZE].y);
+        sprite(c, skin, SKIN_TITLEBAR, 9, 9, UI_MINIMIZE);
+    if (m->pressed == UI_SHADE)
+        sprite(c, skin, SKIN_TITLEBAR, 9, 18, UI_SHADE);
     if (m->pressed == UI_CLOSE)
         sprite(c, skin, SKIN_TITLEBAR, 18, 9, UI_CLOSE);
     if (titlebar->w >= 312)     /* option letters left of the display */
         skin_blit(c, skin, SKIN_TITLEBAR, 304, 0, 8, 43, 10, 22);
 
     draw_time(c, skin, m);
-    draw_vis(c, skin, m);
+    draw_vis(c, skin, m, &rects[UI_VIS]);
     draw_title(c, skin, m);
 
     if (m->loaded) {
@@ -551,7 +612,7 @@ void ui_draw(uint32_t *framebuffer, int scale, const Skin *skin, const UiModel *
 {
     Canvas canvas;
 
-    gfx_init(&canvas, framebuffer, UI_W, UI_H, scale);
+    gfx_init(&canvas, framebuffer, UI_W, m->shade ? UI_SHADE_H : UI_H, scale);
     draw_main(&canvas, skin, m);
 }
 
@@ -605,7 +666,7 @@ static void include(Rect *all, const Rect *part)
 
 void ui_update(uint32_t *framebuffer, int scale, const Skin *skin, const UiModel *m, int *top, int *bottom)
 {
-    static const Rect whole = { 0, 0, UI_W, UI_H };
+    const Rect whole = { 0, 0, UI_W, m->shade ? UI_SHADE_H : UI_H };
     UiModel rest;
     Rect dirty = { 0, 0, 0, 0 };
     Canvas canvas;
@@ -635,12 +696,14 @@ void ui_update(uint32_t *framebuffer, int scale, const Skin *skin, const UiModel
             include(&dirty, &part_vis);
         if (thumb != shown.thumb)
             include(&dirty, &part_seek);
+        if (m->shade && dirty.w)
+            dirty = whole;      /* the parts are elsewhere in the bar, and it is small */
     }
     *top = *bottom = 0;
     if (!dirty.w)
         return;
 
-    gfx_init(&canvas, framebuffer, UI_W, UI_H, scale);
+    gfx_init(&canvas, framebuffer, UI_W, whole.h, scale);
     gfx_set_bound(&canvas, dirty.x, dirty.y, dirty.w, dirty.h);
     draw_main(&canvas, skin, m);
     gfx_real_rect(&canvas, dirty.x, dirty.y, dirty.w, dirty.h, &x0, &y0, &x1, &y1);

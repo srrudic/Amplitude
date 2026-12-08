@@ -13,6 +13,7 @@
  *
  *   key W name mods          press a key (X keysym name; mods: 1 shift, 4 ctrl)
  *   click W x y mods         left click
+ *   dclick W x y             left double click
  *   rclick W x y sx sy       right click; sx, sy is the screen position reported
  *   drag W x y dx dy         left-button drag by (dx, dy)
  *   hold W x y dx dy ms      the same, held still at the end for ms before release
@@ -309,6 +310,19 @@ int main(int argc, char **argv)
         if (!strcmp(cmd, "key")) {
             NEED(3);
             send_key(window(ARG(1)), argv[i + 2], (unsigned)ARG(3));
+            i += 3;
+        } else if (!strcmp(cmd, "dclick")) {
+            Window win;
+            int n;
+
+            NEED(3);
+            win = window(ARG(1));
+            for (n = 0; n < 2; n++) {
+                send_button(win, ButtonPress, ARG(2), ARG(3), 0, 0, 1, 0);
+                send_button(win, ButtonRelease, ARG(2), ARG(3), 0, 0, 1, 0);
+                pause_ms(100);
+            }
+            pause_ms(450);
             i += 3;
         } else if (!strcmp(cmd, "click")) {
             Window win;

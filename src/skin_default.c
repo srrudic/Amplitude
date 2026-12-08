@@ -27,7 +27,7 @@ enum { ICON_PREV, ICON_PLAY, ICON_PAUSE, ICON_STOP, ICON_NEXT, ICON_EJECT };
 /* Size of each sheet, matching the classic bitmaps. */
 static const struct { int w, h; } sheet_sizes[SKIN_SHEET_COUNT] = {
     [SKIN_MAIN]     = { 275, 116 },
-    [SKIN_TITLEBAR] = { 302, 29 },
+    [SKIN_TITLEBAR] = { 302, 56 },     /* with the shaded window's bar and parts */
     [SKIN_CBUTTONS] = { 136, 36 },
     [SKIN_NUMBERS]  = { 99, 13 },
     [SKIN_PLAYPAUS] = { 42, 9 },
@@ -39,6 +39,7 @@ static const struct { int w, h; } sheet_sizes[SKIN_SHEET_COUNT] = {
     [SKIN_SHUFREP]  = { 180, 85 },      /* classic 92 wide, plus the small icon buttons */
     [SKIN_EQMAIN]   = { 275, 315 },
     [SKIN_PLEDIT]   = { 280, 186 },
+    [SKIN_EQ_EX]    = { 275, 56 },
 };
 
 static void button(Canvas *c, int x, int y, int w, int h, int pressed)
@@ -104,6 +105,59 @@ static void minimize_button(Canvas *c, int x, int y, int pressed)
 {
     button(c, x, y, 9, 9, pressed);
     gfx_hline(c, x + 2, y + 6, 5, COL_ICON);
+}
+
+/* Windowshade on (a line at the top: the window rolls up to it) and off
+ * (a frame: the window opens out again). */
+static void shade_button(Canvas *c, int x, int y, int pressed, int unshade)
+{
+    button(c, x, y, 9, 9, pressed);
+    if (unshade) {
+        gfx_hline(c, x + 2, y + 2, 5, COL_ICON);
+        gfx_hline(c, x + 2, y + 6, 5, COL_ICON);
+        gfx_vline(c, x + 2, y + 2, 5, COL_ICON);
+        gfx_vline(c, x + 6, y + 2, 5, COL_ICON);
+    } else {
+        gfx_hline(c, x + 2, y + 2, 5, COL_ICON);
+        gfx_hline(c, x + 2, y + 3, 5, COL_ICON);
+    }
+}
+
+/* The shaded window's transport controls: icons 5 tall in the middle of
+ * the hot spots that ui.c gives them (x, width), in a bar starting at x0. */
+static void mini_transport(Canvas *c, int x0, int y, uint32_t color)
+{
+    static const int spot[6][2] = { { 169, 7 }, { 176, 10 }, { 186, 9 }, { 195, 9 }, { 204, 10 }, { 215, 10 } };
+    int i;
+
+    for (i = 0; i < 6; i++) {
+        float x = (float)(x0 + spot[i][0] + (spot[i][1] - 5) / 2), top = (float)y + 4.5f, bottom = (float)y + 9.5f;
+
+        switch (i) {
+        case ICON_PREV:
+            gfx_rect(c, (int)x, y + 5, 1, 5, color);
+            gfx_triangle(c, x + 5, top, x + 5, bottom, x + 1, top + 2.5f, color);
+            break;
+        case ICON_PLAY:
+            gfx_triangle(c, x + 1, top, x + 1, bottom, x + 5, top + 2.5f, color);
+            break;
+        case ICON_PAUSE:
+            gfx_rect(c, (int)x, y + 5, 2, 5, color);
+            gfx_rect(c, (int)x + 3, y + 5, 2, 5, color);
+            break;
+        case ICON_STOP:
+            gfx_rect(c, (int)x, y + 5, 5, 5, color);
+            break;
+        case ICON_NEXT:
+            gfx_triangle(c, x, top, x, bottom, x + 4, top + 2.5f, color);
+            gfx_rect(c, (int)x + 4, y + 5, 1, 5, color);
+            break;
+        case ICON_EJECT:
+            gfx_triangle(c, x, top + 3, x + 5, top + 3, x + 2.5f, top, color);
+            gfx_rect(c, (int)x, y + 9, 5, 1, color);
+            break;
+        }
+    }
 }
 
 /* Three grip lines across a title bar. */
@@ -217,16 +271,37 @@ static void paint_titlebar(Canvas *c)
         gfx_hline(c, 27, row, 275, COL_LIGHT);
         gfx_vline(c, 27, row, 14, COL_LIGHT);
         gfx_bevel(c, 27, row, 275, 14, COL_LIGHT, COL_TITLEBAR);
-        centred_caption(c, 27, 275, row, 14, 27 + 4, 27 + 254 - 6, "AMPLITUDE", row ? COL_LIGHT : COL_ACCENT);
-        /* With no maximize button, minimize sits right next to close. */
-        minimize_button(c, 27 + 254, row + 3, 0);
+        centred_caption(c, 27, 275, row, 14, 27 + 4, 27 + 244 - 6, "AMPLITUDE", row ? COL_LIGHT : COL_ACCENT);
+        minimize_button(c, 27 + 244, row + 3, 0);
+        shade_button(c, 27 + 254, row + 3, 0, 0);
         close_button(c, 27 + 264, row + 3, 0);
     }
-    /* Minimize and close sprites; the menu and shade button cells stay blank. */
+    /* The shaded window's bar, focused and not: a name, the frames of the
+     * visualiser, the time and the position bar, and the controls. */
+    for (row = 29; row <= 42; row += 13) {
+        gfx_rect(c, 27, row, 275, 14, COL_TITLEBAR);
+        gfx_bevel(c, 27, row, 275, 14, COL_LIGHT, COL_TITLEBAR);
+        gfx_text(c, 27 + 6, row + (14 - GFX_FONT_H) / 2 + 1, "AMPLITUDE", row == 29 ? COL_ACCENT : COL_LIGHT);
+        groove(c, 27 + 78, row + 4, 40, 7);
+        groove(c, 27 + 126, row + 3, 33, 9);
+        gfx_rect(c, 27 + 145, row + 5, 1, 1, COL_TEXT);     /* the colon of the time */
+        gfx_rect(c, 27 + 145, row + 8, 1, 1, COL_TEXT);
+        mini_transport(c, 27, row - 2, COL_ICON);
+        groove(c, 27 + 226, row + 4, 17, 7);
+        minimize_button(c, 27 + 244, row + 3, 0);
+        close_button(c, 27 + 264, row + 3, 0);
+    }
+    /* Minimize, close and the two shade buttons; the menu cell stays blank. */
     for (pressed = 0; pressed <= 1; pressed++) {
         minimize_button(c, 9, pressed * 9, pressed);
         close_button(c, 18, pressed * 9, pressed);
+        shade_button(c, pressed * 9, 18, pressed, 0);
+        shade_button(c, pressed * 9, 27, pressed, 1);
     }
+    /* The shaded window's position bar and its thumbs (left, middle, right). */
+    groove(c, 0, 36, 17, 7);
+    for (pressed = 0; pressed < 3; pressed++)
+        gfx_rect(c, 17 + pressed * 3, 36, 3, 7, COL_ACCENT);
 }
 
 static void paint_cbuttons(Canvas *c)
@@ -476,6 +551,34 @@ static void title_strip(Canvas *c, int x, int y, int w, int h, const char *capti
         close_button(c, x + close_x, y + 3, 0);
 }
 
+/* The shaded equaliser (eq_ex.bmp): the bar, focused and not, with the
+ * grooves of its volume and balance sliders; their thumbs for the left,
+ * middle and right of each; the shade buttons pressed (in either mode) and
+ * the close button in the bar. */
+static void paint_eq_ex(Canvas *c)
+{
+    int row, i;
+
+    gfx_rect(c, 0, 0, 275, 56, COL_BODY);
+    for (row = 0; row <= 15; row += 15) {
+        gfx_rect(c, 0, row, 275, 14, COL_TITLEBAR);
+        gfx_bevel(c, 0, row, 275, 14, COL_LIGHT, COL_TITLEBAR);
+        gfx_text(c, 6, row + (14 - GFX_FONT_H) / 2 + 1, "EQ", row ? COL_LIGHT : COL_ACCENT);
+        gfx_text(c, 40, row + (14 - GFX_FONT_H) / 2 + 1, "VOL", COL_LIGHT);
+        groove(c, 61, row + 5, 97, 5);
+        groove(c, 164, row + 5, 43, 5);
+        gfx_vline(c, 164 + 21, row + 5, 5, COL_LIGHT);              /* the balance's centre */
+        shade_button(c, 254, row + 3, 0, 1);
+        close_button(c, 264, row + 3, 0);
+    }
+    for (i = 0; i < 6; i++)
+        gfx_rect(c, (i < 3 ? 1 : 11) + (i % 3) * 3, 30, 3, 7, COL_ACCENT);
+    shade_button(c, 1, 38, 1, 0);
+    shade_button(c, 1, 47, 1, 1);
+    close_button(c, 11, 38, 0);
+    close_button(c, 11, 47, 1);
+}
+
 static void paint_eqmain(Canvas *c)
 {
     /* The centre frequency of each band, as in audio.c. */
@@ -495,9 +598,13 @@ static void paint_eqmain(Canvas *c)
         gfx_utext(c, &font_small, 78 + i * 18 + 7 - gfx_utext_width(c->scale, &font_small, labels[i]) / 2, 104,
                   labels[i], COL_TEXT);
 
-    /* Title bars (focused, unfocused) with the close button and its pressed state */
-    title_strip(c, 0, 134, 275, 14, "EQUALIZER", 1, 264);
-    title_strip(c, 0, 149, 275, 14, "EQUALIZER", 0, 264);
+    /* Title bars (focused, unfocused) with the shade and close buttons, and
+     * the close button's pressed state */
+    for (i = 0; i < 2; i++) {
+        title_strip(c, 0, 134 + i * 15, 275, 14, "EQUALIZER", !i, 264);
+        gfx_rect(c, 248, 134 + i * 15 + 1, 16, 13, COL_TITLEBAR);   /* the grip ends before the button */
+        shade_button(c, 254, 134 + i * 15 + 3, 0, 0);
+    }
     gfx_vline(c, 0, 134, 14, COL_LIGHT);
     close_button(c, 0, 116, 0);
     close_button(c, 0, 125, 1);
@@ -600,7 +707,7 @@ static void magnifier_icon(Canvas *c, float cx, float cy, uint32_t color)
 static void paint_pledit(Canvas *c)
 {
     static const char *const labels[] = { "ADD", "REM", "SEL", "MISC" };
-    int focused, pressed, i;
+    int focused, pressed, i, k;
 
     gfx_rect(c, 0, 0, 280, 186, COL_BODY);
     /* Title bar pieces: left corner, caption, filler, right corner. In the
@@ -618,10 +725,32 @@ static void paint_pledit(Canvas *c)
         title_strip(c, 153, y, 25, h, "", focused, 14);
         gfx_bevel(c, 153, y, 25, h, COL_LIGHT, COL_DARK);
         gfx_rect(c, 153, y + 1, 2, h - 1, COL_TITLEBAR);    /* keep only the top and right edges */
-        grip(c, 153, y + h / 2 - 2, 8);
         gfx_hline(c, 153, y + h - 1, 24, COL_TITLEBAR);
+        shade_button(c, 153 + 4, y + 3, 0, 0);
     }
     close_button(c, 52, 42, 1);
+    shade_button(c, 62, 42, 1, 0);
+
+    /* The shaded window's bar: left end, filler, right end (focused, then
+     * not) with the resize grip and the buttons; the shade button pressed */
+    for (i = 0; i < 2; i++) {
+        int y = i ? 57 : 42;
+
+        gfx_rect(c, 72, y, 25, 14, COL_TITLEBAR);
+        gfx_hline(c, 72, y, 25, COL_LIGHT);
+        if (!i)
+            gfx_vline(c, 72, y, 14, COL_LIGHT);     /* the left end; below it the filler */
+        gfx_rect(c, 99, y, 50, 14, COL_TITLEBAR);
+        gfx_hline(c, 99, y, 50, COL_LIGHT);
+        gfx_vline(c, 148, y, 14, COL_DARK);
+        gfx_hline(c, 72, y + 13, 25, COL_DARK);
+        gfx_hline(c, 99, y + 13, 50, COL_DARK);
+        for (k = 0; k < 3; k++)         /* resize grip: dots to the lower right */
+            gfx_rect(c, 99 + 21 + k * 3, y + 11 - k * 3, 2, 2, COL_LIGHT);
+        shade_button(c, 99 + 29, y + 3, 0, 1);
+        close_button(c, 99 + 39, y + 3, 0);
+    }
+    shade_button(c, 150, 42, 1, 1);
 
     /* Side borders; the right one carries the scrollbar track */
     gfx_vline(c, 0, 42, 29, COL_LIGHT);
@@ -675,6 +804,7 @@ void skin_paint_builtin(Canvas *c, int sheet)
     case SKIN_SHUFREP:  paint_shufrep(c); break;
     case SKIN_EQMAIN:   paint_eqmain(c); break;
     case SKIN_PLEDIT:   paint_pledit(c); break;
+    case SKIN_EQ_EX:    paint_eq_ex(c); break;
     default:            /* the text sheet is drawn with real fonts instead */
         gfx_rect(c, 0, 0, sheet_sizes[sheet].w, sheet_sizes[sheet].h, COL_LCD_BG);
         break;

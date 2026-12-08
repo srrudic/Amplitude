@@ -87,7 +87,7 @@ drive click 0 225 97 0  popup yes  menu 400 5  popup no           # the cog open
 # is never reported to the player, only the loss of focus is.
 drive focus 0  rclick 0 50 50 500 300  popup yes  unfocus  popup no
 # Minimised, the player stops painting; it must come back whole and alive.
-drive click 0 258 7 0  hidden 0  wait 700  restore 0  size 0 275 116  rclick 0 50 50 500 300  popup yes  menu 400 5  popup no
+drive click 0 248 7 0  hidden 0  wait 700  restore 0  size 0 275 116  rclick 0 50 50 500 300  popup yes  menu 400 5  popup no
 
 echo "--- about: a click on the logo opens it, Escape closes it"
 drive hidden 4  click 0 255 96 0  size 4 250 138  key 4 Escape 0  hidden 4
@@ -385,6 +385,30 @@ start --scale 1
 drive above 0 yes  key 2 a 4  above 0 yes
 quit
 ok "Ctrl+A in the playlist selected rather than toggled" setting "always_on_top=1"
+
+echo "--- windowshade"
+# The main window rolls up to a bar and back (double click on the title bar,
+# Ctrl+W, its button), taking the equaliser docked below it along.
+export XDG_CONFIG_HOME="$WORK/config-shade"
+INI="$XDG_CONFIG_HOME/amplitude/amplitude.ini"
+mkdir -p "$XDG_CONFIG_HOME/amplitude"
+printf 'eq_visible=1\npl_visible=1\n' > "$INI"
+start --scale 1
+drive below 0 1  below 1 2  dclick 0 100 7  size 0 275 14  below 0 1  below 1 2
+drive key 0 w 4  size 0 275 116  below 0 1  below 1 2
+# The equaliser and the playlist the same way, each with what is below it
+drive dclick 1 100 7  size 1 275 14  below 1 2  key 1 w 4  size 1 275 116  below 1 2
+drive click 2 258 7 0  size 2 275 14
+# shaded, the playlist's width changes and its height stays
+drive drag 2 250 7 50 40  size 2 325 14  click 2 308 7 0  size 2 325 232
+drive click 1 258 7 0  click 0 258 7 0  size 0 275 14  size 1 275 14  below 0 1  below 1 2
+quit
+ok "windowshade was saved" sh -c "grep -qx main_shade=1 '$INI' && grep -qx eq_shade=1 '$INI' && grep -qx pl_shade=0 '$INI'"
+ok "with the playlist's size" sh -c "grep -qx pl_w=325 '$INI' && grep -qx pl_h=232 '$INI'"
+start --scale 1
+drive size 0 275 14  size 1 275 14  below 0 1  below 1 2  click 0 258 7 0  size 0 275 116  below 0 1  below 1 2
+quit
+ok "and turned off again" setting "main_shade=0"
 
 if [ $failed -eq 0 ]; then echo "gui test passed"; else echo "gui test FAILED"; fi
 exit $failed

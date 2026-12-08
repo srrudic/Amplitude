@@ -297,7 +297,8 @@ Cyrillic; there is no CJK, Arabic or right-to-left support.
 
 A skin (`skin.h`) is a set of **sheets** in the classic layout: `main`,
 `titlebar`, `cbuttons`, `numbers`, `playpaus`, `text`, `monoster`, `posbar`,
-`volume`, `balance`, `shufrep`, `eqmain`, `pledit`. UI code never draws a
+`volume`, `balance`, `shufrep`, `eqmain`, `pledit`, `eq_ex` (the shaded
+equaliser, from Winamp 2.9 skins on). UI code never draws a
 bitmap directly; it calls
 
     skin_blit(canvas, skin, sheet, sx, sy, w, h, dx, dy)
@@ -353,6 +354,21 @@ and a model struct, and a hit function returning a `UI_*` element id
 (jump to file, open location, About, file info) use the built-in look and
 ignore the skin; the small windows share their frame and title bar
 (`ui_dialog.c`).
+
+**Windowshade mode** rolls the main window, equaliser or playlist up to a
+14-pixel bar (`UI_SHADE_H`), as in Winamp, with the positions and sprites
+Winamp uses (checked against Webamp's source): the main window's bar from
+`titlebar.bmp` with small transport controls, the time, a visualiser and a
+position bar; the equaliser's from `eq_ex.bmp` with volume and balance; the
+playlist's tiled from `pledit.bmp` with the current track and a width-only
+resize grip. Each model has a `shade` flag and the draw and hit functions
+take it. Of the 3-pixel thumbs Winamp has three pictures, for the left,
+middle and right third of a slider. In `main.c`, `set_shade()` changes the
+window's height and moves the windows docked below it, directly or through
+one another, by the difference. Framebuffers are kept at the unshaded size,
+and the playlist's own height is kept apart (`pl_full_h`) while it is
+shaded. Shading is toggled by the button left of close, a double click on
+the title bar or Ctrl+W, and saved as `main_shade`, `eq_shade`, `pl_shade`.
 
 Drawing and showing are both skipped when nothing changed. `render()` in
 `main.c` draws the equaliser and playlist only when their model differs
@@ -653,7 +669,7 @@ it with `tests/drive.c`, which sends synthetic X11 key, mouse and
 drag-and-drop events and checks window sizes and positions. Afterwards the
 script inspects the saved `amplitude.ini` and playlist. It covers folder
 adding, docking and group dragging, playlist resizing and multi-select
-removal, the menus, presets (saving, loading and deleting one's own), drag and drop, jump to file, always on top, single-instance
+removal, the menus, presets (saving, loading and deleting one's own), drag and drop, jump to file, always on top, windowshade (each window, what is docked below following, the playlist's width), single-instance
 hand-over, restoring everything after a restart, changing size while
 running, stations and CD images. The player is given digital silence, so nothing is heard.
 
@@ -723,7 +739,7 @@ from `build/dist/`. Then change the version in the download buttons of
 
 Not implemented:
 
-- Windowshade mode, unfocused title bars, shaped windows
+- Unfocused title bars, shaped windows
   (`region.txt`), skin cursors
 - WinAmp's per-song AUTO presets
 - ReplayGain, output device selection; output is always 44.1 kHz 16-bit

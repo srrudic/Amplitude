@@ -68,6 +68,7 @@ typedef struct {
     uint32_t *fb;       /* what is drawn into, at the window's real resolution */
     int redraw;         /* draw it even if its model looks unchanged */
     int exposed;        /* the system has asked for it to be painted, so it is on screen */
+    int shaded;         /* windowshade mode: rolled up to a bar (main, equaliser, playlist) */
 } AppWindow;
 
 static AppWindow wins[WIN_COUNT] = {
@@ -145,6 +146,7 @@ static int drag_win;
 static int drag_start_x[WIN_COUNT], drag_start_y[WIN_COUNT];
 static int drag_group[WIN_COUNT];   /* windows moving together */
 static int resize_start_w, resize_start_h;
+static int pl_full_h = PL_MIN_H;    /* the playlist's height out of windowshade mode */
 
 /* Popup menu */
 /* Menu commands share do_action() with the UI_* element ids, so they start
@@ -387,6 +389,55 @@ static int touching(const AppWindow *a, const AppWindow *b)
            ((abs(ay1 - b->y) <= DOCK_TOLERANCE || abs(by1 - a->y) <= DOCK_TOLERANCE) && overlap_x);
 }
 
+/* Does b's upper edge lie on a's lower edge, `a_h` real pixels down? */
+static int docked_below(const AppWindow *a, int a_h, const AppWindow *b)
+{
+    return b->visible && abs(b->y - (a->y + a_h)) <= DOCK_TOLERANCE &&
+           a->x < b->x + to_real(b->w) && b->x < a->x + to_real(a->w);
+}
+
+/* A window's height out of windowshade mode. */
+static int unshaded_h(int index)
+{
+    return index == WIN_MAIN ? UI_H : index == WIN_EQ ? EQ_H : pl_full_h;
+}
+
+/* Windowshade mode: the window rolls up to a bar or opens out again, and
+ * the windows docked below it, directly or through one another, follow
+ * its lower edge, as in Winamp. */
+static void set_shade(int index, int on)
+{
+    AppWindow *win = &wins[index];
+    int below[WIN_PL + 1] = { 0 }, old_h, delta, i, j, changed;
+
+    if (index > WIN_PL || win->shaded == on)
+        return;
+    for (i = WIN_MAIN; i <= WIN_PL; i++)
+        sync_position(&wins[i]);
+    old_h = to_real(win->h);
+    for (i = WIN_MAIN; i <= WIN_PL; i++)
+        below[i] = i != index && docked_below(win, old_h, &wins[i]);
+    do {
+        changed = 0;
+        for (i = WIN_MAIN; i <= WIN_PL; i++)
+            for (j = WIN_MAIN; j <= WIN_PL; j++)
+                if (below[i] && !below[j] && j != index && docked_below(&wins[i], to_real(wins[i].h), &wins[j]))
+                    below[j] = changed = 1;
+    } while (changed);
+
+    win->shaded = on;
+    win->h = on ? UI_SHADE_H : unshaded_h(index);
+    win->redraw = 1;
+    plat_window_resize(win->plat, win->w, win->h);
+    delta = to_real(win->h) - old_h;
+    for (i = WIN_MAIN; i <= WIN_PL; i++) {
+        if (below[i]) {
+            wins[i].y += delta;
+            plat_window_set_pos(wins[i].plat, wins[i].x, wins[i].y);
+        }
+    }
+}
+
 static void begin_drag(int index, const PlatEvent *ev)
 {
     int i, j, changed;
@@ -498,7 +549,8 @@ static void scroll_into_view(int index)
     clamp_scroll();
 }
 
-/* Sets the playlist window size (unscaled pixels). */
+/* Sets the playlist window size (unscaled pixels); shaded, the height is
+ * the one it opens out to again. */
 static void resize_playlist(int w, int h)
 {
     AppWindow *win = &wins[WIN_PL];
@@ -506,18 +558,19 @@ static void resize_playlist(int w, int h)
 
     w = CLAMP(w, PL_MIN_W, PL_MAX_W);
     h = CLAMP(h, PL_MIN_H, PL_MAX_H);
-    if (win->fb && w == win->w && h == win->h)
+    if (win->fb && w == win->w && h == pl_full_h)
         return;
     grown = realloc(win->fb, sizeof(uint32_t) * to_real(w) * to_real(h));
     if (!grown)
         return;
     win->fb = grown;
     win->w = w;
-    win->h = h;
+    pl_full_h = h;
+    win->h = win->shaded ? UI_SHADE_H : h;
     win->redraw = 1;
     pl_set_size(w, h);
     if (win->plat)
-        plat_window_resize(win->plat, w, h);
+        plat_window_resize(win->plat, w, win->h);
     clamp_scroll();
 }
 
@@ -1318,9 +1371,11 @@ static int apply_scale(void)
 
     for (i = 0; i < WIN_COUNT; i++) {
         free(wins[i].fb);
-        wins[i].fb = i == WIN_PL ? NULL : malloc(sizeof(uint32_t) * to_real(wins[i].w) * to_real(wins[i].h));
+        /* Big enough for the window out of windowshade mode as well. */
+        wins[i].fb = i == WIN_PL ? NULL : malloc(sizeof(uint32_t) * to_real(wins[i].w) *
+                                                 to_real(i <= WIN_EQ ? unshaded_h(i) : wins[i].h));
     }
-    resize_playlist(pl->w, pl->h);      /* allocates its own, after checking the size */
+    resize_playlist(pl->w, pl_full_h);  /* allocates its own, after checking the size */
     redraw_all();
     for (i = 0; i < WIN_COUNT; i++)
         if (!wins[i].fb)
@@ -1422,7 +1477,13 @@ static int apply_config(void)
     vis_mode = config.vis_mode;
     theme_set((uint32_t)config.color);
     wins[WIN_PL].w = config.pl_w;
-    wins[WIN_PL].h = config.pl_h;
+    pl_full_h = config.pl_h;
+    wins[WIN_PL].shaded = config.pl_shade;
+    wins[WIN_PL].h = config.pl_shade ? UI_SHADE_H : config.pl_h;
+    wins[WIN_MAIN].shaded = config.main_shade;
+    wins[WIN_MAIN].h = config.main_shade ? UI_SHADE_H : UI_H;
+    wins[WIN_EQ].shaded = config.eq_shade;
+    wins[WIN_EQ].h = config.eq_shade ? UI_SHADE_H : EQ_H;
     return apply_scale();
 }
 
@@ -1479,7 +1540,10 @@ static void collect_config(void)
     config.track = track_index;
     config.vis_mode = vis_mode;
     config.pl_w = wins[WIN_PL].w;
-    config.pl_h = wins[WIN_PL].h;
+    config.pl_h = pl_full_h;
+    config.main_shade = wins[WIN_MAIN].shaded;
+    config.eq_shade = wins[WIN_EQ].shaded;
+    config.pl_shade = wins[WIN_PL].shaded;
 
     sync_layout();
     config.has_layout = 1;
@@ -2281,6 +2345,15 @@ static void do_action(int element)
     case UI_MINIMIZE:
         plat_window_minimize(wins[WIN_MAIN].plat);
         break;
+    case UI_SHADE:
+        set_shade(WIN_MAIN, !wins[WIN_MAIN].shaded);
+        break;
+    case UI_EQ_SHADE:
+        set_shade(WIN_EQ, !wins[WIN_EQ].shaded);
+        break;
+    case UI_PL_SHADE:
+        set_shade(WIN_PL, !wins[WIN_PL].shaded);
+        break;
     case UI_CLOSE:
     case CMD_EXIT:
         running = 0;
@@ -2454,6 +2527,10 @@ static void handle_key(int win, int key, int mods)
     case 'S': do_action(UI_SHUFFLE); break;
     case 'R': do_action(UI_REPEAT); break;
     case 'G': do_action(UI_EQ_TOGGLE); break;
+    case 'W':                           /* the window the key went to */
+        if ((mods & PMOD_CTRL) && win <= WIN_PL)
+            set_shade(win, !wins[win].shaded);
+        break;
     case 'A':                           /* in the playlist, Ctrl+A selects all */
         if (mods & PMOD_CTRL)
             set_always_on_top(!config.always_on_top);
@@ -2473,13 +2550,13 @@ static void handle_key(int win, int key, int mods)
 static int hit_test(int win, int x, int y, int *slider)
 {
     switch (win) {
-    case WIN_EQ: return eq_hit(x, y, slider);
-    case WIN_PL: return pl_hit(&skin, x, y);
+    case WIN_EQ: return eq_hit(wins[WIN_EQ].shaded, x, y, slider);
+    case WIN_PL: return pl_hit(&skin, wins[WIN_PL].shaded, x, y);
     case WIN_JUMP: return jump_hit(x, y);
     case WIN_ABOUT: return about_hit(x, y);
     case WIN_URL: return url_hit(x, y);
     case WIN_INFO: return info_hit(x, y);
-    default:     return ui_hit(&skin, x, y);
+    default:     return ui_hit(&skin, wins[WIN_MAIN].shaded, x, y);
     }
 }
 
@@ -2533,8 +2610,15 @@ static void track_mouse(const PlatEvent *ev)
     case UI_BALANCE:
         set_balance(ui_slider_value(UI_BALANCE, ev->x));
         break;
+    case UI_EQ_VOLUME:
+        set_volume(eq_shade_value(UI_EQ_VOLUME, ev->x));
+        break;
+    case UI_EQ_BALANCE:
+        set_balance(eq_shade_value(UI_EQ_BALANCE, ev->x));
+        break;
     case UI_SEEK:
-        seek_drag = ui_slider_value(UI_SEEK, ev->x);
+    case UI_SHADE_SEEK:
+        seek_drag = ui_slider_value(pressed, ev->x);
         break;
     case UI_EQ_SLIDER:
         eq_sliders[pressed_slider] = eq_slider_value(ev->y);
@@ -2551,7 +2635,8 @@ static void track_mouse(const PlatEvent *ev)
         break;
     case UI_PL_RESIZE:
         resize_playlist(resize_start_w + round_to_step(to_logical(ev->sx - drag_sx), PL_STEP_W),
-                        resize_start_h + round_to_step(to_logical(ev->sy - drag_sy), PL_STEP_H));
+                        resize_start_h + (wins[WIN_PL].shaded ? 0 :     /* shaded: the width only */
+                                          round_to_step(to_logical(ev->sy - drag_sy), PL_STEP_H)));
         break;
     }
 }
@@ -2708,6 +2793,21 @@ static void handle_event(const PlatEvent *ev)
                 click_ticks = now;
             }
         }
+        if (pressed == UI_TITLEBAR || pressed == UI_EQ_TITLEBAR || pressed == UI_PL_TITLEBAR) {
+            /* A double click on the title bar: windowshade mode. */
+            static int title_win = -1;
+            static uint32_t title_ticks;
+            uint32_t now = plat_ticks_ms();
+
+            if (win == title_win && now - title_ticks < DOUBLE_CLICK_MS) {
+                set_shade(win, !wins[win].shaded);
+                title_win = -1;
+                pressed = UI_NONE;
+                break;
+            }
+            title_win = win;
+            title_ticks = now;
+        }
         if (pressed == UI_TITLEBAR || pressed == UI_EQ_TITLEBAR || pressed == UI_PL_TITLEBAR ||
             pressed == UI_JUMP_TITLEBAR || pressed == UI_ABOUT_TITLEBAR || pressed == UI_URL_TITLEBAR ||
             pressed == UI_INFO_TITLEBAR) {
@@ -2732,7 +2832,7 @@ static void handle_event(const PlatEvent *ev)
             drag_sx = ev->sx;
             drag_sy = ev->sy;
             resize_start_w = wins[WIN_PL].w;
-            resize_start_h = wins[WIN_PL].h;
+            resize_start_h = pl_full_h;
         }
         track_mouse(ev);
         break;
@@ -2741,7 +2841,7 @@ static void handle_event(const PlatEvent *ev)
         break;
     case PEV_MOUSE_UP:
         if (ev->button == 3) {
-            int row = win == WIN_PL && pl_hit(&skin, ev->x, ev->y) == UI_PL_LIST ? pl_scroll + pl_row_at(ev->y) : -1;
+            int row = win == WIN_PL && pl_hit(&skin, wins[WIN_PL].shaded, ev->x, ev->y) == UI_PL_LIST ? pl_scroll + pl_row_at(ev->y) : -1;
 
             menu_sx = ev->sx;
             menu_sy = ev->sy;
@@ -2767,7 +2867,7 @@ static void handle_event(const PlatEvent *ev)
             pl_anchor = click_row = pl_select_on_release;   /* a double click can follow */
         }
         pl_drag_row = pl_select_on_release = -1;
-        if (pressed == UI_SEEK)
+        if (pressed == UI_SEEK || pressed == UI_SHADE_SEEK)
             audio_seek(seek_drag * audio_length());
         else if (pressed && pressed == hit_test(win, ev->x, ev->y, &slider))
             do_action(pressed);
@@ -2798,9 +2898,11 @@ static const char *slider_readout(void)
             return NULL;
         /* fall through */
     case UI_VOLUME:
+    case UI_EQ_VOLUME:
         snprintf(text, sizeof text, "Volume: %d%%", (int)(volume * 100.0f + 0.5f));
         return text;
     case UI_BALANCE:
+    case UI_EQ_BALANCE:
         percent = (int)((balance < 0 ? -balance : balance) * 100.0f + 0.5f);
         if (percent)
             snprintf(text, sizeof text, "Balance: %d%% %s", percent, balance < 0 ? "left" : "right");
@@ -2838,7 +2940,7 @@ static void render(void)
     model.state = audio_state();
     model.length = audio_length();
     model.position = model.state == AUDIO_STOPPED ? 0 : audio_position();
-    if (pressed == UI_SEEK)
+    if (pressed == UI_SEEK || pressed == UI_SHADE_SEEK)
         model.position = seek_drag * model.length;
     if (model.position > model.length && model.length > 0)
         model.position = model.length;
@@ -2858,6 +2960,7 @@ static void render(void)
     model.ticks = plat_ticks_ms();
     model.vis = vis;
     model.vis_mode = vis_mode;
+    model.shade = wins[WIN_MAIN].shaded;
     /* The desktop's media controls show the track's own title, not the
      * numbered line or a slider's readout. */
     plat_media_update(model.state, track_loaded && playlist_get(track_index) ? playlist_get(track_index)->title : "",
@@ -2888,6 +2991,11 @@ static void render(void)
         memcpy(eq_model.sliders, eq_sliders, sizeof eq_sliders);
         eq_model.pressed = pressed;
         eq_model.pressed_slider = pressed_slider;
+        if (wins[WIN_EQ].shaded) {
+            eq_model.shade = 1;
+            eq_model.volume = volume;
+            eq_model.balance = balance;
+        }
         if (wins[WIN_EQ].redraw || memcmp(&eq_model, &shown, sizeof shown) != 0) {
             eq_draw(wins[WIN_EQ].fb, scale, &skin, &eq_model);
             plat_window_present(wins[WIN_EQ].plat, wins[WIN_EQ].fb);
@@ -2904,6 +3012,10 @@ static void render(void)
         pl_model.pressed = pressed;
         pl_model.position = track_loaded ? (int)audio_position() : -1;
         pl_model.revision = playlist_revision();
+        if (wins[WIN_PL].shaded) {
+            pl_model.shade = 1;
+            pl_model.position = -1;     /* not shown in the bar */
+        }
         if (wins[WIN_PL].redraw || memcmp(&pl_model, &shown, sizeof shown) != 0) {
             pl_draw(wins[WIN_PL].fb, scale, &skin, &pl_model);
             plat_window_present(wins[WIN_PL].plat, wins[WIN_PL].fb);

@@ -24,6 +24,7 @@ enum {
     SKIN_SHUFREP,
     SKIN_EQMAIN,
     SKIN_PLEDIT,
+    SKIN_EQ_EX,         /* the shaded equaliser; Winamp 2.9 and later skins */
     SKIN_SHEET_COUNT
 };
 

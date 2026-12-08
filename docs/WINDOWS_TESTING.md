@@ -222,7 +222,8 @@ Main window (275x116):
 
 | Element | x, y | Element | x, y |
 |---|---|---|---|
-| close | 268, 7 | minimise | 258, 7 |
+| close | 268, 7 | minimise | 248, 7 |
+| windowshade | 258, 7 | | |
 | previous | 27, 97 | play | 50, 97 |
 | pause | 73, 97 | stop | 96, 97 |
 | next | 119, 97 | open | 146, 97 |
@@ -232,11 +233,11 @@ Main window (275x116):
 | visualiser | 60, 50 | seek bar | 140, 76 |
 
 Equaliser (275x116): ON 20, 24; AUTO 50, 24; PRESETS 230, 24; the "0" label
-50, 68; close 268, 7.
+50, 68; windowshade 258, 7; close 268, 7.
 
 Playlist (width W, height H; 275x232 by default): ADD 24, H-22; REM 53,
 H-22; SEL 82, H-22; MISC 111, H-22; LIST W-36, H-22; first row 100, 27, then
-10 per row; resize grip W-7, H-7; close W-7, 7. Small controls at y = H-12:
+10 per row; resize grip W-7, H-7; windowshade W-17, 7; close W-7, 7. Small controls at y = H-12:
 previous W-143, play W-134, pause W-125, stop W-116, next W-107, open W-98.
 
 Main menu at 100% (popup window, empty title; rows are 13 high, separators
@@ -417,8 +418,18 @@ window to the screen and has never run. Look hard here.
   equal.
 - **W6** Press J (or Ctrl+J) in the main window: jump to file opens. Type
   part of a title with `Send-AmpText`; the list narrows; Enter plays it.
-  Known limit: text typed here is limited to the system code page.
+  On Windows 9x, text typed here is limited to the system code page (U8).
 - **W7** Minimise button minimises all windows; restoring brings them back.
+- **W8** *(added for 1.0.0)* Windowshade, with the equaliser and playlist
+  docked below: the main window's shade button (258, 7) rolls it up to a
+  275x14 bar and the other two follow; again brings it back. The same with
+  a double click on the title bar and with Ctrl+W, then for the equaliser
+  and the playlist (their buttons are in the table above). Shaded, the main
+  bar's controls work (play at 181, 7; stop at 199, 7), its time counts and
+  the position bar moves; the equaliser bar's volume (61..158, 7) changes
+  the volume; the playlist bar shows the current track. Restart: each window
+  comes back as it was left. Shots with the built-in skin and a real skin
+  (K1).
 
 ### 4.6 Playlist commands
 

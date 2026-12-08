@@ -149,6 +149,13 @@ static void render_all(const Skin *skin, int scale, const char *prefix)
         ui_draw(px, scale, skin, &ui);
         snprintf(name, sizeof name, "%s-main%d", prefix, state);
         finish(px, UI_W, UI_H, scale, name);
+        /* Shaded: all of the bar, and nothing past it */
+        ui.shade = 1;
+        ui.pressed = state == 2 ? UI_SHADE : UI_NONE;
+        px = make_buffer(UI_W, UI_SHADE_H, scale);
+        ui_draw(px, scale, skin, &ui);
+        snprintf(name, sizeof name, "%s-shade%d", prefix, state);
+        finish(px, UI_W, UI_SHADE_H, scale, name);
     }
 
     memset(&eq, 0, sizeof eq);
@@ -163,6 +170,14 @@ static void render_all(const Skin *skin, int scale, const char *prefix)
     eq_draw(px, scale, skin, &eq);
     snprintf(name, sizeof name, "%s-eq", prefix);
     finish(px, EQ_W, EQ_H, scale, name);
+    eq.shade = 1;
+    eq.volume = 0.8f;
+    eq.balance = -0.3f;
+    eq.pressed = UI_EQ_SHADE;
+    px = make_buffer(EQ_W, UI_SHADE_H, scale);
+    eq_draw(px, scale, skin, &eq);
+    snprintf(name, sizeof name, "%s-eqshade", prefix);
+    finish(px, EQ_W, UI_SHADE_H, scale, name);
 
     /* Playlist at its smallest, at an in-between size and at a large one. */
     for (i = 0; i < 3; i++) {
@@ -177,6 +192,12 @@ static void render_all(const Skin *skin, int scale, const char *prefix)
         pl_draw(px, scale, skin, &pl);
         snprintf(name, sizeof name, "%s-playlist%d", prefix, i);
         finish(px, w, h, scale, name);
+        pl.shade = 1;
+        pl.pressed = i == 1 ? UI_PL_SHADE : UI_NONE;
+        px = make_buffer(w, UI_SHADE_H, scale);
+        pl_draw(px, scale, skin, &pl);
+        snprintf(name, sizeof name, "%s-plshade%d", prefix, i);
+        finish(px, w, UI_SHADE_H, scale, name);
     }
 
     memset(&jump, 0, sizeof jump);
@@ -247,6 +268,8 @@ static void test_incremental(const Skin *skin, int scale)
         case 7: m.vis_mode = (seed >> 8) % 2 ? VIS_SCOPE : VIS_OFF; break;
         case 8: m.pressed = (seed >> 8) % 2 ? UI_SEEK : UI_NONE; break;
         case 9: m.balance = (float)((seed >> 8) % 200) / 100.0f - 1.0f; break;
+        case 10: m.shade = !m.shade; break;
+        case 11: m.pressed = (seed >> 8) % 2 ? UI_SHADE : UI_SHADE_SEEK; break;
         default: break;
         }
         ui_update(kept, scale, skin, &m, &top, &bottom);
@@ -257,6 +280,7 @@ static void test_incremental(const Skin *skin, int scale)
     CHECK_INT(wrong, 0);
     CHECK(partial > 400);           /* and most frames were indeed painted in part */
     /* Told that the framebuffer is lost, everything is painted again. */
+    m.shade = 0;
     memset(kept, 0xAA, size);
     ui_invalidate();
     ui_update(kept, scale, skin, &m, &top, &bottom);
@@ -270,24 +294,35 @@ static void test_hit_testing(const Skin *skin)
 {
     int slider = -1;
 
-    CHECK_INT(ui_hit(skin, 100, 5), UI_TITLEBAR);
-    CHECK_INT(ui_hit(skin, 268, 7), UI_CLOSE);
-    CHECK_INT(ui_hit(skin, 258, 7), UI_MINIMIZE);       /* built-in: next to close */
-    CHECK_INT(ui_hit(skin, 248, 7), UI_TITLEBAR);
-    CHECK_INT(ui_hit(skin, 50, 97), UI_PLAY);
-    CHECK_INT(ui_hit(skin, 146, 97), UI_OPEN);
-    CHECK_INT(ui_hit(skin, 175, 97), UI_SHUFFLE);       /* built-in: small icon buttons */
-    CHECK_INT(ui_hit(skin, 197, 97), UI_REPEAT);
-    CHECK_INT(ui_hit(skin, 211, 97), UI_NONE);
-    CHECK_INT(ui_hit(skin, 225, 97), UI_MENU);
-    CHECK_INT(ui_hit(skin, 255, 96), UI_LOGO);
+    CHECK_INT(ui_hit(skin, 0, 100, 5), UI_TITLEBAR);
+    CHECK_INT(ui_hit(skin, 0, 268, 7), UI_CLOSE);
+    CHECK_INT(ui_hit(skin, 0, 258, 7), UI_SHADE);
+    CHECK_INT(ui_hit(skin, 0, 248, 7), UI_MINIMIZE);
+    CHECK_INT(ui_hit(skin, 0, 240, 7), UI_TITLEBAR);
+    /* Shaded: the bar's own controls, and nothing below it */
+    CHECK_INT(ui_hit(skin, 1, 100, 7), UI_TITLEBAR);
+    CHECK_INT(ui_hit(skin, 1, 172, 7), UI_PREV);
+    CHECK_INT(ui_hit(skin, 1, 190, 7), UI_PAUSE);
+    CHECK_INT(ui_hit(skin, 1, 220, 7), UI_OPEN);
+    CHECK_INT(ui_hit(skin, 1, 230, 7), UI_SHADE_SEEK);
+    CHECK_INT(ui_hit(skin, 1, 248, 7), UI_MINIMIZE);
+    CHECK_INT(ui_hit(skin, 1, 258, 7), UI_SHADE);
+    CHECK_INT(ui_hit(skin, 1, 268, 7), UI_CLOSE);
+    CHECK_INT(ui_hit(skin, 1, 50, 97), UI_NONE);
+    CHECK_INT(ui_hit(skin, 0, 50, 97), UI_PLAY);
+    CHECK_INT(ui_hit(skin, 0, 146, 97), UI_OPEN);
+    CHECK_INT(ui_hit(skin, 0, 175, 97), UI_SHUFFLE);       /* built-in: small icon buttons */
+    CHECK_INT(ui_hit(skin, 0, 197, 97), UI_REPEAT);
+    CHECK_INT(ui_hit(skin, 0, 211, 97), UI_NONE);
+    CHECK_INT(ui_hit(skin, 0, 225, 97), UI_MENU);
+    CHECK_INT(ui_hit(skin, 0, 255, 96), UI_LOGO);
     {
         /* With a classic main window the emblem is smaller and elsewhere. */
         Skin classic = *skin;
 
         classic.builtin[SKIN_MAIN] = 0;
-        CHECK_INT(ui_hit(&classic, 259, 98), UI_LOGO);
-        CHECK_INT(ui_hit(&classic, 245, 98), UI_NONE);
+        CHECK_INT(ui_hit(&classic, 0, 259, 98), UI_LOGO);
+        CHECK_INT(ui_hit(&classic, 0, 245, 98), UI_NONE);
     }
     CHECK_INT(about_hit(ABOUT_W - 6, 7), UI_ABOUT_CLOSE);
     CHECK_INT(about_hit(100, 7), UI_ABOUT_TITLEBAR);
@@ -296,61 +331,76 @@ static void test_hit_testing(const Skin *skin)
     CHECK_INT(info_hit(INFO_W - 6, 7), UI_INFO_CLOSE);
     CHECK_INT(info_hit(100, 7), UI_INFO_TITLEBAR);
     CHECK_INT(info_hit(100, 60), UI_NONE);
-    CHECK_INT(ui_hit(skin, 230, 64), UI_EQ_TOGGLE);
-    CHECK_INT(ui_hit(skin, 60, 50), UI_VIS);
-    CHECK_INT(ui_hit(skin, 140, 76), UI_SEEK);
-    CHECK_INT(ui_hit(skin, 200, 110), UI_NONE);
+    CHECK_INT(ui_hit(skin, 0, 230, 64), UI_EQ_TOGGLE);
+    CHECK_INT(ui_hit(skin, 0, 60, 50), UI_VIS);
+    CHECK_INT(ui_hit(skin, 0, 140, 76), UI_SEEK);
+    CHECK_INT(ui_hit(skin, 0, 200, 110), UI_NONE);
     CHECK(ui_slider_value(UI_VOLUME, 0) == 0.0f && ui_slider_value(UI_VOLUME, 500) == 1.0f);
 
-    CHECK_INT(eq_hit(20, 24, &slider), UI_EQ_ON);
-    CHECK_INT(eq_hit(50, 24, &slider), UI_EQ_AUTO);
-    CHECK_INT(eq_hit(230, 24, &slider), UI_EQ_PRESETS);
-    CHECK_INT(eq_hit(50, 68, &slider), UI_EQ_ZERO);
-    CHECK_INT(eq_hit(25, 60, &slider), UI_EQ_SLIDER);
+    CHECK_INT(eq_hit(0, 20, 24, &slider), UI_EQ_ON);
+    CHECK_INT(eq_hit(0, 258, 7, &slider), UI_EQ_SHADE);
+    CHECK_INT(eq_hit(1, 258, 7, &slider), UI_EQ_SHADE);
+    CHECK_INT(eq_hit(1, 268, 7, &slider), UI_EQ_CLOSE);
+    CHECK_INT(eq_hit(1, 100, 7, &slider), UI_EQ_VOLUME);
+    CHECK_INT(eq_hit(1, 180, 7, &slider), UI_EQ_BALANCE);
+    CHECK_INT(eq_hit(1, 30, 7, &slider), UI_EQ_TITLEBAR);
+    CHECK_INT(eq_hit(1, 20, 24, &slider), UI_NONE);
+    CHECK(eq_shade_value(UI_EQ_VOLUME, 61) == 0 && eq_shade_value(UI_EQ_VOLUME, 157) == 1);
+    CHECK(eq_shade_value(UI_EQ_BALANCE, 185) > 0.45f && eq_shade_value(UI_EQ_BALANCE, 185) < 0.55f);
+    CHECK_INT(eq_hit(0, 50, 24, &slider), UI_EQ_AUTO);
+    CHECK_INT(eq_hit(0, 230, 24, &slider), UI_EQ_PRESETS);
+    CHECK_INT(eq_hit(0, 50, 68, &slider), UI_EQ_ZERO);
+    CHECK_INT(eq_hit(0, 25, 60, &slider), UI_EQ_SLIDER);
     CHECK_INT(slider, 0);
-    CHECK_INT(eq_hit(78 + 9 * 18 + 5, 60, &slider), UI_EQ_SLIDER);
+    CHECK_INT(eq_hit(0, 78 + 9 * 18 + 5, 60, &slider), UI_EQ_SLIDER);
     CHECK_INT(slider, 10);
     CHECK(eq_slider_value(0) == 1.0f && eq_slider_value(500) == -1.0f && eq_slider_value(69) == 0.0f);
 
     pl_set_size(PL_MIN_W, 232);
-    CHECK_INT(pl_hit(skin, 100, 10), UI_PL_TITLEBAR);
-    CHECK_INT(pl_hit(skin, 100, 60), UI_PL_LIST);
-    CHECK_INT(pl_hit(skin, 24, 210), UI_PL_ADD);
-    CHECK_INT(pl_hit(skin, 54, 210), UI_PL_REMOVE);
-    CHECK_INT(pl_hit(skin, 83, 210), UI_PL_SELECT);
-    CHECK_INT(pl_hit(skin, 112, 210), UI_PL_MISC);
-    CHECK_INT(pl_hit(skin, 39, 210), UI_NONE);                /* the gap between ADD and REM */
-    CHECK_INT(pl_hit(skin, pl_list_button_x() + 10, 210), UI_PL_LISTOPTS);
-    CHECK_INT(pl_hit(skin, 129, 220), UI_PL_PREV);            /* small controls, 9 wide each */
-    CHECK_INT(pl_hit(skin, 138, 220), UI_PL_PLAY);
-    CHECK_INT(pl_hit(skin, 147, 220), UI_PL_PAUSE);
-    CHECK_INT(pl_hit(skin, 156, 220), UI_PL_STOP);
-    CHECK_INT(pl_hit(skin, 165, 220), UI_PL_NEXT);
-    CHECK_INT(pl_hit(skin, 174, 220), UI_PL_OPEN);
-    CHECK_INT(pl_hit(skin, 183, 220), UI_NONE);
-    CHECK_INT(pl_hit(skin, 270, 228), UI_PL_RESIZE);
-    CHECK_INT(pl_hit(skin, 264, 210), UI_PL_JUMP);      /* the magnifier, right of LIST */
-    CHECK_INT(pl_hit(skin, 258, 225), UI_NONE);         /* below it, left of the grip */
+    CHECK_INT(pl_hit(skin, 0, 100, 10), UI_PL_TITLEBAR);
+    CHECK_INT(pl_hit(skin, 0, PL_MIN_W - 17, 7), UI_PL_SHADE);
+    CHECK_INT(pl_hit(skin, 1, PL_MIN_W - 17, 7), UI_PL_SHADE);
+    CHECK_INT(pl_hit(skin, 1, PL_MIN_W - 7, 7), UI_PL_CLOSE);
+    CHECK_INT(pl_hit(skin, 1, PL_MIN_W - 25, 7), UI_PL_RESIZE);
+    CHECK_INT(pl_hit(skin, 1, 100, 7), UI_PL_TITLEBAR);
+    CHECK_INT(pl_hit(skin, 1, 100, 60), UI_NONE);
+    CHECK_INT(pl_hit(skin, 0, 100, 60), UI_PL_LIST);
+    CHECK_INT(pl_hit(skin, 0, 24, 210), UI_PL_ADD);
+    CHECK_INT(pl_hit(skin, 0, 54, 210), UI_PL_REMOVE);
+    CHECK_INT(pl_hit(skin, 0, 83, 210), UI_PL_SELECT);
+    CHECK_INT(pl_hit(skin, 0, 112, 210), UI_PL_MISC);
+    CHECK_INT(pl_hit(skin, 0, 39, 210), UI_NONE);                /* the gap between ADD and REM */
+    CHECK_INT(pl_hit(skin, 0, pl_list_button_x() + 10, 210), UI_PL_LISTOPTS);
+    CHECK_INT(pl_hit(skin, 0, 129, 220), UI_PL_PREV);            /* small controls, 9 wide each */
+    CHECK_INT(pl_hit(skin, 0, 138, 220), UI_PL_PLAY);
+    CHECK_INT(pl_hit(skin, 0, 147, 220), UI_PL_PAUSE);
+    CHECK_INT(pl_hit(skin, 0, 156, 220), UI_PL_STOP);
+    CHECK_INT(pl_hit(skin, 0, 165, 220), UI_PL_NEXT);
+    CHECK_INT(pl_hit(skin, 0, 174, 220), UI_PL_OPEN);
+    CHECK_INT(pl_hit(skin, 0, 183, 220), UI_NONE);
+    CHECK_INT(pl_hit(skin, 0, 270, 228), UI_PL_RESIZE);
+    CHECK_INT(pl_hit(skin, 0, 264, 210), UI_PL_JUMP);      /* the magnifier, right of LIST */
+    CHECK_INT(pl_hit(skin, 0, 258, 225), UI_NONE);         /* below it, left of the grip */
     {
         /* A classic playlist has no magnifier, and its larger resize corner. */
         Skin classic = *skin;
 
         classic.builtin[SKIN_PLEDIT] = 0;
-        CHECK_INT(pl_hit(&classic, 264, 207), UI_NONE);
-        CHECK_INT(pl_hit(&classic, 258, 225), UI_PL_RESIZE);
+        CHECK_INT(pl_hit(&classic, 0, 264, 207), UI_NONE);
+        CHECK_INT(pl_hit(&classic, 0, 258, 225), UI_PL_RESIZE);
 
         /* Its title bar is the classic 20 high; the built-in one is 14,
          * like the other windows', which leaves room for one more row. */
         pl_set_skin(&classic);
-        CHECK_INT(pl_hit(&classic, 100, 17), UI_PL_TITLEBAR);
+        CHECK_INT(pl_hit(&classic, 0, 100, 17), UI_PL_TITLEBAR);
         CHECK_INT(pl_visible_rows(), 17);
         CHECK_INT(pl_row_at(22), 0);
         CHECK_INT(pl_row_at(45), 2);
         CHECK_INT(pl_scroll_at(1000, 100), 83);
         pl_set_skin(skin);
     }
-    CHECK_INT(pl_hit(skin, 100, 13), UI_PL_TITLEBAR);
-    CHECK_INT(pl_hit(skin, 100, 17), UI_PL_LIST);
+    CHECK_INT(pl_hit(skin, 0, 100, 13), UI_PL_TITLEBAR);
+    CHECK_INT(pl_hit(skin, 0, 100, 17), UI_PL_LIST);
     CHECK_INT(pl_visible_rows(), 18);
     CHECK_INT(pl_row_at(17), 0);
     CHECK_INT(pl_row_at(39), 2);
