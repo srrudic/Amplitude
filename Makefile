@@ -27,8 +27,8 @@
 # Generated files (src/font_data.c, src/icon_data.c, the icons) are kept in
 # the tree; tools/genfont.py and tools/genlogo.py recreate them.
 
-VERSION        := 0.2.7
-RELEASE_DATE   := 2026-11-28
+VERSION        := 0.2.8
+RELEASE_DATE   := 2026-12-08
 DEB_MAINTAINER ?= Srđan Rudić <blaster7th@gmail.com>
 
 COMMON_SRC := main.c config.c tags.c presets.c theme.c playlist.c ui.c ui_eq.c ui_playlist.c ui_jump.c ui_about.c ui_info.c ui_url.c ui_dialog.c ui_menu.c gfx.c font_data.c audio.c stream.c cd.c cdnames.c \
