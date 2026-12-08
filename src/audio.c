@@ -43,9 +43,9 @@
 #define STREAM_LOW_BYTES   4096
 #define STREAM_DEFAULT_PREBUFFER (32 * 1024)    /* when the station does not state its bitrate */
 #define STREAM_HEAD        64       /* enough of the start to tell the formats apart */
-#define STREAM_INIT_WAIT_MS 3000
+#define STREAM_INIT_WAIT_MS 3000    /* longest wait for the start of a file while its format is read */
 #define STREAM_RATE_FIRST_S 8       /* when the bitrate of a stream that states none is measured, */
-#define STREAM_RATE_AGAIN_S 60      /* and measured again */    /* longest wait for the start of a file while its format is read */
+#define STREAM_RATE_AGAIN_S 60      /* and measured again */
 #define GAIN_UNITY   256        /* balance gains are 8.8 fixed point */
 #define EQ_Q         1.2f       /* width of each equaliser band */
 #define EQ_FLAT_DB   0.05f      /* a band set closer to 0 dB than this is skipped */

@@ -175,6 +175,7 @@ static int menu_track = -1;     /* the playlist track a right click opened MENU_
 static InfoModel info_model;
 static char menu_labels[MENU_MAX][64];
 static int menu_count, menu_w, menu_h, menu_hover = -1, menu_sx, menu_sy;
+static int menu_redraw;     /* the menu must be painted again (it opened, or the system lost it) */
 static char *skin_paths[SKIN_MAX];
 static int skin_count, skin_page;
 
@@ -1777,6 +1778,7 @@ static void open_menu(int which)
         y -= to_real(menu_h);       /* pops up above the button */
     keep_on_screen(&x, &y, to_real(menu_w), to_real(menu_h));
     menu_win = plat_popup_create(menu_w, menu_h, scale, x, y, wins[WIN_MAIN].plat);
+    menu_redraw = 1;
     if (!menu_win)
         close_menu();
 }
@@ -2357,7 +2359,9 @@ static void handle_event(const PlatEvent *ev)
         if (ev->win == menu_win) {
             int item = menu_item_at(menu_items, menu_count, menu_w, ev->x, ev->y);
 
-            if (ev->type == PEV_MOUSE_MOVE) {
+            if (ev->type == PEV_EXPOSE) {
+                menu_redraw = 1;    /* the screen lost what the menu showed */
+            } else if (ev->type == PEV_MOUSE_MOVE) {
                 menu_hover = item;
             } else if (ev->type == PEV_MOUSE_DOWN) {
                 int id = item >= 0 ? menu_items[item].id : 0;
@@ -2678,13 +2682,27 @@ static void render(void)
             wins[WIN_ABOUT].redraw = 0;
         }
     }
+    /* File info is fixed once the window opens, so it too waits for its
+     * close button; the menu changes only with the item under the mouse. */
     if (wins[WIN_INFO].visible) {
-        info_draw(wins[WIN_INFO].fb, scale, &info_model, pressed);
-        plat_window_present(wins[WIN_INFO].plat, wins[WIN_INFO].fb);
+        static int shown_pressed;
+
+        if (wins[WIN_INFO].redraw || pressed != shown_pressed) {
+            info_draw(wins[WIN_INFO].fb, scale, &info_model, pressed);
+            plat_window_present(wins[WIN_INFO].plat, wins[WIN_INFO].fb);
+            shown_pressed = pressed;
+            wins[WIN_INFO].redraw = 0;
+        }
     }
     if (menu_win) {
-        menu_draw(menu_fb, menu_w, menu_h, scale, menu_items, menu_count, menu_hover);
-        plat_window_present(menu_win, menu_fb);
+        static int shown_hover;
+
+        if (menu_redraw || menu_hover != shown_hover) {
+            menu_draw(menu_fb, menu_w, menu_h, scale, menu_items, menu_count, menu_hover);
+            plat_window_present(menu_win, menu_fb);
+            shown_hover = menu_hover;
+            menu_redraw = 0;
+        }
     }
 }
 

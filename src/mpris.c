@@ -97,6 +97,7 @@ static DBusConnection *bus;
 /* What controllers are told. */
 static int state;
 static char title[512];
+static char given[sizeof title];    /* the title as last passed in, before it was made fit to send */
 static double position, length;
 static int shuffle, repeat;
 
@@ -411,7 +412,10 @@ void mpris_poll(void (*on_command)(int command))
 void mpris_update(int new_state, const char *new_title, double new_position, double new_length,
                   int new_shuffle, int new_repeat)
 {
-    int changed = new_state != state || strcmp(new_title, title) != 0 ||
+    /* Compared with what was passed in, and only as much of it as is kept:
+     * the title sent may be shorter, and an overlong one would otherwise
+     * count as new in every frame. */
+    int changed = new_state != state || strncmp(new_title, given, sizeof given - 1) != 0 ||
                   (long long)new_length != (long long)length || new_shuffle != shuffle || new_repeat != repeat;
 
     state = new_state;
@@ -422,6 +426,7 @@ void mpris_update(int new_state, const char *new_title, double new_position, dou
     if (changed) {
         size_t n;
 
+        snprintf(given, sizeof given, "%s", new_title);
         snprintf(title, sizeof title, "%s", new_title);
         /* D-Bus refuses text that is not valid UTF-8, which a title cut
          * off in the middle of a character would be: drop the stub. */
