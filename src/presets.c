@@ -1,7 +1,10 @@
 #include "presets.h"
 
+#include "platform.h"
+#include "tags.h"
 #include "util.h"
 
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -81,4 +84,76 @@ int preset_for_genre(const char *genre)
         if (strstr(lower, genre_words[i].word))
             return find_preset(genre_words[i].preset);
     return -1;
+}
+
+/* --- Winamp .eqf files ------------------------------------------------------ */
+
+/* A header, then for each preset a 257-byte name and eleven slider bytes:
+ * ten bands from 60 Hz up, then the preamp. A byte is the slider's distance
+ * from the top: 0 is +12 dB, 31 is 0 dB and 63 is -12 dB. */
+static const char eqf_header[] = "Winamp EQ library file v1.1\x1A!--";
+#define EQF_HEADER_LEN  (sizeof eqf_header - 1)
+#define EQF_NAME_LEN    257
+#define EQF_PRESET_LEN  (EQF_NAME_LEN + PRESET_BANDS + 1)
+
+static float eqf_to_db(unsigned char b)
+{
+    b &= 63;
+    return b <= 31 ? (31 - b) * 12.0f / 31 : (31 - b) * 12.0f / 32;
+}
+
+static unsigned char db_to_eqf(float db)
+{
+    int b = db >= 0 ? 31 - (int)(db * 31 / 12 + 0.5f) : 31 + (int)(-db * 32 / 12 + 0.5f);
+
+    return (unsigned char)(b < 0 ? 0 : b > 63 ? 63 : b);
+}
+
+int eqf_load(const char *path, EqfPreset *out, int max)
+{
+    unsigned char block[EQF_PRESET_LEN];
+    char header[EQF_HEADER_LEN];
+    FILE *f = plat_fopen(path, "rb");
+    int count = 0, i;
+
+    if (!f)
+        return -1;
+    if (fread(header, 1, sizeof header, f) != sizeof header || memcmp(header, eqf_header, sizeof header) != 0) {
+        fclose(f);
+        return -1;
+    }
+    while (count < max && fread(block, 1, sizeof block, f) == sizeof block) {
+        EqfPreset *p = &out[count++];
+        const unsigned char *end = memchr(block, 0, EQF_NAME_LEN);
+
+        /* Winamp writes names in the system's code page; Latin-1 is the
+         * usual guess, and this file's own are UTF-8. */
+        text_to_utf8(p->name, sizeof p->name, block, end ? (size_t)(end - block) : EQF_NAME_LEN, TEXT_UTF8);
+        for (i = 0; i < PRESET_BANDS; i++)
+            p->gain[i] = eqf_to_db(block[EQF_NAME_LEN + i]);
+        p->preamp = eqf_to_db(block[EQF_NAME_LEN + PRESET_BANDS]);
+    }
+    fclose(f);
+    return count;
+}
+
+int eqf_save(const char *path, const EqfPreset *list, int count)
+{
+    FILE *f = plat_fopen(path, "wb");
+    int ok, n, i;
+
+    if (!f)
+        return 0;
+    ok = fwrite(eqf_header, 1, EQF_HEADER_LEN, f) == EQF_HEADER_LEN;
+    for (n = 0; n < count && ok; n++) {
+        unsigned char block[EQF_PRESET_LEN];
+
+        memset(block, 0, EQF_NAME_LEN);
+        memcpy(block, list[n].name, strlen(list[n].name));
+        for (i = 0; i < PRESET_BANDS; i++)
+            block[EQF_NAME_LEN + i] = db_to_eqf(list[n].gain[i]);
+        block[EQF_NAME_LEN + PRESET_BANDS] = db_to_eqf(list[n].preamp);
+        ok = fwrite(block, 1, sizeof block, f) == sizeof block;
+    }
+    return fclose(f) == 0 && ok;
 }

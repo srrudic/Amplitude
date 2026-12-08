@@ -159,17 +159,23 @@ enum {
     CMD_LIST_NEW, CMD_LIST_OPEN, CMD_LIST_SAVE, CMD_ABOUT, CMD_SKIN_LOAD,
     CMD_QUEUE_SELECTED, CMD_QUEUE_CLEAR, CMD_JUMP, CMD_OPEN_URL, CMD_PLAY_CD, CMD_ADD_CD, CMD_CD_NAMES,
     CMD_PLAY_TRACK, CMD_QUEUE_TRACKS, CMD_DEQUEUE_TRACKS, CMD_FILE_INFO, CMD_SHOW_FOLDER,     /* a playlist track's menu */
+    CMD_PRESETS_BACK, CMD_PRESETS_LOAD, CMD_PRESETS_SAVE, CMD_PRESETS_DELETE, CMD_PRESETS_MORE,  /* the equaliser's */
+    CMD_PRESET_NEW, CMD_PRESET_FROM_EQF, CMD_PRESET_TO_EQF,
     CMD_SIZE_FIRST = 1500,      /* + index into size_choices */
     CMD_PRESET_FIRST = 1600,    /* + index into presets */
     CMD_COLOR_FIRST = 1700,     /* + index into theme_presets */
-    CMD_SKIN_FIRST = 2000       /* + index into skin_paths */
+    CMD_SKIN_FIRST = 2000,      /* + index into skin_paths */
+    CMD_USER_LOAD_FIRST = 4000, /* + index into user_presets, for each of the three menus */
+    CMD_USER_SAVE_FIRST = 5000,
+    CMD_USER_DELETE_FIRST = 6000
 };
-enum { MENU_MAIN, MENU_SKINS, MENU_SIZES, MENU_PRESETS, MENU_COLORS, MENU_TRACK,
+enum { MENU_MAIN, MENU_SKINS, MENU_SIZES, MENU_PRESETS, MENU_PRESETS_LOAD, MENU_PRESETS_SAVE,
+       MENU_PRESETS_DELETE, MENU_COLORS, MENU_TRACK,
        MENU_ADD, MENU_REMOVE, MENU_SELECT, MENU_MISC, MENU_LIST };   /* the playlist's buttons, in order */
 
 static const int size_choices[] = { 100, 125, 150, 175, 200, 250, 300, 400 };
 #define SIZE_COUNT ARRAY_LEN(size_choices)
-#define MENU_MAX  32
+#define MENU_MAX  40      /* the equaliser's Load menu at its longest */
 #define SKIN_PAGE 16
 #define SKIN_MAX  1024
 
@@ -183,6 +189,15 @@ static int menu_count, menu_w, menu_h, menu_hover = -1, menu_sx, menu_sy;
 static int menu_redraw;     /* the menu must be painted again (it opened, or the system lost it) */
 static char *skin_paths[SKIN_MAX];
 static int skin_count, skin_page;
+
+/* The presets the user saved, kept in amplitude.q1 (Winamp's winamp.q1 in
+ * another name), shown a page at a time in the equaliser's menus. */
+#define USER_PRESET_MAX  1000
+#define USER_PRESET_PAGE 16
+static EqfPreset user_presets[USER_PRESET_MAX];
+static int user_preset_count, user_preset_page, preset_menu;
+static char presets_path[1100];     /* empty: nowhere to save */
+static int prompt_preset;           /* the Open location window asks for a preset's name instead */
 
 static void add_path(const char *path, int depth);
 static void play_track(int index);
@@ -883,6 +898,82 @@ static void set_preset(int index)
     apply_eq();
 }
 
+/* A saved or loaded preset sets the preamp too, as in Winamp. */
+static void set_eqf_preset(const EqfPreset *preset)
+{
+    int i;
+
+    eq_sliders[0] = preset->preamp / AUDIO_EQ_MAX_DB;
+    for (i = 0; i < AUDIO_EQ_BANDS; i++)
+        eq_sliders[1 + i] = preset->gain[i] / AUDIO_EQ_MAX_DB;
+    apply_eq();
+}
+
+static void current_eqf_preset(EqfPreset *preset, const char *name)
+{
+    int i;
+
+    snprintf(preset->name, sizeof preset->name, "%s", name);
+    preset->preamp = eq_sliders[0] * AUDIO_EQ_MAX_DB;
+    for (i = 0; i < AUDIO_EQ_BANDS; i++)
+        preset->gain[i] = eq_sliders[1 + i] * AUDIO_EQ_MAX_DB;
+}
+
+/* Saves the sliders as preset `index`, or as a new one at the end. */
+static void save_user_preset(int index, const char *name)
+{
+    if (index < 0) {
+        for (index = 0; index < user_preset_count && strcmp(user_presets[index].name, name) != 0; index++)
+            ;
+        if (index == USER_PRESET_MAX)
+            return;
+        if (index == user_preset_count)
+            user_preset_count++;
+    }
+    current_eqf_preset(&user_presets[index], name);
+    if (presets_path[0])
+        eqf_save(presets_path, user_presets, user_preset_count);
+}
+
+static void delete_user_preset(int index)
+{
+    memmove(&user_presets[index], &user_presets[index + 1], (size_t)(user_preset_count - index - 1) * sizeof user_presets[0]);
+    user_preset_count--;
+    if (presets_path[0])
+        eqf_save(presets_path, user_presets, user_preset_count);
+}
+
+/* From EQF: the first preset in the first file chosen. */
+static void preset_from_dialog(const char *path, void *user)
+{
+    int *done = user;
+    EqfPreset preset;
+
+    if (!*done && eqf_load(path, &preset, 1) == 1) {
+        set_eqf_preset(&preset);
+        *done = 1;
+    }
+}
+
+/* To EQF: one preset, named after the file. */
+static void preset_to_file(void)
+{
+    static const char extension[] = ".eqf";
+    char path[1024], name[1024], *dot;
+    EqfPreset preset;
+
+    if (!plat_save_file_dialog(path, sizeof path - sizeof extension, PLAT_SAVE_PRESET))
+        return;
+    if (!strchr(path_basename(path), '.'))
+        strcat(path, extension);
+    snprintf(name, sizeof name, "%s", path_basename(path));
+    dot = strrchr(name, '.');
+    if (dot)
+        *dot = '\0';
+    current_eqf_preset(&preset, name);
+    eqf_save(path, &preset, 1);
+}
+
 /* AUTO: choose a preset to suit the genre tag of the current track. Tracks
  * without a recognisable genre leave the sliders alone. */
 static void apply_auto_preset(void)
@@ -1165,7 +1256,7 @@ static void save_list(void)
     static const char extension[] = ".m3u8";     /* M3U in UTF-8, which is what is written */
     char path[1024];
 
-    if (!plat_save_file_dialog(path, sizeof path - sizeof extension))
+    if (!plat_save_file_dialog(path, sizeof path - sizeof extension, PLAT_SAVE_PLAYLIST))
         return;
     if (!strchr(path_basename(path), '.'))      /* typed without one */
         strcat(path, extension);
@@ -1512,13 +1603,17 @@ static void jump_enqueue_selected(void)
 
 /* --- Open location ------------------------------------------------------------ */
 
-static void open_url_window(void)
+/* The same window asks for the name of a preset to save. */
+static void open_url_window(int preset)
 {
     url_text[0] = '\0';
+    prompt_preset = preset;
+    if (wins[WIN_URL].visible)
+        wins[WIN_URL].redraw = 1;
     open_dialog(WIN_URL, URL_OFFSET);
 }
 
-/* Adds the typed address and plays it. */
+/* Adds the typed address and plays it, or saves the preset. */
 static void url_accept(void)
 {
     char *start = url_text, *end = url_text + strlen(url_text);
@@ -1531,6 +1626,10 @@ static void url_accept(void)
     set_window_visible(WIN_URL, 0);
     if (!*start)
         return;
+    if (prompt_preset) {
+        save_user_preset(-1, start);
+        return;
+    }
     if (!path_is_url(start) && !strstr(start, "://")) {     /* "radio.example/live" */
         char full[sizeof url_text + 8];
 
@@ -1546,10 +1645,10 @@ static void url_accept(void)
 /* Keyboard input while the Open location window is open. */
 static void url_input(const PlatEvent *ev)
 {
-    size_t len = strlen(url_text);
+    size_t len = strlen(url_text), limit = prompt_preset ? EQF_NAME_MAX : sizeof url_text;
 
     if (ev->type == PEV_TEXT) {
-        if (len + strlen(ev->text) < sizeof url_text)
+        if (len + strlen(ev->text) < limit)
             strcat(url_text, ev->text);
         return;
     }
@@ -1573,9 +1672,15 @@ static void url_input(const PlatEvent *ev)
 
             if (!plat_clipboard_text(pasted, sizeof pasted))
                 break;
-            for (i = 0; pasted[i] && len + 1 < sizeof url_text; i++)
-                if ((unsigned char)pasted[i] > ' ')
+            for (i = 0; pasted[i] && len + 1 < limit; i++)
+                if ((unsigned char)pasted[i] > ' ' || (prompt_preset && pasted[i] == ' '))
                     url_text[len++] = pasted[i];
+            if (((unsigned char)pasted[i] & 0xC0) == 0x80) {    /* the limit cut a character short */
+                while (len && ((unsigned char)url_text[len - 1] & 0xC0) == 0x80)
+                    len--;
+                if (len)
+                    len--;
+            }
             url_text[len] = '\0';
         }
         break;
@@ -1732,8 +1837,37 @@ static void open_menu(int which)
         menu_add("Open list...", CMD_LIST_OPEN, 0);
         menu_add("Save list...", CMD_LIST_SAVE, 0);
     } else if (which == MENU_PRESETS) {
-        for (i = 0; i < preset_count; i++)
-            menu_add(presets[i].name, CMD_PRESET_FIRST + i, 0);
+        menu_add("Load...", CMD_PRESETS_LOAD, 0);
+        menu_add("Save...", CMD_PRESETS_SAVE, 0);
+        if (user_preset_count)
+            menu_add("Delete...", CMD_PRESETS_DELETE, 0);
+    } else if (which == MENU_PRESETS_LOAD || which == MENU_PRESETS_SAVE || which == MENU_PRESETS_DELETE) {
+        int first = which == MENU_PRESETS_LOAD ? CMD_USER_LOAD_FIRST :
+                    which == MENU_PRESETS_SAVE ? CMD_USER_SAVE_FIRST : CMD_USER_DELETE_FIRST;
+
+        menu_add("< Back", CMD_PRESETS_BACK, 0);
+        menu_add(NULL, 0, 0);
+        if (which == MENU_PRESETS_LOAD) {
+            for (i = 0; i < preset_count; i++)
+                menu_add(presets[i].name, CMD_PRESET_FIRST + i, 0);
+            if (user_preset_count)
+                menu_add(NULL, 0, 0);
+        } else if (which == MENU_PRESETS_SAVE) {
+            menu_add("New preset...", CMD_PRESET_NEW, 0);
+        }
+        /* The user's own, a page at a time; saving over one replaces it. */
+        for (i = user_preset_page * USER_PRESET_PAGE;
+             i < user_preset_count && i < (user_preset_page + 1) * USER_PRESET_PAGE; i++)
+            menu_add(user_presets[i].name, first + i, 0);
+        if (user_preset_count > (user_preset_page + 1) * USER_PRESET_PAGE)
+            menu_add("More...", CMD_PRESETS_MORE, 0);
+        if (which == MENU_PRESETS_LOAD) {
+            menu_add(NULL, 0, 0);
+            menu_add("From EQF file...", CMD_PRESET_FROM_EQF, 0);
+        } else if (which == MENU_PRESETS_SAVE) {
+            menu_add(NULL, 0, 0);
+            menu_add("To EQF file...", CMD_PRESET_TO_EQF, 0);
+        }
     } else if (which == MENU_SIZES) {
         menu_add("< Back", CMD_BACK, 0);
         menu_add(NULL, 0, 0);
@@ -2075,7 +2209,7 @@ static void do_action(int element)
         jump_play_selected();
         break;
     case CMD_OPEN_URL:
-        open_url_window();
+        open_url_window(0);
         break;
     case CMD_CD_NAMES:
         cd_names_on = !cd_names_on;
@@ -2172,6 +2306,32 @@ static void menu_command(int id)
     case CMD_BACK:
         open_menu(MENU_MAIN);
         break;
+    case CMD_PRESETS_BACK:
+        open_menu(MENU_PRESETS);
+        break;
+    case CMD_PRESETS_LOAD:
+    case CMD_PRESETS_SAVE:
+    case CMD_PRESETS_DELETE:
+        preset_menu = id == CMD_PRESETS_LOAD ? MENU_PRESETS_LOAD : id == CMD_PRESETS_SAVE ? MENU_PRESETS_SAVE : MENU_PRESETS_DELETE;
+        user_preset_page = 0;
+        open_menu(preset_menu);
+        break;
+    case CMD_PRESETS_MORE:
+        user_preset_page++;
+        open_menu(preset_menu);
+        break;
+    case CMD_PRESET_NEW:
+        open_url_window(1);
+        break;
+    case CMD_PRESET_FROM_EQF: {
+        int done = 0;
+
+        plat_open_files_dialog(preset_from_dialog, &done);
+        break;
+    }
+    case CMD_PRESET_TO_EQF:
+        preset_to_file();
+        break;
     case CMD_SKIN_BUILTIN:
         set_skin(NULL);
         break;
@@ -2185,6 +2345,12 @@ static void menu_command(int id)
             set_color(theme_presets[id - CMD_COLOR_FIRST].color);
         else if (id >= CMD_PRESET_FIRST && id - CMD_PRESET_FIRST < preset_count)
             set_preset(id - CMD_PRESET_FIRST);
+        else if (id >= CMD_USER_LOAD_FIRST && id - CMD_USER_LOAD_FIRST < user_preset_count)
+            set_eqf_preset(&user_presets[id - CMD_USER_LOAD_FIRST]);
+        else if (id >= CMD_USER_SAVE_FIRST && id - CMD_USER_SAVE_FIRST < user_preset_count)
+            save_user_preset(id - CMD_USER_SAVE_FIRST, user_presets[id - CMD_USER_SAVE_FIRST].name);
+        else if (id >= CMD_USER_DELETE_FIRST && id - CMD_USER_DELETE_FIRST < user_preset_count)
+            delete_user_preset(id - CMD_USER_DELETE_FIRST);
         else if (id >= CMD_SIZE_FIRST && id - CMD_SIZE_FIRST < SIZE_COUNT)
             set_scale(size_choices[id - CMD_SIZE_FIRST]);
         else
@@ -2771,7 +2937,7 @@ static void render(void)
 
         if (wins[WIN_URL].redraw || pressed != shown_pressed || cursor_on != shown_cursor ||
             strcmp(url_text, shown_text) != 0) {
-            url_draw(wins[WIN_URL].fb, scale, url_text, pressed, ticks);
+            url_draw(wins[WIN_URL].fb, scale, prompt_preset, url_text, pressed, ticks);
             plat_window_present(wins[WIN_URL].plat, wins[WIN_URL].fb);
             snprintf(shown_text, sizeof shown_text, "%s", url_text);
             shown_pressed = pressed;
@@ -3032,6 +3198,10 @@ int main(int argc, char **argv)
     if (plat_config_dir(config_dir, sizeof config_dir)) {
         snprintf(config_path, sizeof config_path, "%samplitude.ini", config_dir);
         snprintf(playlist_path, sizeof playlist_path, "%samplitude.m3u8", config_dir);
+        snprintf(presets_path, sizeof presets_path, "%samplitude.q1", config_dir);
+        user_preset_count = eqf_load(presets_path, user_presets, USER_PRESET_MAX);
+        if (user_preset_count < 0)
+            user_preset_count = 0;
         config_load(&config, config_path);
     }
     /* A scale given on the command line is remembered; "auto" forgets it. */

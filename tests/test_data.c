@@ -433,6 +433,65 @@ static void test_presets(void)
     CHECK_STR(preset_name("(255)"), "(none)");
 }
 
+static int near(float a, float b)
+{
+    return a - b < 0.01f && b - a < 0.01f;
+}
+
+/* Winamp's .eqf: a file as Winamp writes it, then our own round trip. */
+static void test_eqf(void)
+{
+    static const unsigned char winamp[] = "Winamp EQ library file v1.1\x1A!--";
+    const char *path = test_path("winamp.eqf");
+    unsigned char block[268], bytes[31 + 2 * 268];
+    EqfPreset list[3], back[3];
+    FILE *f;
+    int i;
+
+    memset(block, 0, sizeof block);
+    memcpy(block, "B\xE4sse", 5);              /* Latin-1, as Winamp writes it */
+    for (i = 0; i < 10; i++)
+        block[257 + i] = (unsigned char)(i == 0 ? 0 : i == 9 ? 63 : 31);
+    block[267] = 16;                            /* the preamp */
+    f = fopen(path, "wb");
+    CHECK(f && fwrite(winamp, 1, 31, f) == 31 && fwrite(block, 1, sizeof block, f) == sizeof block);
+    fclose(f);
+    CHECK_INT(eqf_load(path, list, 3), 1);
+    CHECK_STR(list[0].name, "B\xC3\xA4sse");
+    CHECK(near(list[0].gain[0], 12) && near(list[0].gain[1], 0) && near(list[0].gain[9], -12));
+    CHECK(near(list[0].preamp, 15 * 12.0f / 31));
+
+    /* Two presets back and forth: what a slider can show survives; 0 dB
+     * is written as Winamp's own flat value. */
+    memset(list, 0, sizeof list);
+    snprintf(list[0].name, sizeof list[0].name, "Flat");
+    snprintf(list[1].name, sizeof list[1].name, "Mine \xD0\x96");
+    for (i = 0; i < 10; i++)
+        list[1].gain[i] = -12 + i * 24 / 9.0f;
+    list[1].preamp = 3.7f;
+    CHECK(eqf_save(path, list, 2));
+    f = fopen(path, "rb");
+    CHECK(f && fread(bytes, 1, sizeof bytes, f) == sizeof bytes && fgetc(f) == EOF);
+    fclose(f);
+    CHECK(memcmp(bytes, winamp, 31) == 0);
+    CHECK_INT(bytes[31 + 257], 31);
+    CHECK_INT(bytes[31 + 268 + 257], 63);
+    CHECK_INT(bytes[31 + 268 + 266], 0);
+    CHECK_INT(eqf_load(path, back, 3), 2);
+    CHECK_STR(back[1].name, "Mine \xD0\x96");
+    for (i = 0; i < 10; i++) {
+        CHECK(back[0].gain[i] == 0);
+        CHECK(back[1].gain[i] - list[1].gain[i] < 0.2f && list[1].gain[i] - back[1].gain[i] < 0.2f);
+    }
+    CHECK(back[1].preamp - 3.7f < 0.2f && 3.7f - back[1].preamp < 0.2f);
+    CHECK_INT(eqf_load(path, back, 1), 1);      /* no more than asked for */
+
+    CHECK(eqf_save(path, list, 0));             /* an empty library */
+    CHECK_INT(eqf_load(path, back, 3), 0);
+    CHECK_INT(eqf_load(test_path("missing.eqf"), back, 3), -1);
+    CHECK_INT(eqf_load(test_path("amplitude.ini"), back, 3), -1);    /* not one */
+}
+
 static unsigned brightness(uint32_t c)
 {
     return (c >> 16 & 255) + (c >> 8 & 255) + (c & 255);
@@ -476,5 +535,6 @@ int main(void)
     test_move();
     test_playlist();
     test_presets();
+    test_eqf();
     return test_end();
 }

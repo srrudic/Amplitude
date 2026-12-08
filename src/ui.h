@@ -258,7 +258,8 @@ int  info_hit(int x, int y);
 #define URL_H     76
 
 /* `text` is the address typed so far (UTF-8); ticks blinks the cursor. */
-void url_draw(uint32_t *framebuffer, int scale, const char *text, int pressed, uint32_t ticks);
+/* `preset`: asks for the name of an equaliser preset to save instead. */
+void url_draw(uint32_t *framebuffer, int scale, int preset, const char *text, int pressed, uint32_t ticks);
 int  url_hit(int x, int y);
 
 /* --- Popup menu ----------------------------------------------------------- */

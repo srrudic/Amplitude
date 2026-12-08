@@ -1,5 +1,6 @@
 /* "Open location": a box to type or paste a web address into. Drawn in the
- * built-in look whatever skin is loaded, like the jump window. */
+ * built-in look whatever skin is loaded, like the jump window. It also asks
+ * for the name of an equaliser preset to save. */
 #include "ui.h"
 
 #include "theme.h"
@@ -40,14 +41,14 @@ static void button(Canvas *c, int x, int w, const char *label, int pressed)
     gfx_text(c, x + (w + 1 - gfx_text_width(label)) / 2 + pressed, BUTTON_Y + 6 + pressed, label, COL_TEXT);
 }
 
-void url_draw(uint32_t *framebuffer, int scale, const char *text, int pressed, uint32_t ticks)
+void url_draw(uint32_t *framebuffer, int scale, int preset, const char *text, int pressed, uint32_t ticks)
 {
     Canvas canvas, *c = &canvas;
     int text_w = gfx_utext_width(scale, &font_list, text), shift;
 
     gfx_init(c, framebuffer, URL_W, URL_H, scale);
-    dialog_frame(c, URL_W, URL_H, "OPEN LOCATION", pressed == UI_URL_CLOSE);
-    gfx_utext(c, &font_list, FIELD_X, 17, "Address of a station or an audio file:", COL_TEXT);
+    dialog_frame(c, URL_W, URL_H, preset ? "SAVE PRESET" : "OPEN LOCATION", pressed == UI_URL_CLOSE);
+    gfx_utext(c, &font_list, FIELD_X, 17, preset ? "Name of the equaliser preset:" : "Address of a station or an audio file:", COL_TEXT);
 
     /* The field shows the end of an address too long for it, where typing happens. */
     gfx_rect(c, FIELD_X, FIELD_Y, FIELD_W, FIELD_H, COL_FIELD);
@@ -59,6 +60,6 @@ void url_draw(uint32_t *framebuffer, int scale, const char *text, int pressed, u
         gfx_vline(c, FIELD_X + 5 + text_w - shift, FIELD_Y + 3, FIELD_H - 6, COL_ICON);
     gfx_reset_clip(c);
 
-    button(c, OPEN_X, OPEN_W, "OPEN", pressed == UI_URL_OPEN);
+    button(c, OPEN_X, OPEN_W, preset ? "SAVE" : "OPEN", pressed == UI_URL_OPEN);
     button(c, CANCEL_X, CANCEL_W, "CANCEL", pressed == UI_URL_CANCEL);
 }

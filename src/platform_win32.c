@@ -804,7 +804,7 @@ void plat_media_update(int state, const char *title, double position, double len
 /* --- Dialogs ---------------------------------------------------------------- */
 
 #define FILTER(T) T("Audio files\0*.mp3;*.flac;*.wav;*.ogg;*.oga;*.opus;*.m4a;*.m4b;*.mp4;*.aac;") \
-                  T("*.mod;*.xm;*.s3m;*.it;*.m3u;*.m3u8;*.pls;*.cue;*.cda\0Skins (*.wsz)\0*.wsz;*.zip\0All files\0*.*\0")
+                  T("*.mod;*.xm;*.s3m;*.it;*.m3u;*.m3u8;*.pls;*.cue;*.cda\0Skins (*.wsz)\0*.wsz;*.zip\0Equaliser presets (*.eqf)\0*.eqf;*.q1\0All files\0*.*\0")
 #define NARROW(x) x
 #define WIDE(x)   L##x
 
@@ -930,8 +930,9 @@ void plat_show_in_folder(const char *path)
     }
 }
 
-int plat_save_file_dialog(char *out, size_t out_size)
+int plat_save_file_dialog(char *out, size_t out_size, int kind)
 {
+    int preset = kind == PLAT_SAVE_PRESET;
     typedef BOOL (WINAPI *SaveFn)(LPOPENFILENAMEW);
     SaveFn save_wide = unicode_os() ? (SaveFn)(void (*)(void))optional("comdlg32.dll", "GetSaveFileNameW") : NULL;
 
@@ -942,10 +943,11 @@ int plat_save_file_dialog(char *out, size_t out_size)
 
         memset(&ofn, 0, sizeof ofn);
         ofn.lStructSize = OPENFILENAME_SIZE_VERSION_400W;
-        ofn.lpstrFilter = L"Playlists (*.m3u8, *.m3u)\0*.m3u8;*.m3u\0All files\0*.*\0";
+        ofn.lpstrFilter = preset ? L"Equaliser presets (*.eqf)\0*.eqf\0All files\0*.*\0"
+                                 : L"Playlists (*.m3u8, *.m3u)\0*.m3u8;*.m3u\0All files\0*.*\0";
         ofn.lpstrFile = wide;
         ofn.nMaxFile = PATH_CHARS;
-        ofn.lpstrDefExt = L"m3u8";
+        ofn.lpstrDefExt = preset ? L"eqf" : L"m3u8";
         ofn.Flags = OFN_OVERWRITEPROMPT | OFN_HIDEREADONLY | OFN_PATHMUSTEXIST;
         if (!save_wide(&ofn))
             return 0;
@@ -956,10 +958,11 @@ int plat_save_file_dialog(char *out, size_t out_size)
 
         memset(&ofn, 0, sizeof ofn);
         ofn.lStructSize = OPENFILENAME_SIZE_VERSION_400A;
-        ofn.lpstrFilter = "Playlists (*.m3u8, *.m3u)\0*.m3u8;*.m3u\0All files\0*.*\0";
+        ofn.lpstrFilter = preset ? "Equaliser presets (*.eqf)\0*.eqf\0All files\0*.*\0"
+                                 : "Playlists (*.m3u8, *.m3u)\0*.m3u8;*.m3u\0All files\0*.*\0";
         ofn.lpstrFile = ansi;
         ofn.nMaxFile = PATH_CHARS;
-        ofn.lpstrDefExt = "m3u8";
+        ofn.lpstrDefExt = preset ? "eqf" : "m3u8";
         ofn.Flags = OFN_OVERWRITEPROMPT | OFN_HIDEREADONLY | OFN_PATHMUSTEXIST;
         if (!GetSaveFileNameA(&ofn))
             return 0;

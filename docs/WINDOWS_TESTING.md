@@ -439,8 +439,16 @@ With eight or more tracks loaded:
 
 ### 4.7 Equaliser and settings
 
-- **E1** ON and AUTO show a small light when on. PRESETS opens the list;
-  choosing "Rock" moves the sliders. The "0" label resets them.
+- **E1** ON and AUTO show a small light when on. PRESETS opens Load, Save
+  and Delete; Load lists the 18 built-in presets, and choosing "Rock" moves
+  the sliders. The "0" label resets them.
+- **E1a** *(added for 1.0.0; needs the user)* Save, "New preset...": type a
+  name with a Cyrillic letter in it; it appears under Load and in
+  `amplitude.q1` next to `amplitude.ini`. Save, "To EQF file...": the
+  dialog offers `.eqf`, and the file it writes loads back through Load,
+  "From EQF file..." (the dialog's file types include "Equaliser presets").
+  If a real Winamp `winamp.q1` or `.eqf` is at hand, it loads with the
+  sliders where Winamp shows them. Delete removes the preset.
 - **E2** Stop the player; Ini has `eq_on`, `eq_auto`, the eleven `eq`
   values, `volume`, `balance`, `shuffle`, `repeat`, `vis_mode`, window
   layout. Restart: everything comes back as it was, windows in the same
@@ -768,7 +776,7 @@ in a drive (C1 to C9, C12, C13), and a Windows 98 machine for C11.
 
 Collected from above, for one sitting: U6 (dialogs, drag and drop), P6
 (sound quality), P7 (no audio device), W3 (second monitor), W5 (link opens),
-L5 (save and open dialogs), S7 (signing out with the player open), U8 (typing other alphabets), K1 (a real skin), N1 to N4 (installer wizard and
+L5 (save and open dialogs), S7 (signing out with the player open), U8 (typing other alphabets), E1a (equaliser presets), K1 (a real skin), N1 to N4 (installer wizard and
 Windows settings), and a general impression of sharpness and size at the
 machine's natural scaling.
 

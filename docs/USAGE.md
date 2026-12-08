@@ -163,7 +163,15 @@ highlighted track or Esc to cancel.
 Click the visualiser to switch between spectrum analyser, oscilloscope and
 off. Tracks follow each other without a gap.
 
-In the equaliser, PRESETS opens a list of ready-made settings. Clicking the
+In the equaliser, PRESETS has three lists, as in Winamp. Load has the
+ready-made settings, then your own, then "From EQF file..." to open a
+preset saved by Winamp or another player. Save has "New preset...", which
+asks for a name, then your own presets, to save over one of them, and
+"To EQF file..." to write the current setting to a file of its own. Delete
+removes one of your own. Loading one of your own or an EQF file sets the
+preamp too. Your presets are kept in `amplitude.q1`, next to the settings
+(below); it is in the format of Winamp's `winamp.q1`, so a copy of that
+file renamed to `amplitude.q1` brings your Winamp presets along. Clicking the
 "0" label left of the sliders resets everything to flat; "+12" and "-12" set
 all bands to the maximum or minimum. With AUTO on, each track that starts
 gets the preset matching its genre tag (Rock, Pop, Classical, Techno, ...);
@@ -175,7 +183,8 @@ docked to the main window move along with it.
 ## Settings
 
 Volume, balance, shuffle, repeat, equaliser, skin, colour, scale, window layout and
-the playlist are saved on exit and restored on the next start:
+the playlist are saved on exit and restored on the next start (your
+equaliser presets, in `amplitude.q1`, as soon as you save one):
 
 - Linux: `$XDG_CONFIG_HOME/amplitude/` (normally `~/.config/amplitude/`)
 - Windows: `%APPDATA%\Amplitude\`, or next to `amplitude.exe` on systems

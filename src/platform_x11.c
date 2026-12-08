@@ -1140,16 +1140,20 @@ void plat_show_in_folder(const char *path)
         waitpid(child, NULL, 0);
 }
 
-int plat_save_file_dialog(char *out, size_t out_size)
+int plat_save_file_dialog(char *out, size_t out_size, int kind)
 {
-    static const char *const commands[] = {
+    static const char *const commands[2][2] = { {
         "zenity --file-selection --save --confirm-overwrite --title='Save playlist' --filename=playlist.m3u8"
         " --file-filter='Playlists (*.m3u8, *.m3u) | *.m3u8 *.m3u' --file-filter='All files | *' 2>/dev/null",
         "kdialog --title 'Save playlist' --getsavefilename ./playlist.m3u8 'Playlists (*.m3u8 *.m3u);;All files (*)' 2>/dev/null",
-    };
+    }, {
+        "zenity --file-selection --save --confirm-overwrite --title='Save preset' --filename=preset.eqf"
+        " --file-filter='Equaliser presets (*.eqf) | *.eqf' --file-filter='All files | *' 2>/dev/null",
+        "kdialog --title 'Save preset' --getsavefilename ./preset.eqf 'Equaliser presets (*.eqf);;All files (*)' 2>/dev/null",
+    } };
     PathBuffer buffer = { out, out_size };
 
-    return run_dialog(commands, 2, copy_path, &buffer) > 0;
+    return run_dialog(commands[kind == PLAT_SAVE_PRESET], 2, copy_path, &buffer) > 0;
 }
 
 int plat_is_dir(const char *path)

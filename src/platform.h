@@ -194,9 +194,10 @@ void plat_open_url(const char *url);
 /* Opens the folder holding a file in the file manager, with the file
  * selected where the system allows it. */
 void plat_show_in_folder(const char *path);
-/* Asks where to save a playlist. Returns 0 if cancelled. The name comes
- * back as typed, so it may lack an extension. */
-int  plat_save_file_dialog(char *out, size_t out_size);
+/* Asks where to save a playlist or an equaliser preset (.eqf). Returns 0
+ * if cancelled. The name comes back as typed, so it may lack an extension. */
+enum { PLAT_SAVE_PLAYLIST, PLAT_SAVE_PRESET };
+int  plat_save_file_dialog(char *out, size_t out_size, int kind);
 
 int  plat_is_dir(const char *path);
 /* Calls `fn` with the full path of every entry in a directory, in no

@@ -551,6 +551,13 @@ the source is to that format.
   main loop (Windows' `WM_ENDSESSION`, the X display gone), the platform
   layer calls `save_all` itself (`plat_on_forced_exit`).
 - **`presets.c`** holds the equaliser presets and maps a genre tag to one.
+  It also reads and writes Winamp's `.eqf` format, in which the user's own
+  presets are kept (`amplitude.q1`, a library like Winamp's `winamp.q1`):
+  a 31-byte header, then per preset a 257-byte name and eleven bytes for
+  the ten bands and the preamp. A byte is the slider's distance from the
+  top, 0 being +12 dB, 31 being 0 dB and 63 being -12 dB (the two halves
+  of the scale differ by a step). Names are written in UTF-8 and read as
+  UTF-8 or else Latin-1, which is how Winamp's usually come.
 - **Platform layer.** `platform.h` documents every function. Points worth
   knowing:
   - Events carry logical window coordinates and real screen coordinates.
@@ -619,7 +626,7 @@ small tracker module, so most inputs are created by the tests themselves.
 | Test | What it covers |
 |---|---|
 | `test_gfx` | coordinate mapping at ten scales (no gaps between touching shapes, even line thickness), clipping of every primitive, text widths, whole-factor blits |
-| `test_data` | settings round trip and bad input, playlist operations (moving the selection among them), M3U (plain, extended, Winamp's code page) and PLS, shuffling, preset and genre matching |
+| `test_data` | settings round trip and bad input, playlist operations (moving the selection among them), M3U (plain, extended, Winamp's code page) and PLS, shuffling, preset and genre matching, Winamp `.eqf` files |
 | `test_tags` | hand-assembled files for ID3v1, ID3v2.2/2.3/2.4, FLAC, Ogg Vorbis, Opus and MP4; text encodings; 1500 corrupted and truncated files; the size of the audio with pictures and tags around it |
 | `test_skin` | the ZIP reader and inflate against known deflate streams, BMP decoding in six pixel formats, `viscolor.txt` and `pledit.txt`, damaged archives and bitmaps |
 | `test_render` | draws every window and the menu at nine scales and checks that every pixel is written and none outside the buffer; hit testing of the controls |
@@ -646,7 +653,7 @@ it with `tests/drive.c`, which sends synthetic X11 key, mouse and
 drag-and-drop events and checks window sizes and positions. Afterwards the
 script inspects the saved `amplitude.ini` and playlist. It covers folder
 adding, docking and group dragging, playlist resizing and multi-select
-removal, the menus, presets, drag and drop, jump to file, single-instance
+removal, the menus, presets (saving, loading and deleting one's own), drag and drop, jump to file, single-instance
 hand-over, restoring everything after a restart, changing size while
 running, stations and CD images. The player is given digital silence, so nothing is heard.
 
@@ -718,7 +725,7 @@ Not implemented:
 
 - Windowshade mode, always on top, unfocused title bars, shaped windows
   (`region.txt`), skin cursors
-- Saving user equaliser presets; WinAmp's per-song AUTO presets
+- WinAmp's per-song AUTO presets
 - ReplayGain, output device selection; output is always 44.1 kHz 16-bit
   stereo
 - WMA, ALAC, WavPack, Musepack, APE, MIDI
