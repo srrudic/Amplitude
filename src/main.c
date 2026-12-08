@@ -2633,22 +2633,58 @@ static void render(void)
             wins[WIN_PL].redraw = 0;
         }
     }
+    /* The two windows that take typing change with it, with the tracks'
+     * titles (jump to file) and with the blink of their cursor: drawn when
+     * one of those differs from what is on screen. */
     if (wins[WIN_JUMP].visible) {
-        JumpModel jump_model;
+        typedef struct {
+            int count, selected, scroll, pressed, cursor_on;
+            unsigned revision;
+            char query[QUERY_MAX];
+        } JumpShown;
+        static JumpShown shown;
+        JumpShown now;
+        uint32_t ticks = plat_ticks_ms();
 
-        jump_model.query = jump_query;
-        jump_model.matches = jump_matches;
-        jump_model.match_count = jump_count;
-        jump_model.selected = jump_selected;
-        jump_model.scroll = jump_scroll;
-        jump_model.pressed = pressed;
-        jump_model.ticks = plat_ticks_ms();
-        jump_draw(wins[WIN_JUMP].fb, scale, &jump_model);
-        plat_window_present(wins[WIN_JUMP].plat, wins[WIN_JUMP].fb);
+        memset(&now, 0, sizeof now);
+        now.count = jump_count;
+        now.selected = jump_selected;
+        now.scroll = jump_scroll;
+        now.pressed = pressed;
+        now.cursor_on = ticks / UI_BLINK_MS % 2 == 0;
+        now.revision = playlist_revision();
+        snprintf(now.query, sizeof now.query, "%s", jump_query);
+        if (wins[WIN_JUMP].redraw || memcmp(&now, &shown, sizeof now) != 0) {
+            JumpModel jump_model;
+
+            jump_model.query = jump_query;
+            jump_model.matches = jump_matches;
+            jump_model.match_count = jump_count;
+            jump_model.selected = jump_selected;
+            jump_model.scroll = jump_scroll;
+            jump_model.pressed = pressed;
+            jump_model.ticks = ticks;
+            jump_draw(wins[WIN_JUMP].fb, scale, &jump_model);
+            plat_window_present(wins[WIN_JUMP].plat, wins[WIN_JUMP].fb);
+            shown = now;
+            wins[WIN_JUMP].redraw = 0;
+        }
     }
     if (wins[WIN_URL].visible) {
-        url_draw(wins[WIN_URL].fb, scale, url_text, pressed, plat_ticks_ms());
-        plat_window_present(wins[WIN_URL].plat, wins[WIN_URL].fb);
+        static char shown_text[sizeof url_text];
+        static int shown_pressed, shown_cursor;
+        uint32_t ticks = plat_ticks_ms();
+        int cursor_on = ticks / UI_BLINK_MS % 2 == 0;
+
+        if (wins[WIN_URL].redraw || pressed != shown_pressed || cursor_on != shown_cursor ||
+            strcmp(url_text, shown_text) != 0) {
+            url_draw(wins[WIN_URL].fb, scale, url_text, pressed, ticks);
+            plat_window_present(wins[WIN_URL].plat, wins[WIN_URL].fb);
+            snprintf(shown_text, sizeof shown_text, "%s", url_text);
+            shown_pressed = pressed;
+            shown_cursor = cursor_on;
+            wins[WIN_URL].redraw = 0;
+        }
     }
     /* About changes only with its close button, and its logo is slow to
      * draw (too slow for every frame on a Pentium II). */
