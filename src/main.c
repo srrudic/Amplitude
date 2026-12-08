@@ -569,7 +569,7 @@ static void track_started(int index)
             cd_names_request(device, cd_names_on);
     }
     else if (length > 0)
-        track_kbps = (int)((double)file_size(track->path) * 8.0 / length / 1000.0 + 0.5);
+        track_kbps = (int)((double)tags_audio_bytes(track->path) * 8.0 / length / 1000.0 + 0.5);
     scroll_into_view(index);
     queue_dirty = 1;
     apply_auto_preset();
@@ -1849,7 +1849,7 @@ static void show_info(int index)
     if (!kbps && is_cd)
         kbps = CD_RATE * 2 * 16 / 1000;
     else if (!kbps && size > 0 && length > 0)
-        kbps = (int)((double)size * 8.0 / length / 1000.0 + 0.5);
+        kbps = (int)((double)tags_audio_bytes(track->path) * 8.0 / length / 1000.0 + 0.5);
 
     memset(&info_model, 0, sizeof info_model);
     info_model.separator_after = 1;

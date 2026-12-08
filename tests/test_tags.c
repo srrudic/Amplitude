@@ -371,9 +371,91 @@ static void test_fuzz(void)
     }
 }
 
-int main(void)
+/* Reads a sample file whole. */
+static size_t load(const char *media, const char *name, unsigned char *out, size_t max)
+{
+    char path[512];
+    size_t size;
+    FILE *f;
+
+    snprintf(path, sizeof path, "%s/%s", media, name);
+    f = fopen(path, "rb");
+    size = f ? fread(out, 1, max, f) : 0;
+    if (f)
+        fclose(f);
+    CHECK(size > 0 && size < max);
+    return size;
+}
+
+/* The size of the audio, for the bitrate: what tags and pictures around it
+ * add is left out. MP3 and FLAC are built here around the sample audio,
+ * with a 100 kB picture; the expected sizes of the other samples come
+ * from walking their structure by hand. */
+static void test_audio_bytes(const char *media)
+{
+    static unsigned char data[20000], picture[100000];
+    const char *path = test_path("pictured");
+    Bytes b = { NULL, 0, 0 };
+    size_t size;
+    char name[512];
+
+    /* MP3: ID3v2 with the picture (and 12 bytes of audio id3_save puts
+     * after it), the audio, an APEv2 tag (footer only) and an ID3v1 tag.
+     * sfx.mp3's own ID3v2 tag is 45 bytes. */
+    size = load(media, "sfx.mp3", data, sizeof data);
+    {
+        Bytes frames = { NULL, 0, 0 };
+
+        id3_frame(&frames, 3, "APIC", picture, sizeof picture);
+        id3_save(path, 3, &frames, NULL);
+    }
+    {
+        FILE *f = fopen(path, "ab");
+        unsigned char ape[32] = "APETAGEX";
+        static const unsigned char v1[128] = "TAG";
+
+        ape[8] = 0xD0;          /* version 2000 */
+        ape[9] = 0x07;
+        ape[12] = 32 + 20;      /* the items and this footer */
+        CHECK(f != NULL);
+        if (f) {
+            fwrite(data + 45, 1, size - 45, f);
+            fwrite("0123456789abcdefghij", 1, 20, f);       /* the APE items */
+            fwrite(ape, 1, 32, f);
+            fwrite(v1, 1, 128, f);
+            fclose(f);
+        }
+    }
+    CHECK_INT(tags_audio_bytes(path), 12 + size - 45);
+
+    /* FLAC: a PICTURE block put after STREAMINFO. */
+    size = load(media, "sfx.flac", data, sizeof data);
+    bytes_add(&b, data, 4 + 4 + 34);        /* "fLaC", STREAMINFO (not the last block) */
+    bytes_u8(&b, 6);                         /* PICTURE */
+    bytes_u8(&b, (unsigned)(sizeof picture >> 16));
+    bytes_u8(&b, (unsigned)(sizeof picture >> 8 & 0xFF));
+    bytes_u8(&b, (unsigned)(sizeof picture & 0xFF));
+    bytes_add(&b, picture, sizeof picture);
+    bytes_add(&b, data + 42, size - 42);
+    bytes_save(&b, path);
+    CHECK_INT(tags_audio_bytes(path), 4835);
+
+    /* The samples as they are. */
+    snprintf(name, sizeof name, "%s/sfx-opus.ogg", media);
+    CHECK_INT(tags_audio_bytes(name), 3106);
+    snprintf(name, sizeof name, "%s/sfx-vorbis.ogg", media);
+    CHECK_INT(tags_audio_bytes(name), 509);
+    snprintf(name, sizeof name, "%s/sfx-aac.mp4", media);
+    CHECK_INT(tags_audio_bytes(name), 2008);
+    snprintf(name, sizeof name, "%s/sfx.mp3", media);
+    CHECK_INT(tags_audio_bytes(name), 3168);
+    CHECK_INT(tags_audio_bytes(test_path("missing.mp3")), -1);
+}
+
+int main(int argc, char **argv)
 {
     test_begin("tags");
+    test_audio_bytes(argc > 1 ? argv[1] : "tests/media");
     test_id3();
     test_vorbis_comments();
     test_mp4();

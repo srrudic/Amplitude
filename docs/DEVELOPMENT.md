@@ -232,7 +232,7 @@ Rules that keep this manageable:
     src/ui_menu.c         popup menus
     src/ui_jump.c         jump-to-file window
     src/playlist.c        track list; M3U and PLS loading, extended M3U saving
-    src/tags.c            artist/title tag reading
+    src/tags.c            artist/title tag reading; the size of the audio, for the bitrate
     src/config.c          saved settings
     src/presets.c         equaliser presets and genre matching
     src/theme.c           the built-in skin's colours, derived from one
@@ -615,7 +615,7 @@ small tracker module, so most inputs are created by the tests themselves.
 |---|---|
 | `test_gfx` | coordinate mapping at ten scales (no gaps between touching shapes, even line thickness), clipping of every primitive, text widths, whole-factor blits |
 | `test_data` | settings round trip and bad input, playlist operations (moving the selection among them), M3U (plain, extended, Winamp's code page) and PLS, shuffling, preset and genre matching |
-| `test_tags` | hand-assembled files for ID3v1, ID3v2.2/2.3/2.4, FLAC, Ogg Vorbis, Opus and MP4; text encodings; 1500 corrupted and truncated files |
+| `test_tags` | hand-assembled files for ID3v1, ID3v2.2/2.3/2.4, FLAC, Ogg Vorbis, Opus and MP4; text encodings; 1500 corrupted and truncated files; the size of the audio with pictures and tags around it |
 | `test_skin` | the ZIP reader and inflate against known deflate streams, BMP decoding in six pixel formats, `viscolor.txt` and `pledit.txt`, damaged archives and bitmaps |
 | `test_render` | draws every window and the menu at nine scales and checks that every pixel is written and none outside the buffer; hit testing of the controls |
 | `test_codecs` | Opus, Vorbis, AAC (MP4 and ADTS) and module decoding: format, length, full decode, seeking; rejection of junk; gapless trimming of AAC (edit list, iTunSMPB, seeking) and of Vorbis and Opus |
@@ -728,7 +728,6 @@ Known limitations:
   an edit list nor iTunSMPB, and raw `.aac` files (which have no place to
   say) keep their encoder delay and padding, so changes between them can
   have a few milliseconds of silence.
-- The displayed bitrate is file size divided by length.
 - Long MP3s are slow to open because the length is found by scanning.
   The next track is opened in the background, so this shows only when a
   track is chosen.

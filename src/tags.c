@@ -409,6 +409,94 @@ static void read_all(const char *path, Tags *tags)
     fclose(f);
 }
 
+/* --- The size of the audio ---------------------------------------------------- */
+
+/* FLAC: the metadata blocks after "fLaC". */
+static long flac_metadata_bytes(FILE *f, long pos)
+{
+    unsigned char header[4];
+    long start = pos;
+
+    pos += 4;
+    while (read_at(f, pos, header, 4)) {
+        pos += 4 + (long)(be32(header) & 0xFFFFFF);
+        if (header[0] & 0x80)
+            break;      /* last block */
+    }
+    return pos - start;
+}
+
+/* Ogg: the header pages, which come before any page with audio on it and
+ * have a granule position of 0. */
+static long ogg_header_bytes(FILE *f)
+{
+    unsigned char header[27], lacing[255];
+    long pos = 0;
+    int i;
+
+    while (read_at(f, pos, header, 27) && memcmp(header, "OggS", 4) == 0 && be32(header + 6) == 0 &&
+           be32(header + 10) == 0 && fread(lacing, 1, header[26], f) == header[26]) {
+        pos += 27 + header[26];
+        for (i = 0; i < header[26]; i++)
+            pos += lacing[i];
+    }
+    return pos;
+}
+
+/* MP4: the "mdat" boxes are the audio; the rest (cover art in "moov"
+ * among it) is not. */
+static long mp4_audio_bytes(FILE *f, long file_end)
+{
+    long pos = 0, total = 0;
+
+    for (;;) {
+        long start = pos, end = file_end;
+
+        if (!mp4_find(f, &start, &end, "mdat"))
+            return total;
+        total += end - start;
+        pos = end;
+    }
+}
+
+long tags_audio_bytes(const char *path)
+{
+    unsigned char magic[8], tail[32];
+    Tags none;
+    char unused[4];
+    FILE *f = plat_fopen(path, "rb");
+    long size, start;
+
+    if (!f)
+        return -1;
+    if (fseek(f, 0, SEEK_END) != 0 || (size = ftell(f)) < 0) {
+        fclose(f);
+        return -1;
+    }
+    memset(&none, 0, sizeof none);
+    none.artist = none.title = unused;
+    none.artist_size = none.title_size = sizeof unused;
+    start = id3v2_read(f, &none);
+    memset(magic, 0, sizeof magic);
+    if (read_at(f, start, magic, sizeof magic) && memcmp(magic + 4, "ftyp", 4) == 0) {
+        size = mp4_audio_bytes(f, size);
+        fclose(f);
+        return size;
+    }
+    /* At the end: an ID3v1 tag, and an APEv2 tag before it or in its place
+     * (its footer gives its size, less the header it may have). */
+    if (size - start >= 128 && read_at(f, size - 128, tail, 3) && memcmp(tail, "TAG", 3) == 0)
+        size -= 128;
+    if (size - start >= 32 && read_at(f, size - 32, tail, 32) && memcmp(tail, "APETAGEX", 8) == 0)
+        size -= (long)le32(tail + 12) + (tail[23] & 0x80 ? 32 : 0);
+    if (memcmp(magic, "fLaC", 4) == 0)
+        start += flac_metadata_bytes(f, start);
+    else if (memcmp(magic, "OggS", 4) == 0)
+        start = ogg_header_bytes(f);
+    fclose(f);
+    return size > start ? size - start : 0;
+}
+
 int tags_read(const char *path, char *artist, size_t artist_size, char *title, size_t title_size)
 {
     Tags tags = { artist, title, artist_size, title_size, "" };

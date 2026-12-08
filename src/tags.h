@@ -19,5 +19,10 @@ int tags_read(const char *path, char *artist, size_t artist_size, char *title, s
 /* The genre as written in the file: a name, or an old-style number such as
  * "(17)". Empty if there is none. */
 void tags_read_genre(const char *path, char *genre, size_t genre_size);
+/* The size of the audio in a file: the file less its tags and metadata
+ * (ID3, APE, FLAC metadata blocks, Ogg header pages, everything in an MP4
+ * but its audio), where pictures can add megabytes. For the bitrate.
+ * -1 if the file cannot be read. */
+long tags_audio_bytes(const char *path);
 
 #endif
