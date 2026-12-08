@@ -16,24 +16,20 @@ SetCompressor /SOLID lzma
 RequestExecutionLevel admin     ; writes to Program Files and the all-users Start menu
 
 !include "MUI2.nsh"
-!include "x64.nsh"
+!include "LogicLib.nsh"
 
-; Sets $Windows64 to 1 on 64-bit Windows and to 0 elsewhere. ${RunningX64}
-; is not asked on its own: it calls IsWow64Process2 and IsWow64Process,
-; which Windows 95, 98, Me, NT 4 and 2000 do not have, and there its answer
-; cannot be trusted (on Windows 95 it let the 64-bit installer through). No
-; Windows without IsWow64Process came in a 64-bit edition, so where the
-; function is missing the answer is "no" without asking.
+; Sets $Windows64 to 1 on 64-bit Windows and to 0 elsewhere. The installer
+; is a 32-bit program, and 64-bit Windows gives every 32-bit program
+; PROCESSOR_ARCHITEW6432. ${RunningX64} is not used: it needs the System
+; plugin, which needs msvcrt.dll, so on plain Windows 95 it fails silently
+; and its answer is garbage.
 Var Windows64
 !macro CHECK_64BIT_WINDOWS
-    System::Call 'kernel32::GetModuleHandleA(m "kernel32.dll")p.s'
-    System::Call 'kernel32::GetProcAddress(ps, m "IsWow64Process")p.s'
-    Pop $Windows64
-    ${If} $Windows64 != "0"
-    ${AndIf} ${RunningX64}
-        StrCpy $Windows64 1
-    ${Else}
+    ReadEnvStr $Windows64 PROCESSOR_ARCHITEW6432
+    ${If} $Windows64 == ""
         StrCpy $Windows64 0
+    ${Else}
+        StrCpy $Windows64 1
     ${EndIf}
 !macroend
 
