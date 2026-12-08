@@ -78,6 +78,10 @@ In the playlist window: Up/Down move the selection, Enter plays it, Delete
 removes the selected tracks, a double click plays a track and the mouse
 wheel scrolls. Ctrl+click toggles a track, Shift+click selects a range and
 Ctrl+A selects everything. Drag the bottom right corner to resize.
+To reorder, drag the selected tracks up or down (past the top or bottom,
+the list scrolls), or press Alt+Up/Alt+Down to move them a row at a time;
+they keep their order and the gaps between them, and what is playing
+plays on.
 The ADD button offers "Add files..." (several can be picked at once) and
 "Add folder...", which adds every audio file in the folder and all its
 subfolders, in name order.

@@ -212,7 +212,8 @@ static int translate_key(WPARAM vk)
 
 static int current_mods(void)
 {
-    return (GetKeyState(VK_SHIFT) < 0 ? PMOD_SHIFT : 0) | (GetKeyState(VK_CONTROL) < 0 ? PMOD_CTRL : 0);
+    return (GetKeyState(VK_SHIFT) < 0 ? PMOD_SHIFT : 0) | (GetKeyState(VK_CONTROL) < 0 ? PMOD_CTRL : 0) |
+           (GetKeyState(VK_MENU) < 0 ? PMOD_ALT : 0);
 }
 
 static void fill_mouse(PlatEvent *ev, PlatWindow *win, LPARAM lparam)
@@ -333,6 +334,12 @@ static LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lpar
         ev.wheel = (short)HIWORD(wparam) > 0 ? 1 : -1;
         push_event(&ev);
         return 0;
+    case WM_SYSKEYDOWN:
+        /* A key with Alt held. Only Alt+Up and Alt+Down are ours (moving
+         * tracks); the rest, Alt+F4 among them, are the system's. */
+        if (wparam != VK_UP && wparam != VK_DOWN)
+            break;
+        /* fall through */
     case WM_KEYDOWN:
         ev.key = translate_key(wparam);
         ev.mods = current_mods();

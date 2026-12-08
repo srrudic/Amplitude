@@ -712,7 +712,8 @@ static void queue_text(PlatWindow *win, XKeyEvent *xkey)
 
 static int translate_mods(unsigned state)
 {
-    return (state & ShiftMask ? PMOD_SHIFT : 0) | (state & ControlMask ? PMOD_CTRL : 0);
+    return (state & ShiftMask ? PMOD_SHIFT : 0) | (state & ControlMask ? PMOD_CTRL : 0) |
+           (state & Mod1Mask ? PMOD_ALT : 0);
 }
 
 int plat_poll_event(PlatEvent *ev)

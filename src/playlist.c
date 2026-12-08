@@ -286,6 +286,48 @@ static int apply_order(const int *order, int follow)
     return result;
 }
 
+int playlist_move_selected(int delta, int *follow, int follow_count)
+{
+    int first = -1, last = -1, i, j, *order;
+
+    for (i = 0; i < count; i++)
+        if (tracks[i].selected) {
+            if (first < 0)
+                first = i;
+            last = i;
+        }
+    if (first < 0)
+        return 0;
+    if (delta < -first)
+        delta = -first;
+    if (delta > count - 1 - last)
+        delta = count - 1 - last;
+    order = delta ? malloc(sizeof *order * (size_t)count * 2) : NULL;
+    if (!order)
+        return 0;
+    /* The selected tracks take their new places; the others fill the
+     * places left, in their order. */
+    for (i = 0; i < count; i++)
+        order[i] = -1;
+    for (i = first; i <= last; i++)
+        if (tracks[i].selected)
+            order[i + delta] = i;
+    for (i = 0, j = 0; i < count; i++)
+        if (!tracks[i].selected) {
+            while (order[j] >= 0)
+                j++;
+            order[j] = i;
+        }
+    for (i = 0; i < count; i++)         /* where each track goes */
+        order[count + order[i]] = i;
+    for (i = 0; i < follow_count; i++)
+        if (follow[i] >= 0 && follow[i] < count)
+            follow[i] = order[count + follow[i]];
+    apply_order(order, -1);
+    free(order);
+    return delta;
+}
+
 static int *identity_order(void)
 {
     int *order = malloc(sizeof *order * (count ? count : 1)), i;

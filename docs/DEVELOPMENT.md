@@ -197,7 +197,7 @@ Rules that keep this manageable:
 | `skin_default.c` | 720 | the built-in skin as drawing code |
 | `ui.c` | 660 | main window |
 | `gfx.c` | 630 | drawing primitives, font selection, scaled blit |
-| `playlist.c` | 620 | track list, playlist files |
+| `playlist.c` | 690 | track list, playlist files |
 | `skin.c`, `zip.c` | 560, 370 | `.wsz` loading: ZIP, inflate, BMP |
 | `cdnames.c` | 540 | CD track names: CD-Text, MusicBrainz, gnudb |
 | `mpris.c`, `smtc.c` | 440, 310 | the desktop's media controls |
@@ -456,7 +456,11 @@ the source is to that format.
   extended M3U: each path follows an `#EXTINF` line with the title and
   length, so a list read back needs no tags read. Since a file's tags may
   have changed since, `playlist_reread_title` takes the title from them
-  again when the track starts.
+  again when the track starts. Sorting, reversing, shuffling and moving
+  the selection (`playlist_move_selected`, for dragging and Alt+Up/Down)
+  all go through `apply_order`; each says where the tracks main.c keeps
+  an eye on (the one playing, the cursor, the play history) ended up, and
+  a track's place in the play queue is kept in the track itself.
 - **`stream.c`** fetches audio over HTTP: internet radio and files on web
   servers. `stream_open` starts a thread that connects, follows redirects
   and station playlist files, strips the stations' in-band metadata ("ICY")
@@ -606,7 +610,7 @@ small tracker module, so most inputs are created by the tests themselves.
 | Test | What it covers |
 |---|---|
 | `test_gfx` | coordinate mapping at ten scales (no gaps between touching shapes, even line thickness), clipping of every primitive, text widths, whole-factor blits |
-| `test_data` | settings round trip and bad input, playlist operations, M3U (plain, extended, Winamp's code page) and PLS, shuffling, preset and genre matching |
+| `test_data` | settings round trip and bad input, playlist operations (moving the selection among them), M3U (plain, extended, Winamp's code page) and PLS, shuffling, preset and genre matching |
 | `test_tags` | hand-assembled files for ID3v1, ID3v2.2/2.3/2.4, FLAC, Ogg Vorbis, Opus and MP4; text encodings; 1500 corrupted and truncated files |
 | `test_skin` | the ZIP reader and inflate against known deflate streams, BMP decoding in six pixel formats, `viscolor.txt` and `pledit.txt`, damaged archives and bitmaps |
 | `test_render` | draws every window and the menu at nine scales and checks that every pixel is written and none outside the buffer; hit testing of the controls |
@@ -705,7 +709,6 @@ Not implemented:
 
 - Windowshade mode, always on top, unfocused title bars, shaped windows
   (`region.txt`), skin cursors
-- Playlist: drag to reorder
 - Saving user equaliser presets; WinAmp's per-song AUTO presets
 - ReplayGain, output device selection; output is always 44.1 kHz 16-bit
   stereo

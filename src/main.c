@@ -118,6 +118,10 @@ static float eq_sliders[EQ_SLIDERS];    /* -1 .. 1 */
 static int pl_cursor = -1, pl_anchor = -1, pl_scroll;
 static int click_row = -1;
 static uint32_t click_ticks;
+/* Dragging tracks in the playlist: the row of the track held, or -1; and a
+ * track of a bigger selection that was pressed, to be selected alone on
+ * release if it was not dragged after all (or -1). */
+static int pl_drag_row = -1, pl_select_on_release = -1;
 
 /* Jump to file */
 static char jump_query[QUERY_MAX];
@@ -800,6 +804,37 @@ static void reorder(int command)
         scroll_into_view(track_index);
     }
     queue_dirty = 1;
+}
+
+/* Moves the selected tracks `delta` rows; the track being played keeps
+ * playing, and the play history keeps up. Returns how far they moved. */
+static int move_selected(int delta)
+{
+    int keep[5 + HISTORY_MAX], i, moved;
+
+    forget_queued();
+    keep[0] = track_index;
+    keep[1] = queued_index;     /* still set if a hand-over waits to be noticed */
+    keep[2] = last_started;
+    keep[3] = pl_cursor;
+    keep[4] = pl_anchor;
+    for (i = 0; i < history_count; i++)
+        keep[5 + i] = history[i];
+    moved = playlist_move_selected(delta, keep, 5 + history_count);
+    if (!moved)
+        return 0;
+    track_index = keep[0];
+    queued_index = keep[1];
+    last_started = keep[2];
+    pl_cursor = keep[3];
+    pl_anchor = keep[4];
+    for (i = 0; i < history_count; i++)
+        history[i] = keep[5 + i];
+    click_row = -1;
+    if (track_loaded)
+        show_title();       /* it shows the track's number */
+    queue_dirty = 1;
+    return moved;
 }
 
 static void set_volume(float v)
@@ -2207,8 +2242,15 @@ static void handle_key(int win, int key, int mods)
 {
     if (win == WIN_PL) {
         switch (key) {
-        case PK_UP:     select_track(pl_cursor - 1); return;
-        case PK_DOWN:   select_track(pl_cursor + 1); return;
+        case PK_UP:
+        case PK_DOWN:
+            if (mods & PMOD_ALT) {      /* moves the selected tracks */
+                if (move_selected(key == PK_UP ? -1 : 1))
+                    scroll_into_view(pl_cursor);
+            } else {
+                select_track(pl_cursor + (key == PK_UP ? -1 : 1));
+            }
+            return;
         case PK_ENTER:  play_track(pl_cursor); return;
         case PK_DELETE: remove_selected(0); return;
         case 'Q':       queue_selected(); return;
@@ -2289,6 +2331,20 @@ static void track_mouse(const PlatEvent *ev)
         break;
     case UI_PL_SCROLL:
         pl_scroll = pl_scroll_at(ev->y, playlist_count());
+        break;
+    case UI_PL_LIST:
+        /* Dragging tracks: they follow the pointer a row at a time, and
+         * the list scrolls when it goes past the top or bottom. */
+        if (pl_drag_row >= 0) {
+            int target = CLAMP(pl_scroll + pl_row_at(ev->y), 0, playlist_count() - 1);
+            int moved = target != pl_drag_row ? move_selected(target - pl_drag_row) : 0;
+
+            if (moved) {
+                pl_drag_row += moved;
+                pl_select_on_release = -1;
+                scroll_into_view(target);
+            }
+        }
         break;
     case UI_PL_RESIZE:
         resize_playlist(resize_start_w + round_to_step(to_logical(ev->sx - drag_sx), PL_STEP_W),
@@ -2454,7 +2510,21 @@ static void handle_event(const PlatEvent *ev)
             pressed == UI_INFO_TITLEBAR) {
             begin_drag(win, ev);
         } else if (pressed == UI_PL_LIST) {
-            click_playlist_row(pl_scroll + pl_row_at(ev->y), ev->mods);
+            int row = pl_scroll + pl_row_at(ev->y), selected = 0, i;
+            const Track *track = playlist_get(row);
+
+            for (i = 0; track && track->selected && i < playlist_count() && selected < 2; i++)
+                selected += playlist_get(i)->selected;
+            if (selected > 1 && !(ev->mods & (PMOD_CTRL | PMOD_SHIFT))) {
+                /* Pressed in a selection of several: it may be dragged
+                 * as a whole, so it stays until the button is let go. */
+                pl_cursor = pl_select_on_release = row;
+                click_ticks = plat_ticks_ms();
+            } else {
+                click_playlist_row(row, ev->mods);
+            }
+            track = playlist_get(row);
+            pl_drag_row = track && track->selected ? row : -1;
         } else if (pressed == UI_PL_RESIZE) {
             drag_sx = ev->sx;
             drag_sy = ev->sy;
@@ -2489,6 +2559,11 @@ static void handle_event(const PlatEvent *ev)
         }
         if (ev->button != 1)
             break;
+        if (pressed == UI_PL_LIST && pl_select_on_release >= 0) {
+            playlist_select_range(pl_select_on_release, pl_select_on_release);
+            pl_anchor = click_row = pl_select_on_release;   /* a double click can follow */
+        }
+        pl_drag_row = pl_select_on_release = -1;
         if (pressed == UI_SEEK)
             audio_seek(seek_drag * audio_length());
         else if (pressed && pressed == hit_test(win, ev->x, ev->y, &slider))

@@ -56,6 +56,7 @@ enum {
 /* PlatEvent.mods */
 #define PMOD_SHIFT 1
 #define PMOD_CTRL  2
+#define PMOD_ALT   4
 
 /* PlatEvent.flags for PEV_FILE */
 #define PFILE_FIRST   1     /* first file of a batch */

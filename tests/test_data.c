@@ -96,6 +96,59 @@ static const char *command_in(const char *dir, const char *command)
     return line;
 }
 
+/* The playlist's tracks by the first letter of their titles: "abcdef". */
+static const char *letters(void)
+{
+    static char text[64];
+    int i;
+
+    for (i = 0; i < playlist_count() && i < 63; i++)
+        text[i] = playlist_get(i)->title[0];
+    text[i] = '\0';
+    return text;
+}
+
+/* Moving the selected tracks: together, gaps and all, no further than the
+ * list goes, with the tracks being kept an eye on followed, and their
+ * selection and place in the play queue going with them. */
+static void test_move(void)
+{
+    int follow[3], i;
+
+    for (i = 0; i < 6; i++) {
+        char path[32];
+
+        snprintf(path, sizeof path, "/music/%c.mp3", 'a' + i);
+        playlist_add(path);
+    }
+    follow[0] = 0;
+    follow[1] = 3;
+    follow[2] = 4;
+    CHECK_INT(playlist_move_selected(1, follow, 3), 0);    /* nothing selected */
+    CHECK_STR(letters(), "abcdef");
+
+    playlist_select(1, 1);
+    playlist_select(3, 1);
+    playlist_queue_toggle(4);                               /* "e" is to play next */
+    CHECK_INT(playlist_move_selected(1, follow, 3), 1);
+    CHECK_STR(letters(), "acbedf");
+    CHECK_INT(follow[0], 0);
+    CHECK_INT(follow[1], 4);                                /* "d" */
+    CHECK_INT(follow[2], 3);                                /* "e" */
+    CHECK(playlist_get(2)->selected && playlist_get(4)->selected && !playlist_get(3)->selected);
+    CHECK_INT(playlist_queue_head(), 3);                    /* still "e" */
+
+    CHECK_INT(playlist_move_selected(5, follow, 3), 1);    /* only as far as the end */
+    CHECK_STR(letters(), "acebfd");
+    CHECK_INT(playlist_move_selected(1, NULL, 0), 0);
+    CHECK_STR(letters(), "acebfd");
+    CHECK_INT(playlist_move_selected(-10, follow, 3), -3); /* only as far as the top */
+    CHECK_STR(letters(), "badcef");
+    CHECK_INT(follow[1], 2);
+    CHECK_INT(playlist_queue_head(), 4);
+    playlist_free();
+}
+
 static void test_playlist(void)
 {
     const char *list = test_path("list.m3u"), *copy = test_path("copy.m3u");
@@ -420,6 +473,7 @@ int main(void)
     test_theme();
     test_config_round_trip();
     test_config_tolerates_bad_input();
+    test_move();
     test_playlist();
     test_presets();
     return test_end();

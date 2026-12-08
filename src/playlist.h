@@ -52,6 +52,11 @@ enum { PLAYLIST_BY_TITLE, PLAYLIST_BY_FILENAME, PLAYLIST_BY_PATH };
 int          playlist_sort(int by, int follow);
 int          playlist_reverse(int follow);
 int          playlist_randomize(int follow);
+/* Moves the selected tracks `delta` places (up if negative) together, in
+ * their order and with the gaps between them, as far as the list allows.
+ * `follow` holds indexes of tracks to keep an eye on (-1 for none), which
+ * are changed to where those tracks end up. Returns how far they moved. */
+int          playlist_move_selected(int delta, int *follow, int follow_count);
 
 /* Random numbers for shuffling: 0 to n - 1 (n > 0), spread evenly however
  * long the list. (The C library's rand() stops at 32767 on Windows.) */

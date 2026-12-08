@@ -68,7 +68,10 @@ int pl_visible_rows(void)
 
 int pl_row_at(int y)
 {
-    return (y - LIST_Y - 2) / ROW_H;
+    int below_top = y - LIST_Y - 2;
+
+    /* Above the list (a track dragged there) is row -1 and so on. */
+    return below_top >= 0 ? below_top / ROW_H : (below_top - ROW_H + 1) / ROW_H;
 }
 
 int pl_hit(const Skin *skin, int x, int y)

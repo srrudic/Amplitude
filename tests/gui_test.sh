@@ -172,6 +172,24 @@ quit
 ok "playback moved past the broken file to the last track" setting "track=2"
 ok "all three are still in the list" sh -c "[ \$(grep -vc '^#' '$XDG_CONFIG_HOME/amplitude/amplitude.m3u8') -eq 3 ]"
 
+echo "--- moving tracks: Alt+Up/Down, and dragging a selection"
+# Fresh settings; four tracks, the first one playing. Rows as above (row n
+# at y = 21 + 10 * n); Alt is the X modifier 8, Shift 1.
+export XDG_CONFIG_HOME="$WORK/config-move"
+INI="$XDG_CONFIG_HOME/amplitude/amplitude.ini"
+mkdir -p "$WORK/move"
+for name in 1 2 3 4; do "$MKWAV" "$WORK/move/$name.wav" 30 440 0; done
+start --scale 1 "$WORK/move"
+drive click 2 100 21 0  key 2 Down 8  key 2 Down 8          # 1 down twice: 2 3 1 4
+drive click 2 100 21 0  click 2 100 31 1                    # select 2 and 3
+drive drag 2 100 31 0 20                                    # held by 3, two rows down: 1 4 2 3
+drive click 2 100 51 0  key 2 Up 8                          # a click in the selection takes 3 alone: 1 4 3 2
+drive click 2 100 21 0  key 2 Down 8                        # 1, playing, down: 4 1 3 2
+quit
+ok "the tracks are in the order they were moved to" \
+    sh -c "[ \"\$(grep -v '^#' '$XDG_CONFIG_HOME/amplitude/amplitude.m3u8' | sed 's|.*/||' | tr '\n' ' ')\" = '4.wav 1.wav 3.wav 2.wav ' ]"
+ok "the playing track was followed" setting "track=1"
+
 echo "--- a queued track plays next, ahead of list order"
 export XDG_CONFIG_HOME="$WORK/config-queue"
 INI="$XDG_CONFIG_HOME/amplitude/amplitude.ini"
