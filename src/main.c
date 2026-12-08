@@ -2666,9 +2666,17 @@ static void render(void)
         url_draw(wins[WIN_URL].fb, scale, url_text, pressed, plat_ticks_ms());
         plat_window_present(wins[WIN_URL].plat, wins[WIN_URL].fb);
     }
+    /* About changes only with its close button, and its logo is slow to
+     * draw (too slow for every frame on a Pentium II). */
     if (wins[WIN_ABOUT].visible) {
-        about_draw(wins[WIN_ABOUT].fb, scale, pressed);
-        plat_window_present(wins[WIN_ABOUT].plat, wins[WIN_ABOUT].fb);
+        static int shown_pressed;
+
+        if (wins[WIN_ABOUT].redraw || pressed != shown_pressed) {
+            about_draw(wins[WIN_ABOUT].fb, scale, pressed);
+            plat_window_present(wins[WIN_ABOUT].plat, wins[WIN_ABOUT].fb);
+            shown_pressed = pressed;
+            wins[WIN_ABOUT].redraw = 0;
+        }
     }
     if (wins[WIN_INFO].visible) {
         info_draw(wins[WIN_INFO].fb, scale, &info_model, pressed);
