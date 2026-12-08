@@ -246,6 +246,18 @@ static const struct { UINT vk; int command; int key; } media_keys[] = {
 
 static void (*forced_exit_save)(void);
 
+/* On NT the windows are Unicode windows, so that typed characters arrive
+ * as UTF-16 whatever the system's code page (an ANSI window gets "?" for
+ * any it lacks); Windows 9x keeps the ANSI ones. The W functions are found
+ * at run time, being stubs on 9x. See register_class(). */
+typedef LRESULT (WINAPI *DefWindowProcFn)(HWND, UINT, WPARAM, LPARAM);
+typedef BOOL (WINAPI *PeekMessageFn)(LPMSG, HWND, UINT, UINT, UINT);
+typedef LRESULT (WINAPI *DispatchMessageFn)(const MSG *);
+static DefWindowProcFn def_window_proc = DefWindowProcA;
+static PeekMessageFn peek_message = PeekMessageA;
+static DispatchMessageFn dispatch_message = DispatchMessageA;
+static int unicode_windows;
+
 void plat_on_forced_exit(void (*save)(void))
 {
     forced_exit_save = save;
@@ -259,7 +271,7 @@ static LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lpar
     memset(&ev, 0, sizeof ev);
     ev.win = win;
     if (!win)
-        return DefWindowProcA(hwnd, msg, wparam, lparam);
+        return def_window_proc(hwnd, msg, wparam, lparam);
 
     switch (msg) {
     case WM_CLOSE:
@@ -367,14 +379,37 @@ static LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lpar
          * but only if the system gets to see it. */
         break;
     case WM_CHAR: {
-        /* A typed character in the ANSI code page; reported as UTF-8. */
+        /* A typed character, reported as UTF-8: in UTF-16 on a Unicode
+         * window (one beyond the basic plane comes in two halves), else
+         * in the ANSI code page. */
+        static WCHAR high;      /* the first half of a surrogate pair */
+        WCHAR wide[3] = { 0, 0, 0 };
         char ansi[2] = { (char)wparam, '\0' };
 
-        if (wparam >= 0x20 && wparam != 0x7F && wparam < 0x100) {
-            ev.type = PEV_TEXT;
-            ansi_to_utf8(ansi, ev.text, sizeof ev.text);
-            push_event(&ev);
+        if (wparam < 0x20 || wparam == 0x7F)
+            return 0;
+        if (!unicode_windows) {
+            if (wparam < 0x100) {
+                ansi_to_utf8(ansi, ev.text, sizeof ev.text);
+                ev.type = PEV_TEXT;
+            }
+        } else if (wparam >= 0xD800 && wparam <= 0xDBFF) {
+            high = (WCHAR)wparam;
+        } else {
+            if (wparam >= 0xDC00 && wparam <= 0xDFFF) {
+                wide[0] = high;
+                wide[1] = (WCHAR)wparam;
+            } else {
+                wide[0] = (WCHAR)wparam;
+            }
+            high = 0;
+            if (wide[0]) {
+                wide_to_utf8(wide, ev.text, sizeof ev.text);
+                ev.type = PEV_TEXT;
+            }
         }
+        if (ev.type)
+            push_event(&ev);
         return 0;
     }
     case WM_DROPFILES: {
@@ -411,7 +446,7 @@ static LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lpar
         return 1;
     }
     }
-    return DefWindowProcA(hwnd, msg, wparam, lparam);
+    return def_window_proc(hwnd, msg, wparam, lparam);
 }
 
 int plat_init(void)
@@ -436,6 +471,31 @@ int plat_init(void)
     if (!wc.hIcon)
         wc.hIcon = LoadIconA(NULL, (LPCSTR)IDI_APPLICATION);
     wc.lpszClassName = CLASS_NAME;
+    if (unicode_os()) {
+        typedef ATOM (WINAPI *RegisterClassWFn)(const WNDCLASSW *);
+        RegisterClassWFn register_wide = (RegisterClassWFn)(void (*)(void))optional("user32.dll", "RegisterClassW");
+        DefWindowProcFn def_wide = (DefWindowProcFn)(void (*)(void))optional("user32.dll", "DefWindowProcW");
+        PeekMessageFn peek_wide = (PeekMessageFn)(void (*)(void))optional("user32.dll", "PeekMessageW");
+        DispatchMessageFn dispatch_wide = (DispatchMessageFn)(void (*)(void))optional("user32.dll", "DispatchMessageW");
+        WNDCLASSW wcw;
+
+        memset(&wcw, 0, sizeof wcw);
+        wcw.lpfnWndProc = wnd_proc;
+        wcw.hInstance = wc.hInstance;
+        wcw.hCursor = wc.hCursor;
+        wcw.hIcon = wc.hIcon;
+        wcw.lpszClassName = L"" CLASS_NAME;
+        /* A window is Unicode if its class was registered so; the rest of
+         * the program goes on calling the A functions, which Windows
+         * converts for it. */
+        if (register_wide && def_wide && peek_wide && dispatch_wide && register_wide(&wcw)) {
+            def_window_proc = def_wide;
+            peek_message = peek_wide;
+            dispatch_message = dispatch_wide;
+            unicode_windows = 1;
+            return 1;
+        }
+    }
     return RegisterClassA(&wc) != 0;
 }
 
@@ -626,9 +686,9 @@ int plat_poll_event(PlatEvent *ev)
 {
     MSG msg;
 
-    while (PeekMessageA(&msg, NULL, 0, 0, PM_REMOVE)) {
+    while (peek_message(&msg, NULL, 0, 0, PM_REMOVE)) {
         TranslateMessage(&msg);
-        DispatchMessageA(&msg);
+        dispatch_message(&msg);
     }
     /* Queued files first, one per call. */
     if (file_pos < file_count) {

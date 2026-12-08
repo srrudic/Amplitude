@@ -573,7 +573,12 @@ To keep the executable loadable on Windows 9x and XP:
   `unicode_os()`: on NT-based Windows it converts to UTF-16 and calls the
   wide ("W") function, so any Unicode name works; on Windows 9x it converts
   to the system code page and calls the ANSI ("A") function. The command
-  line is re-read as UTF-8 by `plat_args`.
+  line is re-read as UTF-8 by `plat_args`. On NT the window class is
+  registered with `RegisterClassW` and the message loop uses
+  `PeekMessageW`/`DispatchMessageW` (all looked up at run time), which
+  makes the windows Unicode: `WM_CHAR` brings UTF-16, so typed text is not
+  limited to the code page. Everything else still calls the A functions,
+  which Windows converts.
 - Wide functions in `kernel32` and the C runtime can be called directly
   (9x has them as stubs that fail). Wide functions in `shell32` and
   `comdlg32` must be fetched with the `optional()` helper, because old
@@ -719,7 +724,7 @@ Not implemented:
 - WMA, ALAC, WavPack, Musepack, APE, MIDI
 - macOS backend; native Wayland (it runs through XWayland)
 - Typing characters outside the system code page into the jump-to-file box
-  on Windows
+  on Windows 9x (NT has Unicode windows)
 - Fonts for CJK, Arabic and right-to-left text
 
 Known limitations:

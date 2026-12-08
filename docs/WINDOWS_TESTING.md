@@ -317,6 +317,14 @@ and look at it. "Ini" means stop the player and read the sandbox's
   `_wfopen` (it links against crtdll, which has none), so this is where a
   mistake there would show: reading songs, writing the settings and the
   playlist, and the portable `amplitude.ini` check (`r+b`).
+- **U8** *(added for 1.0.0; needs the user)* With a keyboard layout whose
+  letters are not in the system's code page (Russian or Greek on a Western
+  system, say), type into the jump-to-file box (Ctrl+J) and the open
+  location box (Ctrl+L): the letters appear as typed, not as "?", and
+  jump-to-file finds the Cyrillic-named file by them. Also an emoji from
+  Win+. (a character beyond the basic plane): the font has none, so it
+  shows as one placeholder box, not two and not "?". On Windows 98 the box
+  still takes the letters of its own code page.
 
 ### 4.3 Playback and formats
 
@@ -760,7 +768,7 @@ in a drive (C1 to C9, C12, C13), and a Windows 98 machine for C11.
 
 Collected from above, for one sitting: U6 (dialogs, drag and drop), P6
 (sound quality), P7 (no audio device), W3 (second monitor), W5 (link opens),
-L5 (save and open dialogs), S7 (signing out with the player open), K1 (a real skin), N1 to N4 (installer wizard and
+L5 (save and open dialogs), S7 (signing out with the player open), U8 (typing other alphabets), K1 (a real skin), N1 to N4 (installer wizard and
 Windows settings), and a general impression of sharpness and size at the
 machine's natural scaling.
 
