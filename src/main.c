@@ -2970,9 +2970,21 @@ static void first_frame(void)
     }
 }
 
+static char config_path[1100], playlist_path[1100];     /* empty: nowhere to save */
+
+/* The settings and the playlist, as they are now. Also called when the
+ * session ends with the player still open (plat_on_forced_exit). */
+static void save_all(void)
+{
+    collect_config();
+    if (config_path[0]) {
+        config_save(&config, config_path);
+        playlist_save(playlist_path);
+    }
+}
+
 int main(int argc, char **argv)
 {
-    char config_path[1100] = "", playlist_path[1100] = "";
     const char *skin_arg = NULL;
     char **paths;
     int path_count = 0, enqueue = 0, arg_scale = -1, i;
@@ -3086,6 +3098,8 @@ int main(int argc, char **argv)
     }
     free_paths(paths, path_count);
 
+    /* Only now: saving any earlier would write an unfinished playlist. */
+    plat_on_forced_exit(save_all);
     while (running) {
         PlatEvent ev;
         int wait;
@@ -3136,12 +3150,7 @@ int main(int argc, char **argv)
         }
     }
 
-    collect_config();
-    if (config_path[0]) {
-        config_save(&config, config_path);
-        playlist_save(playlist_path);
-    }
-
+    save_all();
     shutdown_all();
     return 0;
 }

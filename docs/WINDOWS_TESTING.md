@@ -290,6 +290,10 @@ and look at it. "Ini" means stop the player and read the sandbox's
   64-bit one (`dumpbin /imports`, or `objdump -p` from WSL).
 - **S6** Start with no `--scale`: the size is 120% times the display
   scaling (125% display gives 150%). Record display scaling and window size.
+- **S7** *(added for 1.0.0; needs the user)* With the player open, hide the
+  equaliser (G) and add a track, then sign out of Windows (or restart).
+  Afterwards `amplitude.ini` has `eq_visible=0` and the saved playlist has
+  the new track. Once on Windows 98 too.
 
 ### 4.2 File names and Unicode (the original bug report)
 
@@ -756,7 +760,7 @@ in a drive (C1 to C9, C12, C13), and a Windows 98 machine for C11.
 
 Collected from above, for one sitting: U6 (dialogs, drag and drop), P6
 (sound quality), P7 (no audio device), W3 (second monitor), W5 (link opens),
-L5 (save and open dialogs), K1 (a real skin), N1 to N4 (installer wizard and
+L5 (save and open dialogs), S7 (signing out with the player open), K1 (a real skin), N1 to N4 (installer wizard and
 Windows settings), and a general impression of sharpness and size at the
 machine's natural scaling.
 

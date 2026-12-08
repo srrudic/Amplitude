@@ -545,7 +545,11 @@ the source is to that format.
   the windows are recreated.
 - **`config.c`** reads and writes `amplitude.ini` as `key=value` lines:
   numbers, the colour and the skin's path. Window offsets are stored in
-  logical pixels.
+  logical pixels. The settings and the playlist are saved when the player
+  quits (`save_all` in main.c), which includes SIGTERM and SIGHUP at the
+  end of a Linux session; when the session ends without a way back to the
+  main loop (Windows' `WM_ENDSESSION`, the X display gone), the platform
+  layer calls `save_all` itself (`plat_on_forced_exit`).
 - **`presets.c`** holds the equaliser presets and maps a genre tag to one.
 - **Platform layer.** `platform.h` documents every function. Points worth
   knowing:
@@ -732,7 +736,6 @@ Known limitations:
   open popup menu.
 - Old tags marked Latin-1 but written in a local code page show wrong
   letters.
-- Settings are saved only on a clean exit.
 
 Before a public release:
 

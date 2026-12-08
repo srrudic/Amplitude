@@ -16,6 +16,7 @@
  *   rclick W x y sx sy       right click; sx, sy is the screen position reported
  *   drag W x y dx dy         left-button drag by (dx, dy)
  *   hold W x y dx dy ms      the same, held still at the end for ms before release
+ *   killclient W             the X server drops the player's connection
  *   menu x y                 click inside the open popup menu
  *   onscreen W               check that all of a window is on the screen
  *   restore W                bring a minimised window back
@@ -400,6 +401,14 @@ int main(int argc, char **argv)
             XSetInputFocus(dpy, window(ARG(1)), RevertToPointerRoot, CurrentTime);
             XSync(dpy, False);
             pause_ms(200);
+            i += 1;
+        } else if (!strcmp(cmd, "killclient")) {
+            /* Has the X server drop the player's connection, as when the
+             * display goes away at the end of a session. */
+            NEED(1);
+            XKillClient(dpy, window(ARG(1)));
+            XSync(dpy, False);
+            pause_ms(300);
             i += 1;
         } else if (!strcmp(cmd, "unfocus")) {
             XSetInputFocus(dpy, DefaultRootWindow(dpy), RevertToPointerRoot, CurrentTime);

@@ -15,6 +15,7 @@
 #include <limits.h>
 #include <locale.h>
 #include <poll.h>
+#include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -77,6 +78,30 @@ static char *last_path;         /* owned by the event last handed out */
 static Window dnd_source;
 static int dnd_accept;
 
+static void (*forced_exit_save)(void);
+static volatile sig_atomic_t quit_signalled;
+
+static void on_quit_signal(int signo)
+{
+    (void)signo;
+    quit_signalled = 1;     /* turned into PEV_QUIT by plat_poll_event() */
+}
+
+/* The X connection is gone (the session ending, as a rule); Xlib ends the
+ * program once this returns. */
+static int on_x_io_error(Display *display)
+{
+    (void)display;
+    if (forced_exit_save)
+        forced_exit_save();
+    return 0;
+}
+
+void plat_on_forced_exit(void (*save)(void))
+{
+    forced_exit_save = save;
+}
+
 int plat_init(void)
 {
     char settings[1024] = "", name[64];
@@ -90,6 +115,18 @@ int plat_init(void)
     if (!dpy) {
         fprintf(stderr, "amplitude: cannot open X display\n");
         return 0;
+    }
+    XSetIOErrorHandler(on_x_io_error);
+    {
+        /* Logging out or shutting down sends these; poll() in plat_wait()
+         * is cut short by them, as it is never restarted. */
+        struct sigaction action;
+
+        memset(&action, 0, sizeof action);
+        action.sa_handler = on_quit_signal;
+        sigemptyset(&action.sa_mask);
+        sigaction(SIGTERM, &action, NULL);
+        sigaction(SIGHUP, &action, NULL);
     }
     input_method = XOpenIM(dpy, NULL, NULL, NULL);
     wm_protocols = XInternAtom(dpy, "WM_PROTOCOLS", False);
@@ -721,6 +758,13 @@ int plat_poll_event(PlatEvent *ev)
     for (;;) {
         XEvent xev;
 
+        if (quit_signalled && main_window) {
+            quit_signalled = 0;
+            memset(ev, 0, sizeof *ev);
+            ev->win = main_window;
+            ev->type = PEV_QUIT;
+            return 1;
+        }
         if (pending_text.type) {
             *ev = pending_text;
             pending_text.type = PEV_NONE;
@@ -903,7 +947,7 @@ void plat_wait(int timeout_ms)
     int count = 1;
 
     XFlush(dpy);
-    if (XPending(dpy) || file_pos < file_count || pending_text.type || media_count)
+    if (XPending(dpy) || file_pos < file_count || pending_text.type || media_count || quit_signalled)
         return;
     fds[0].fd = ConnectionNumber(dpy);
     fds[0].events = POLLIN;

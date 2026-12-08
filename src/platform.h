@@ -85,6 +85,11 @@ typedef struct {
 typedef void (*PlatPathFn)(const char *path, void *user);
 
 int  plat_init(void);
+/* `save` is called when the program is about to be ended without getting
+ * back to its main loop (Windows shutting down or logging off, the X
+ * display gone); it must save at once, and touch no window. A request to
+ * end that leaves time (SIGTERM, SIGHUP) comes as PEV_QUIT instead. */
+void plat_on_forced_exit(void (*save)(void));
 void plat_shutdown(void);
 
 /* Creates a hidden, borderless, fixed-size window for a w*h layout drawn at

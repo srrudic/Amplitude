@@ -204,6 +204,23 @@ ok "the held track was carried to the end" \
     sh -c "[ \"\$(grep -v '^#' '$XDG_CONFIG_HOME/amplitude/amplitude.m3u8' | tail -1 | sed 's|.*/||')\" = 01.wav ]"
 ok "and is still the one playing" setting "track=39"
 
+echo "--- the session ends with the player open: everything is saved"
+# SIGTERM, as at logout or shutdown: the playlist window is hidden first.
+export XDG_CONFIG_HOME="$WORK/config-end"
+INI="$XDG_CONFIG_HOME/amplitude/amplitude.ini"
+M3U="$XDG_CONFIG_HOME/amplitude/amplitude.m3u8"
+start --scale 1 "$WORK/move"
+drive key 0 e 0  hidden 2
+kill -TERM "$DRIVE_PID"; wait "$DRIVE_PID" 2>/dev/null; DRIVE_PID=
+ok "SIGTERM: the hidden playlist was saved" setting "pl_visible=0"
+ok "SIGTERM: and so was the playlist" tracks 4
+# The display connection is lost (the session's display server gone).
+start
+drive key 0 g 0  hidden 1  killclient 0
+wait "$DRIVE_PID" 2>/dev/null; DRIVE_PID=
+ok "display lost: the hidden equaliser was saved" setting "eq_visible=0"
+ok "display lost: and so was the playlist" tracks 4
+
 echo "--- a queued track plays next, ahead of list order"
 export XDG_CONFIG_HOME="$WORK/config-queue"
 INI="$XDG_CONFIG_HOME/amplitude/amplitude.ini"

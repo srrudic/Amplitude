@@ -244,6 +244,13 @@ static const struct { UINT vk; int command; int key; } media_keys[] = {
 };
 #define MEDIA_KEYS ((int)(sizeof media_keys / sizeof media_keys[0]))
 
+static void (*forced_exit_save)(void);
+
+void plat_on_forced_exit(void (*save)(void))
+{
+    forced_exit_save = save;
+}
+
 static LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam)
 {
     PlatWindow *win = (PlatWindow *)GetWindowLongPtrA(hwnd, GWLP_USERDATA);
@@ -258,6 +265,14 @@ static LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lpar
     case WM_CLOSE:
         ev.type = PEV_QUIT;
         push_event(&ev);
+        return 0;
+    case WM_ENDSESSION:
+        /* Shutting down or logging off: the process is ended as soon as
+         * this returns, so there is no getting back to the main loop. */
+        if (wparam && forced_exit_save) {
+            forced_exit_save();
+            forced_exit_save = NULL;    /* once, though every window hears it */
+        }
         return 0;
     case WM_ACTIVATEAPP:
         /* Another program came to the front: a click there takes the mouse
