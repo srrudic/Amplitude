@@ -224,11 +224,18 @@ installer: $(INSTALLER32) $(INSTALLER64)
 
 # $(1) = 32 or 64, $(2) = the player it packs
 define INSTALLER_RULE
-build/amplitude-$$(VERSION)-win$(1)-setup.exe: $(2) packaging/installer.nsi packaging/amplitude.ico LICENSE | $$(NSIS_TOOLCHAIN)
+build/amplitude-$$(VERSION)-win$(1)-setup.exe: $(2) packaging/installer.nsi packaging/amplitude.ico LICENSE build/COPYRIGHT.txt | $$(NSIS_TOOLCHAIN)
 	$$(MAKENSIS) -V2 -NOCD -DVERSION=$$(VERSION) -DBITS=$(1) -DOUTFILE=$$@ packaging/installer.nsi
 endef
 $(eval $(call INSTALLER_RULE,32,$(WIN_DIR)/amplitude.exe))
 $(eval $(call INSTALLER_RULE,64,$(WIN64_DIR)/amplitude.exe))
+
+# The copyright and licences of everything in the program, bundled libraries
+# included (their licences require it to go with every copy), for Windows:
+# CRLF line ends, and a byte order mark so that Notepad reads it as UTF-8.
+build/COPYRIGHT.txt: packaging/copyright
+	@mkdir -p $(@D)
+	{ printf '\357\273\277'; sed 's/$$/\r/' $<; } > $@
 
 # --- Installing on this machine --------------------------------------------------
 # For those who build from source: the player, its menu entry and its icons.
@@ -289,6 +296,10 @@ deb: linux
 	rm -rf $(DEB_ROOT)
 	$(MAKE) --no-print-directory install DESTDIR=$(DEB_ROOT) PREFIX=/usr
 	install -Dm644 packaging/copyright $(DEB_ROOT)/usr/share/doc/amplitude/copyright
+	@test "$$(sed -n '1s/^amplitude (\([^)]*\)).*/\1/p' packaging/changelog)" = "$(VERSION)" || \
+	    { echo "packaging/changelog: add an entry for $(VERSION) at the top" >&2; exit 1; }
+	gzip -9n < packaging/changelog > $(DEB_ROOT)/usr/share/doc/amplitude/changelog.gz
+	chmod 644 $(DEB_ROOT)/usr/share/doc/amplitude/changelog.gz
 	install -d -m755 $(DEB_ROOT)/DEBIAN
 	sed -e 's/@VERSION@/$(VERSION)/' -e 's/@ARCH@/$(DEB_ARCH)/' \
 	    -e 's/@MAINTAINER@/$(DEB_MAINTAINER)/' packaging/control.in > $(DEB_ROOT)/DEBIAN/control
@@ -396,18 +407,18 @@ rpm: linux | $(RPM_TOOLCHAIN)
 # --- Release files ---------------------------------------------------------------
 # Everything that goes on the download page, and nothing else, in build/dist:
 #   amplitude-<ver>-win32-setup.exe, -win64-setup.exe    the Windows installers
-#   amplitude-<ver>-win32.zip    portable: amplitude.exe, the licence, a README, and an empty
+#   amplitude-<ver>-win32.zip    portable: amplitude.exe, the licences, a README, and an empty
 #                                amplitude.ini, which keeps the settings in that folder
 #   amplitude-<ver>-win64.zip
 #   amplitude_<ver>_<arch>.deb
 #   amplitude-<ver>-1.<arch>.rpm
-#   amplitude-<ver>-linux-<arch>.tar.gz   portable: the program, its icon and menu entry, a README,
+#   amplitude-<ver>-linux-<arch>.tar.gz   portable: the program, its icon and menu entry, the licences, a README,
 #                                and an empty amplitude.ini, which keeps the settings in that folder
 #   amplitude-<ver>.tar.gz       the source, as last committed to git
 DIST := build/dist
 LINUX_PORTABLE := amplitude-$(VERSION)-linux-$(RPM_ARCH)
 
-dist: all
+dist: all build/COPYRIGHT.txt
 	rm -rf $(DIST)
 	mkdir -p $(DIST)
 	cp $(INSTALLER32) $(INSTALLER64) build/amplitude_$(VERSION)_$(DEB_ARCH).deb $(RPM) $(DIST)/
@@ -415,6 +426,7 @@ dist: all
 	    mkdir -p $(DIST)/amplitude-$(VERSION)-win$$bits && \
 	    cp build/win$$bits/amplitude.exe $(DIST)/amplitude-$(VERSION)-win$$bits/ && \
 	    cp LICENSE $(DIST)/amplitude-$(VERSION)-win$$bits/LICENSE.txt && \
+	    cp build/COPYRIGHT.txt $(DIST)/amplitude-$(VERSION)-win$$bits/ && \
 	    sed -e 's/@VERSION@/$(VERSION)/' -e "s/@BITS@/$$bits/" -e 's/$$/\r/' packaging/README-windows.txt \
 	        > $(DIST)/amplitude-$(VERSION)-win$$bits/README.txt && \
 	    : > $(DIST)/amplitude-$(VERSION)-win$$bits/amplitude.ini && \
@@ -424,6 +436,7 @@ dist: all
 	mkdir -p $(DIST)/$(LINUX_PORTABLE)
 	install -m755 $(LINUX_DIR)/amplitude $(DIST)/$(LINUX_PORTABLE)/amplitude
 	install -m644 LICENSE packaging/amplitude.desktop $(DIST)/$(LINUX_PORTABLE)/
+	install -m644 packaging/copyright $(DIST)/$(LINUX_PORTABLE)/COPYRIGHT
 	install -m644 assets/icons/amplitude-128.png $(DIST)/$(LINUX_PORTABLE)/amplitude.png
 	sed -e 's/@VERSION@/$(VERSION)/' -e 's/@ARCH@/$(RPM_ARCH)/' packaging/README-linux.txt > $(DIST)/$(LINUX_PORTABLE)/README.txt
 	: > $(DIST)/$(LINUX_PORTABLE)/amplitude.ini

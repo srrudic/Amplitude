@@ -96,7 +96,12 @@ rules in section 9 are about the 32-bit one.
 (`packaging/installer.nsi`, compiled with `BITS` set to 32 and to 64), one
 per build of the player. The 64-bit one refuses to run on 32-bit Windows.
 Each adds a Start menu shortcut
-(and optionally a desktop one), and registers an uninstaller. An optional
+(and optionally a desktop one), and registers an uninstaller.
+Every download carries `packaging/copyright`, the copyright and licences of
+the program and of the bundled libraries, whose licences require it: as
+`COPYRIGHT.txt` on Windows (made by the Makefile with CRLF line ends and a
+byte order mark), as `COPYRIGHT` in the Linux tarball, and in its usual
+place in the `.deb` and `.rpm`. An optional
 component associates the audio extensions with the player; the comment at
 the top of that part of the script explains the three registry mechanisms
 it uses, and the extension list there must be kept in step with
@@ -670,7 +675,9 @@ published to GitHub Pages whenever it changes. One-time setup:
    tick "Enforce HTTPS".
 
 **A release**, by hand: commit, set `VERSION` and `RELEASE_DATE` in the
-Makefile, run `make dist`, create a GitHub Release whose tag is the
+Makefile, add an entry for the version at the top of `packaging/changelog`
+(the Debian changelog; `make deb` refuses to build without one), run
+`make dist`, create a GitHub Release whose tag is the
 version number with a "v" in front and attach the eight files
 from `build/dist/`. Then change the version in the download buttons of
 `website/index.html`, whose addresses have the form
@@ -709,8 +716,6 @@ Known limitations:
 Before a public release:
 
 - Run and fix the Windows build on real XP and 98 systems.
-- Ship the licence texts of the bundled libraries with every binary.
-- Add a changelog to the Debian package.
 - Check the name "Amplitude" for trademark conflicts.
 
 ## 13. Recipes

@@ -178,6 +178,7 @@ Section "Amplitude" SecPlayer
     SetOutPath "$INSTDIR"
     File "build\win${BITS}\amplitude.exe"
     File /oname=LICENSE.txt "LICENSE"
+    File "build\COPYRIGHT.txt"         ; the bundled libraries' licences
     WriteUninstaller "$INSTDIR\uninstall.exe"
 
     WriteRegStr HKLM "Software\Amplitude" "InstallDir" "$INSTDIR"
@@ -239,6 +240,7 @@ Section "Uninstall"
     Delete "$DESKTOP\Amplitude.lnk"
     Delete "$INSTDIR\amplitude.exe"
     Delete "$INSTDIR\LICENSE.txt"
+    Delete "$INSTDIR\COPYRIGHT.txt"
     Delete "$INSTDIR\uninstall.exe"
     RMDir "$INSTDIR"
     DeleteRegKey HKLM "${UNINSTALL_KEY}"

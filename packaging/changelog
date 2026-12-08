@@ -1,0 +1,86 @@
+amplitude (0.2.8) unstable; urgency=medium
+
+  * Fixed stuttering playback on Windows 95.
+  * The About box no longer slows down legacy machines.
+  * The 32-bit Windows build uses crtdll.dll instead of msvcrt.dll, so it
+    starts on a plain Windows 95.
+  * Fixed the checks for 32-bit Windows, among them the installer's.
+  * Optimisations for old PCs; better error handling.
+
+ -- Srđan Rudić <blaster7th@gmail.com>  Tue, 08 Dec 2026 10:14:32 +0100
+
+amplitude (0.2.7) unstable; urgency=medium
+
+  * Context menus.
+  * Titles are centred in every window.
+  * More responsive on old PCs.
+  * Fixed the drawing of the playlist's slider.
+  * "make install" and "make uninstall", with the icon installed properly.
+
+ -- Srđan Rudić <blaster7th@gmail.com>  Sat, 28 Nov 2026 23:01:03 +0100
+
+amplitude (0.2.6) unstable; urgency=medium
+
+  * Improved audio CD playback: no stutter while the disc spins up, and a
+    reading speed suited to playback.
+  * Registered as a player for audio CDs.
+  * Station files are opened as supported file types.
+
+ -- Srđan Rudić <blaster7th@gmail.com>  Sat, 10 Oct 2026 23:35:58 +0200
+
+amplitude (0.2.5) unstable; urgency=medium
+
+  * Improved internet radio streaming.
+
+ -- Srđan Rudić <blaster7th@gmail.com>  Sat, 10 Oct 2026 17:41:27 +0200
+
+amplitude (0.2.4) unstable; urgency=medium
+
+  * Repeat of a single track.
+
+ -- Srđan Rudić <blaster7th@gmail.com>  Sat, 10 Oct 2026 16:29:55 +0200
+
+amplitude (0.2.3) unstable; urgency=medium
+
+  * Improved oscilloscope.
+
+ -- Srđan Rudić <blaster7th@gmail.com>  Sat, 10 Oct 2026 13:13:10 +0200
+
+amplitude (0.2.2) unstable; urgency=medium
+
+  * The Windows media overlay shows the player and its title.
+  * Playlists name tracks by relative paths where they can, so they keep
+    working when moved.
+  * A portable version for Linux; improvements to the portable versions.
+  * Nothing is repainted while minimised, and only what changed otherwise.
+  * Smooth scrolling of the song title.
+
+ -- Srđan Rudić <blaster7th@gmail.com>  Sat, 10 Oct 2026 12:30:22 +0200
+
+amplitude (0.2.1) unstable; urgency=medium
+
+  * No change to the player: a long-running test, and documentation.
+
+ -- Srđan Rudić <blaster7th@gmail.com>  Fri, 09 Oct 2026 20:06:04 +0200
+
+amplitude (0.2.0) unstable; urgency=medium
+
+  * Internet radio and other streams.
+  * Audio CD playback, also on Windows 9x, with song names from CD-Text
+    and online databases.
+  * Fixes from testing on Windows, among them a menu that stayed open.
+
+ -- Srđan Rudić <blaster7th@gmail.com>  Fri, 09 Oct 2026 09:37:04 +0200
+
+amplitude (0.1.1) unstable; urgency=medium
+
+  * Jump to file button and menu entries, and enqueueing from it.
+  * The equaliser and playlist are shown by default.
+
+ -- Srđan Rudić <blaster7th@gmail.com>  Tue, 06 Oct 2026 23:58:44 +0200
+
+amplitude (0.1.0) unstable; urgency=medium
+
+  * First release.
+
+ -- Srđan Rudić <blaster7th@gmail.com>  Mon, 05 Oct 2026 13:41:58 +0200
