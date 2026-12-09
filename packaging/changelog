@@ -1,3 +1,10 @@
+amplitude (0.2.10) unstable; urgency=medium
+
+  * The Linux packages of 0.2.9 started only on the newest systems (glibc
+    2.43); they run on Debian 13, Ubuntu 24.04 and older systems again.
+
+ -- Srđan Rudić <blaster7th@gmail.com>  Wed, 09 Dec 2026 14:53:29 +0100
+
 amplitude (0.2.9) unstable; urgency=medium
 
   * Apple Lossless (ALAC) files, in .m4a.

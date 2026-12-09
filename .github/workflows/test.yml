@@ -30,6 +30,19 @@ jobs:
       - name: Linux build
         run: make -j"$(nproc)"
 
+      # The newest glibc the program asks for: one newer than 2.34 would
+      # keep it from starting on systems still in wide use (Ubuntu 22.04,
+      # Debian 12, RHEL 9). Raise the limit only on purpose.
+      - name: Check the glibc version the Linux build needs
+        run: |
+          limit=2.34
+          needed=$(objdump -T build/linux/amplitude | grep -o 'GLIBC_[0-9.]*' | sed 's/GLIBC_//' | sort -Vu | tail -n 1)
+          echo "the Linux build needs glibc $needed (limit $limit)"
+          if [ "$(printf '%s\n%s\n' "$limit" "$needed" | sort -V | tail -n 1)" != "$limit" ]; then
+              echo "::error::the Linux build needs glibc $needed, newer than $limit: it would not start on older systems"
+              exit 1
+          fi
+
       # There is no sound server here, so the audio test runs without leak
       # checking (see AUDIO_TEST_ENV in the Makefile). Its own checks, and
       # every other test's leak checking, are unaffected.

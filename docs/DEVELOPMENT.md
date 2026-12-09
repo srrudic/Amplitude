@@ -760,7 +760,8 @@ ones in `.toolchain/`; the versions can differ, so test the released
 Windows files on real 9x and XP machines now and then. The build runs on a
 fixed Ubuntu release (see `test.yml`), because the Linux program needs a
 C library at least as new as the one it was built with: move it on only
-when the distributions people use have caught up.
+when the distributions people use have caught up. CI fails if the Linux
+program asks for a glibc newer than 2.34.
 
 Last, change the version in the download buttons of `website/index.html`,
 whose addresses have the form
