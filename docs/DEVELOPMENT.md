@@ -739,13 +739,28 @@ published to GitHub Pages whenever it changes. One-time setup:
    (it matches `website/CNAME`) and, once the certificate has been issued,
    tick "Enforce HTTPS".
 
-**A release**, by hand: commit, set `VERSION` and `RELEASE_DATE` in the
-Makefile, add an entry for the version at the top of `packaging/changelog`
-(the Debian changelog; `make deb` refuses to build without one), run
-`make dist`, create a GitHub Release whose tag is the
-version number with a "v" in front and attach the eight files
-from `build/dist/`. Then change the version in the download buttons of
-`website/index.html`, whose addresses have the form
+**A release**: set `VERSION` and `RELEASE_DATE` in the Makefile, add an
+entry for the version at the top of `packaging/changelog` (the Debian
+changelog; `make deb` refuses to build without one), commit and push. Then
+tag the commit with the version number with a "v" in front, and push the tag:
+
+    git tag v0.2.9
+    git push origin v0.2.9
+
+`.github/workflows/release.yml` then builds and tests everything (the same
+jobs as every push), checks that the tag, the Makefile and the changelog
+name the same version, and makes a draft GitHub Release with the eight
+files of `make dist` attached and the changelog entry as its notes. A draft
+is seen only by the repository's owners: look over its files on the Releases
+page, then publish it there. If anything fails, nothing is released; fix it,
+then move the tag (`git tag -f v0.2.9 && git push -f origin v0.2.9`).
+
+The files are built by Ubuntu's compilers on GitHub's machines, not by the
+ones in `.toolchain/`; the versions can differ, so test the released
+Windows files on real 9x and XP machines now and then.
+
+Last, change the version in the download buttons of `website/index.html`,
+whose addresses have the form
 `https://github.com/srrudic/Amplitude/releases/download/<tag>/<file>`.
 
 ## 12. Known gaps

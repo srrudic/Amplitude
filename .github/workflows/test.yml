@@ -1,4 +1,5 @@
-# Builds every target and runs the tests on each push and pull request.
+# Builds every target and runs the tests on each push to a branch and each
+# pull request. release.yml runs it too, for a version tag.
 #
 # The machine is Ubuntu, so the compilers and packaging tools come from its
 # package manager and the Makefile uses them in place of its own downloads.
@@ -6,7 +7,9 @@ name: Build and test
 
 on:
   push:
+    branches: ["**"]
   pull_request:
+  workflow_call:
 
 jobs:
   build:
