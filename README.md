@@ -25,7 +25,7 @@ More about the player: https://amplitude.cr.rs
 ## About
 
 Written in C99. Plays MP3, FLAC, WAV, Ogg Vorbis, Opus, AAC (M4A/MP4 and raw
-ADTS) and tracker modules (MOD, XM, S3M, IT). All decoders are compiled in;
+ADTS), Apple Lossless (ALAC, in M4A) and tracker modules (MOD, XM, S3M, IT). All decoders are compiled in;
 there are no runtime dependencies beyond the system's own libraries.
 
 ## Building
@@ -66,5 +66,6 @@ Bundled third-party code keeps its own licence:
 | libogg, libopus, opusfile | Opus  | BSD 3-clause               |
 | libfaad2    | AAC                 | GPL 2 or later             |
 | minimp4     | MP4 container       | CC0                        |
+| Apple ALAC decoder | Apple Lossless | Apache 2.0              |
 | libxmp-lite | tracker modules     | MIT                        |
 | misc-fixed fonts | title text     | public domain              |

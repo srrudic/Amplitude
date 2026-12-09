@@ -31,7 +31,9 @@ int codec_open(const char *path, Codec *codec)
             return codec_open_vorbis(path, codec);
         return 0;
     }
-    if (memcmp(head + 4, "ftyp", 4) == 0 || path_has_extension(path, ".aac"))
+    if (memcmp(head + 4, "ftyp", 4) == 0)
+        return codec_open_aac(path, codec) || codec_open_alac(path, codec);
+    if (path_has_extension(path, ".aac"))
         return codec_open_aac(path, codec);
     if (path_has_extension(path, ".mod") || path_has_extension(path, ".xm") ||
         path_has_extension(path, ".s3m") || path_has_extension(path, ".it"))
@@ -71,7 +73,7 @@ const char *codec_format_name(const char *path)
     if (memcmp(head, "RIFF", 4) == 0 && memcmp(head + 8, "WAVE", 4) == 0)
         return "WAV";
     if (memcmp(head + 4, "ftyp", 4) == 0)
-        return "MPEG-4 audio (AAC)";
+        return codec_is_alac(path) ? "MPEG-4 audio (Apple Lossless)" : "MPEG-4 audio (AAC)";
     if (path_has_extension(path, ".aac"))
         return "AAC";
     if (path_has_extension(path, ".mod"))

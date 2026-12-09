@@ -359,6 +359,10 @@ and look at it. "Ini" means stop the player and read the sandbox's
   device and start: it plays on the default. "System default" goes back.
   Once on Windows 98 (DirectSound or WinMM) and once on Windows 10 or 11
   (WASAPI).
+- **P10** *(added for 1.0.0; needs the user, audible)* Apple Lossless: an
+  .m4a ripped to Apple Lossless by iTunes or Music (or made with ffmpeg's
+  `-c:a alac`) plays, sounds right, seeks, and shows "MPEG-4 audio (Apple
+  Lossless)" in its file info. Once on Windows 98.
 
 ### 4.4 Drawing
 
@@ -813,7 +817,7 @@ in a drive (C1 to C9, C12, C13), and a Windows 98 machine for C11.
 
 Collected from above, for one sitting: U6 (dialogs, drag and drop), P6
 (sound quality), P7 (no audio device), W3 (second monitor), W5 (link opens),
-L5 (save and open dialogs), S7 (signing out with the player open), U8 (typing other alphabets), E1a (equaliser presets), P8 (ReplayGain, by ear), P9 (two sound devices), K1 (a real skin), N1 to N4 (installer wizard and
+L5 (save and open dialogs), S7 (signing out with the player open), U8 (typing other alphabets), E1a (equaliser presets), P8 (ReplayGain, by ear), P9 (two sound devices), P10 (Apple Lossless files), K1 (a real skin), N1 to N4 (installer wizard and
 Windows settings), and a general impression of sharpness and size at the
 machine's natural scaling.
 
@@ -857,6 +861,7 @@ change.
 | P7 | not run | Needs the user. |
 | P8 | not run | Added for 1.0.0; needs the user, by ear. |
 | P9 | not run | Added for 1.0.0; needs the user and two sound devices. |
+| P10 | not run | Added for 1.0.0; needs the user and real Apple Lossless files. Files from Apple's encoder decode sample-exact in the Linux tests. |
 | D1 | pass | 100%, 150%, 200%, 300% match `website/img/player.png` in layout, colours and text. At 300% (and at 200% with all three windows) the stack is taller than a 1080p screen; see "Still open". |
 | D2 | pass | 144 pixels differ, all inside x 21..98, y 33..81: time, spectrum and seek knob. |
 | D3 | pass | Covered by a topmost window and uncovered, minimised and restored, dragged to x = -150 and back: each time 0 pixels differ from the shot before. |

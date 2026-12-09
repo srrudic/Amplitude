@@ -1,0 +1,12 @@
+--- alac/dp_dec.c
++++ alac/dp_dec.c
+@@ -61,7 +61,8 @@
+ 	int32_t *			pout;
+ 	int32_t				del, del0;
+ 	uint32_t			chanshift = 32 - chanbits;
+-	int32_t				denhalf = 1<<(denshift-1);
++	/* Changed for Amplitude: no shift by -1 when denshift is 0, as it is in the "numactive == 31" mode. */
++	int32_t				denhalf = denshift ? 1<<(denshift-1) : 0;
+ 
+ 	out[0] = pc1[0];
+ 	if ( numactive == 0 )

@@ -11,6 +11,7 @@ OPUSFILE=0.12
 XMP=4.6.0
 FAAD=2.11.1
 MINIMP4=2a3014a7753cfcba4442adeb469431967238fe6a
+ALAC=c38887c5c5e64a4b31108733bd79ca9b2496d987
 
 # fetch_tree <dir> <tarball url> <paths to keep...>
 fetch_tree() {
@@ -60,6 +61,16 @@ fetch_tree libxmp-lite "https://github.com/libxmp/libxmp/releases/download/libxm
 fetch_tree faad2 "https://github.com/knik0/faad2/archive/refs/tags/$FAAD.tar.gz" include libfaad COPYING
 # We link libfaad statically; without this the Windows executable would export its API.
 sed -i 's/#define NEAACDECAPI __declspec(dllexport)/#define NEAACDECAPI/' faad2/include/neaacdec.h
+
+# Apple's ALAC decoder: its C core only (the entropy decoder and the
+# predictor); src/codec_alac.c does the rest. These files are under the
+# Apache License 2.0, the repository's LICENSE (codec/APPLE_LICENSE.txt is
+# an older licence that none of them carries). The patch avoids a shift by -1.
+fetch_tree alac "https://github.com/macosforge/alac/archive/$ALAC.tar.gz" \
+    codec/ag_dec.c codec/dp_dec.c codec/aglib.h codec/dplib.h codec/ALACBitUtilities.c \
+    codec/ALACBitUtilities.h codec/ALACAudioTypes.h LICENSE
+mv alac/codec/* alac/ && rmdir alac/codec
+patch -s -p0 < alac-denshift.patch
 
 # Font sources for tools/genfont.py (see fonts/SOURCE.md).
 echo "fetching fonts"

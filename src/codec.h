@@ -27,6 +27,8 @@ int codec_open(const char *path, Codec *codec);
 int codec_open_vorbis(const char *path, Codec *codec);
 int codec_open_opus(const char *path, Codec *codec);
 int codec_open_aac(const char *path, Codec *codec);     /* MP4/M4A and raw ADTS */
+int codec_open_alac(const char *path, Codec *codec);    /* Apple Lossless in MP4/M4A */
+int codec_is_alac(const char *path);                    /* an MP4 file holding Apple Lossless */
 int codec_open_module(const char *path, Codec *codec);  /* MOD, XM, S3M, IT */
 int codec_open_cd(const char *path, Codec *codec);      /* a track of an audio CD (see cd.h) */
 

@@ -267,6 +267,374 @@ static void check_gapless_ogg(const char *media, const char *file)
     CHECK(best_r > 0.95);
 }
 
+/* --- ALAC --------------------------------------------------------------------
+ * Files assembled here: an MP4 container around frames written bit by bit.
+ * Most frames are "escape" frames, which hold the samples uncompressed, so
+ * what must come out is known exactly. Frames with compressed headers and
+ * random contents, and damaged copies of the good files, go through Apple's
+ * entropy decoder and predictor, which the tests build with the address
+ * checker. */
+
+typedef struct {
+    unsigned char data[1 << 18];
+    size_t bits;
+} BitWriter;
+
+static void put_bits(BitWriter *w, uint32_t value, unsigned n)
+{
+    while (n--) {
+        size_t byte = w->bits >> 3;
+
+        if (byte >= sizeof w->data)
+            return;
+        if (!(w->bits & 7))
+            w->data[byte] = 0;
+        w->data[byte] |= (unsigned char)((value >> n & 1) << (7 - (w->bits & 7)));
+        w->bits++;
+    }
+}
+
+static void be16(Bytes *b, unsigned v)
+{
+    bytes_u8(b, v >> 8 & 255);
+    bytes_u8(b, v & 255);
+}
+
+static void box(Bytes *out, const char *type, Bytes *body)
+{
+    bytes_be32(out, body->size + 8);
+    bytes_add(out, type, 4);
+    bytes_add(out, body->data, body->size);
+    free(body->data);
+    memset(body, 0, sizeof *body);
+}
+
+/* An MP4 file with one ALAC track: `count` frames, whose bytes follow each
+ * other in `frames` with the sizes in `sizes`; the last one holds `last`
+ * samples, the others `frame_length`. */
+static void write_alac_mp4(const char *path, const unsigned char *frames, const size_t *sizes, unsigned count,
+                           unsigned frame_length, unsigned last, unsigned channels, unsigned depth, unsigned rate)
+{
+    Bytes file = { NULL, 0, 0 }, b = { NULL, 0, 0 }, entry = { NULL, 0, 0 }, stsd = { NULL, 0, 0 };
+    Bytes stbl = { NULL, 0, 0 }, minf = { NULL, 0, 0 }, mdia = { NULL, 0, 0 }, trak = { NULL, 0, 0 };
+    Bytes moov = { NULL, 0, 0 };
+    size_t total = 0, i;
+
+    for (i = 0; i < count; i++)
+        total += sizes[i];
+    bytes_str(&b, "M4A ");
+    bytes_be32(&b, 0);
+    box(&file, "ftyp", &b);
+    bytes_add(&b, frames, total);
+    box(&file, "mdat", &b);         /* the frames start 8 bytes into it, at 24 */
+
+    /* sample entry: audio sample entry fields, then the 'alac' box */
+    bytes_add(&entry, NULL, 6);
+    be16(&entry, 1);
+    bytes_add(&entry, NULL, 8);
+    be16(&entry, channels);
+    be16(&entry, depth);
+    be16(&entry, 0);
+    be16(&entry, 0);
+    bytes_be32(&entry, (unsigned long)rate << 16);
+    bytes_be32(&b, 0);
+    bytes_be32(&b, frame_length);
+    bytes_u8(&b, 0);                /* compatible version */
+    bytes_u8(&b, depth);
+    bytes_u8(&b, 40);               /* pb, mb, kb: Apple's defaults */
+    bytes_u8(&b, 10);
+    bytes_u8(&b, 14);
+    bytes_u8(&b, channels);
+    be16(&b, 255);                  /* max run */
+    bytes_be32(&b, 0);
+    bytes_be32(&b, 0);
+    bytes_be32(&b, rate);
+    box(&entry, "alac", &b);
+    bytes_be32(&stsd, 0);
+    bytes_be32(&stsd, 1);
+    box(&stsd, "alac", &entry);
+    box(&stbl, "stsd", &stsd);
+
+    bytes_be32(&b, 0);              /* stts: frame durations */
+    bytes_be32(&b, count > 1 ? 2 : 1);
+    if (count > 1) {
+        bytes_be32(&b, count - 1);
+        bytes_be32(&b, frame_length);
+    }
+    bytes_be32(&b, 1);
+    bytes_be32(&b, last);
+    box(&stbl, "stts", &b);
+    bytes_be32(&b, 0);              /* stsc: all in one chunk */
+    bytes_be32(&b, 1);
+    bytes_be32(&b, 1);
+    bytes_be32(&b, count);
+    bytes_be32(&b, 1);
+    box(&stbl, "stsc", &b);
+    bytes_be32(&b, 0);              /* stsz */
+    bytes_be32(&b, 0);
+    bytes_be32(&b, count);
+    for (i = 0; i < count; i++)
+        bytes_be32(&b, sizes[i]);
+    box(&stbl, "stsz", &b);
+    bytes_be32(&b, 0);              /* stco */
+    bytes_be32(&b, 1);
+    bytes_be32(&b, 24);
+    box(&stbl, "stco", &b);
+    box(&minf, "stbl", &stbl);
+
+    bytes_be32(&b, 0);              /* mdhd: timescale = rate, and the duration */
+    bytes_be32(&b, 0);
+    bytes_be32(&b, 0);
+    bytes_be32(&b, rate);
+    bytes_be32(&b, (unsigned long)(count - 1) * frame_length + last);
+    bytes_be32(&b, 0);
+    box(&mdia, "mdhd", &b);
+    bytes_be32(&b, 0);              /* hdlr */
+    bytes_be32(&b, 0);
+    bytes_str(&b, "soun");
+    bytes_add(&b, NULL, 13);
+    box(&mdia, "hdlr", &b);
+    box(&mdia, "minf", &minf);
+    box(&trak, "mdia", &mdia);
+    box(&moov, "trak", &trak);
+    box(&file, "moov", &moov);
+    bytes_save(&file, path);
+}
+
+/* The source signal: a sine and noise, with full-scale extremes, in `depth` bits. */
+static int32_t alac_source(unsigned i, unsigned ch, unsigned depth)
+{
+    int32_t top = (int32_t)(1ul << (depth - 1)) - 1;
+    uint32_t r = (i * 2654435761u) ^ (ch * 0x9E3779B9u);
+
+    if (i % 997 == 5)
+        return ch ? top : -top - 1;
+    return (int32_t)(sin(i * 0.031 + ch) * (top / 2)) + (int32_t)(r >> 20) - 2048;
+}
+
+/* An escape frame of `n` samples; `extras` puts a fill and a data stream
+ * element in front, which the decoder must skip. */
+static size_t escape_frame(unsigned char *out, unsigned first, unsigned n, int partial, int extras,
+                           unsigned channels, unsigned depth)
+{
+    static BitWriter w;
+    unsigned i, ch;
+
+    w.bits = 0;
+    if (extras) {
+        put_bits(&w, 6, 3);             /* FIL: 2 bytes */
+        put_bits(&w, 2, 4);
+        put_bits(&w, 0xABCD, 16);
+        put_bits(&w, 4, 3);             /* DSE: tag, not aligned, 3 bytes */
+        put_bits(&w, 0, 4);
+        put_bits(&w, 0, 1);
+        put_bits(&w, 3, 8);
+        put_bits(&w, 0x123456, 24);
+    }
+    put_bits(&w, channels == 2 ? 1 : 0, 3);     /* CPE or SCE */
+    put_bits(&w, 0, 4);
+    put_bits(&w, 0, 12);
+    put_bits(&w, (partial ? 8 : 0) | 1, 4);     /* escape */
+    if (partial)
+        put_bits(&w, n, 32);
+    for (i = 0; i < n; i++)
+        for (ch = 0; ch < channels; ch++)
+            put_bits(&w, (uint32_t)alac_source(first + i, ch, depth) & (uint32_t)((1ull << depth) - 1), depth);
+    put_bits(&w, 7, 3);                 /* END */
+    memcpy(out, w.data, (w.bits + 7) / 8);
+    return (w.bits + 7) / 8;
+}
+
+static void check_alac(unsigned channels, unsigned depth, unsigned frame_length, unsigned total)
+{
+    static unsigned char frames[1 << 20];
+    static short out[20000 * 2];
+    size_t sizes[64], used = 0, n, i;
+    unsigned count = (total + frame_length - 1) / frame_length, f, ch, bad = 0;
+    const char *path = test_path("generated.m4a");
+    Codec codec;
+
+    for (f = 0; f < count; f++) {
+        unsigned first = f * frame_length, len = total - first < frame_length ? total - first : frame_length;
+
+        sizes[f] = escape_frame(frames + used, first, len, len < frame_length, f == 1, channels, depth);
+        used += sizes[f];
+    }
+    write_alac_mp4(path, frames, sizes, count, frame_length, total - (count - 1) * frame_length,
+                   channels, depth, 44100);
+    printf("  ALAC %u-bit, %u channel%s, %u frames of %u\n", depth, channels, channels > 1 ? "s" : "", count, frame_length);
+    CHECK(codec_is_alac(path));
+    CHECK(strcmp(codec_format_name(path), "MPEG-4 audio (Apple Lossless)") == 0);
+    n = decode_all(path, out, 20000, &codec);
+    CHECK_INT(codec.channels, (int)channels);
+    CHECK_INT(codec.rate, 44100);
+    CHECK_INT(codec.length, total);
+    CHECK_INT(n, total);
+    for (i = 0; i < n; i++)
+        for (ch = 0; ch < channels; ch++)
+            bad += out[i * channels + ch] != (short)(alac_source((unsigned)i, ch, depth) >> (depth - 16));
+    CHECK_INT(bad, 0);
+
+    /* Seeking: into the middle of a frame, and back to the start. */
+    memset(&codec, 0, sizeof codec);
+    CHECK(codec_open(path, &codec));
+    if (!codec.read)
+        return;
+    CHECK(codec.seek(codec.state, total / 2 + 3));
+    CHECK_INT(codec.read(codec.state, out, 100), 100);
+    for (i = 0, bad = 0; i < 100; i++)
+        bad += out[i * channels] != (short)(alac_source((unsigned)(total / 2 + 3 + i), 0, depth) >> (depth - 16));
+    CHECK_INT(bad, 0);
+    CHECK(codec.seek(codec.state, 0));
+    CHECK_INT(codec.read(codec.state, out, 1), 1);
+    CHECK(out[0] == (short)(alac_source(0, 0, depth) >> (depth - 16)));
+    codec.close(codec.state);
+}
+
+/* Files from Apple's own encoder (compressed frames, unlike the ones above):
+ * sfx-alac.m4a is sfx.flac; sfx-alac24.m4a is 24-bit stereo with sfx.flac
+ * in the top 16 bits on the left, and on the right the same 7 frames later
+ * at 3/4 of the level, both with noise in the low 8 bits. */
+static void check_alac_encoded(const char *media, const char *file, int stereo)
+{
+    static short flac[10240], out[12000 * 2];
+    char path[512];
+    ma_decoder decoder;
+    ma_decoder_config config = ma_decoder_config_init(ma_format_s16, 1, 0);
+    ma_uint64 flac_n = 0;
+    size_t n, i, bad = 0, channels = stereo ? 2 : 1;
+    Codec codec;
+
+    printf("  %s\n", file);
+    snprintf(path, sizeof path, "%s/sfx.flac", media);
+    CHECK(ma_decoder_init_file(path, &config, &decoder) == MA_SUCCESS);
+    ma_decoder_read_pcm_frames(&decoder, flac, 10240, &flac_n);
+    ma_decoder_uninit(&decoder);
+    CHECK_INT(flac_n, 10240);
+
+    snprintf(path, sizeof path, "%s/%s", media, file);
+    CHECK(codec_is_alac(path));
+    n = decode_all(path, out, 12000, &codec);
+    CHECK_INT(codec.channels, (int)channels);
+    CHECK_INT(codec.length, 10240);
+    CHECK_INT(n, 10240);
+    for (i = 0; i < n; i++) {
+        bad += out[i * channels] != flac[i];
+        if (stereo)     /* floor(x * 3 / 4) */
+            bad += out[i * 2 + 1] != (i < 7 ? 0 : (short)((flac[i - 7] * 3 - (flac[i - 7] < 0 ? 3 : 0)) / 4));
+    }
+    CHECK_INT(bad, 0);
+
+    memset(&codec, 0, sizeof codec);
+    CHECK(codec_open(path, &codec));
+    if (!codec.read)
+        return;
+    CHECK(codec.seek(codec.state, 5000));
+    CHECK_INT(codec.read(codec.state, out, 100), 100);
+    for (i = 0, bad = 0; i < 100; i++)
+        bad += out[i * channels] != flac[5000 + i];
+    CHECK_INT(bad, 0);
+    codec.close(codec.state);
+}
+
+/* Damaged and random input: nothing may be read or written out of bounds
+ * (the address checker would stop the test), and decoding must end. */
+static void check_alac_damage(void)
+{
+    static unsigned char frames[1 << 16], file[1 << 17];
+    static short out[8192 * 2];
+    static BitWriter w;
+    size_t sizes[8], used, size, n;
+    unsigned long seed = 4321;
+    const char *path = test_path("damaged.m4a");
+    FILE *f;
+    int round, i;
+    Codec codec;
+
+#define NEXT() (seed = seed * 1103515245ul + 12345ul, (unsigned)(seed >> 16) & 0x7FFF)
+    /* Compressed frames of random content, with frame lengths both shorter
+     * and longer than the predictor's order. */
+    for (round = 0; round < 400; round++) {
+        unsigned channels = 1 + NEXT() % 2, depth = NEXT() % 3 == 0 ? 24 : 16;
+        unsigned frame_length = NEXT() % 3 ? 1 + NEXT() % 12 : 4096, count = 1 + NEXT() % 4, k;
+
+        for (used = 0, k = 0; k < count; k++) {
+            unsigned ch, c, partial = NEXT() % 4 == 0, noise;
+            /* As long as a frame may be: no longer than its samples
+             * uncompressed and a little more (see codec_alac.c). */
+            unsigned limit = frame_length * channels * 4 + 64;
+
+            w.bits = 0;
+            put_bits(&w, channels == 2 ? 1 : 0, 3);
+            put_bits(&w, 0, 16);
+            put_bits(&w, (partial ? 8 : 0) | (NEXT() % 3 << 1), 4);    /* partial, shift; compressed */
+            if (partial)
+                put_bits(&w, NEXT() % (frame_length + 2), 32);
+            put_bits(&w, NEXT() % 32, 8);           /* mix bits, mix res */
+            put_bits(&w, NEXT(), 8);
+            for (ch = 0; ch < channels; ch++) {
+                unsigned coefs = NEXT() % 32;
+
+                if (coefs * 2 * channels + 24 > limit)      /* leave room for some residuals */
+                    coefs = (limit - 24) / (2 * channels);
+                put_bits(&w, NEXT(), 8);            /* mode, denshift */
+                put_bits(&w, (NEXT() % 8) << 5 | coefs, 8);     /* pb factor, coefficients */
+                for (c = 0; c < coefs; c++)
+                    put_bits(&w, NEXT(), 16);
+            }
+            /* Mostly zeros: zeros are valid entropy-coded data (all
+             * residuals 0), so the predictor gets to run. */
+            noise = NEXT() % 2;
+            for (c = 0; c < 200 + NEXT() % 2000 && (w.bits + 7) / 8 + 1 <= limit; c++)
+                put_bits(&w, noise && NEXT() % 8 == 0 ? NEXT() : 0, 8);
+            sizes[k] = (w.bits + 7) / 8;
+            memcpy(frames + used, w.data, sizes[k]);
+            used += sizes[k];
+        }
+        write_alac_mp4(path, frames, sizes, count, frame_length, frame_length, channels, depth, 44100);
+        decode_all(path, out, 8192, &codec);
+    }
+
+    /* A stereo element in a mono file: there is no second channel to put
+     * it in, so the frame ends there. */
+    w.bits = 0;
+    put_bits(&w, 1, 3);
+    put_bits(&w, 0, 16);
+    put_bits(&w, 1, 4);
+    for (i = 0; i < 2 * 100; i++)
+        put_bits(&w, 0x1234, 16);
+    put_bits(&w, 7, 3);
+    sizes[0] = (w.bits + 7) / 8;
+    write_alac_mp4(path, w.data, sizes, 1, 100, 100, 1, 16, 44100);
+    CHECK_INT(decode_all(path, out, 8192, &codec), 0);
+
+    /* Good files with bytes changed anywhere, or cut short. */
+    for (round = 0; round < 1000; round++) {
+        unsigned channels = 1 + round % 2, depth = round % 3 ? 16 : 24;
+
+        for (used = 0, i = 0; i < 3; i++) {
+            sizes[i] = escape_frame(frames + used, (unsigned)i * 300, i == 2 ? 100 : 300, i == 2, i == 1, channels, depth);
+            used += sizes[i];
+        }
+        write_alac_mp4(path, frames, sizes, 3, 300, 100, channels, depth, 44100);
+        f = fopen(path, "rb");
+        size = f ? fread(file, 1, sizeof file, f) : 0;
+        if (f)
+            fclose(f);
+        for (i = 0; i < 1 + (int)(NEXT() % 8); i++) {
+            size_t at = NEXT() % size;
+
+            file[at] = (unsigned char)NEXT();
+        }
+        if (NEXT() % 4 == 0)
+            size = 1 + NEXT() % size;
+        test_write(path, file, size);
+        n = decode_all(path, out, 8192, &codec);
+        CHECK(n <= 8192);
+    }
+#undef NEXT
+}
+
 int main(int argc, char **argv)
 {
     char path[512];
@@ -286,6 +654,13 @@ int main(int argc, char **argv)
     check_gapless_aac(media);
     check_gapless_ogg(media, "sfx-vorbis.ogg");
     check_gapless_ogg(media, "sfx-opus.ogg");
+    check_alac(2, 16, 4096, 9192);
+    check_alac(1, 16, 4096, 4096);          /* exactly one full frame */
+    check_alac(2, 24, 1000, 3500);
+    check_alac(1, 20, 333, 1000);
+    check_alac_encoded(media, "sfx-alac.m4a", 0);
+    check_alac_encoded(media, "sfx-alac24.m4a", 1);
+    check_alac_damage();
 
     mod = test_path("generated.mod");
     test_write_mod(mod, "Generated");

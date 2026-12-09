@@ -33,7 +33,7 @@ DEB_MAINTAINER ?= Srđan Rudić <blaster7th@gmail.com>
 
 COMMON_SRC := main.c config.c tags.c presets.c theme.c playlist.c ui.c ui_eq.c ui_playlist.c ui_jump.c ui_about.c ui_info.c ui_url.c ui_dialog.c ui_menu.c gfx.c font_data.c audio.c stream.c cd.c cdnames.c \
               skin.c skin_default.c zip.c \
-              codec.c codec_vorbis.c codec_opus.c codec_aac.c codec_mod.c codec_cd.c
+              codec.c codec_vorbis.c codec_opus.c codec_aac.c codec_alac.c codec_mod.c codec_cd.c
 HEADERS    := $(wildcard src/*.h)
 
 CFLAGS  ?= -Os
@@ -47,11 +47,13 @@ include $(TP)/opus/celt_sources.mk $(TP)/opus/silk_sources.mk $(TP)/opus/opus_so
 # Decoding only: the encoder front ends and their analysis tables stay out.
 OPUS_SRC := $(CELT_SOURCES) $(SILK_SOURCES) $(SILK_SOURCES_FLOAT) \
             $(filter-out %_encoder.c,$(OPUS_SOURCES))
+ALAC_SRC := alac/ag_dec.c alac/dp_dec.c alac/ALACBitUtilities.c
 TP_SRC := stb_vorbis.c minimp4.c ogg/src/bitwise.c ogg/src/framing.c \
           $(addprefix opus/,$(OPUS_SRC)) \
           opusfile/src/info.c opusfile/src/internal.c opusfile/src/opusfile.c \
           $(patsubst $(TP)/%,%,$(wildcard $(TP)/libxmp-lite/src/*.c $(TP)/libxmp-lite/src/loaders/*.c)) \
-          $(patsubst $(TP)/%,%,$(wildcard $(TP)/faad2/libfaad/*.c))
+          $(patsubst $(TP)/%,%,$(wildcard $(TP)/faad2/libfaad/*.c)) \
+          $(ALAC_SRC)
 
 TP_CFLAGS      := -Os -std=gnu99 -w -ffunction-sections
 OGG_FLAGS      := -I$(TP)/ogg/include
@@ -62,6 +64,8 @@ XMP_FLAGS      := -DLIBXMP_CORE_PLAYER -DLIBXMP_STATIC -I$(TP)/libxmp-lite/inclu
                   -I$(TP)/libxmp-lite/src
 FAAD_FLAGS     := -DPACKAGE_VERSION='"2.11.1"' -DHAVE_STDINT_H -DHAVE_STRING_H -DHAVE_MEMCPY -DHAVE_LRINTF \
                   -DSTDC_HEADERS -I$(TP)/faad2/include -I$(TP)/faad2/libfaad
+# Apple's ALAC code relies on signed arithmetic wrapping around.
+ALAC_FLAGS     := -fwrapv
 # (stb_vorbis is built whole: files use its "pull" interface, streams its "push" one.)
 STB_FLAGS      :=
 
@@ -94,6 +98,10 @@ $(1)/tp/libxmp-lite/%.o: $$(TP)/libxmp-lite/%.c
 $(1)/tp/faad2/%.o: $$(TP)/faad2/%.c
 	@mkdir -p $$(@D)
 	$(2) $$(TP_CFLAGS) $$(FAAD_FLAGS) -c -o $$@ $$<
+
+$(1)/tp/alac/%.o: $$(TP)/alac/%.c
+	@mkdir -p $$(@D)
+	$(2) $$(TP_CFLAGS) $$(ALAC_FLAGS) -c -o $$@ $$<
 
 $(1)/tp/%.o: $$(TP)/%.c
 	@mkdir -p $$(@D)
@@ -313,7 +321,14 @@ TEST_DIR    := build/test
 TEST_CFLAGS := -g -O1 -std=gnu99 -Wall -Wextra -fsanitize=address,undefined -Isrc -Itests
 TEST_NAMES  := test_gfx test_data test_tags test_skin test_render test_codecs test_audio test_stream test_cd
 TEST_CORE   := $(patsubst %.c,$(TEST_DIR)/core/%.o,$(filter-out main.c,$(COMMON_SRC))) $(TEST_DIR)/core/stubs.o $(TEST_DIR)/core/net_posix.o $(TEST_DIR)/core/cd_linux.o
-TEST_TP     := $(patsubst %.c,$(LINUX_DIR)/tp/%.o,$(TP_SRC))
+TEST_TP     := $(patsubst %.c,$(LINUX_DIR)/tp/%.o,$(filter-out $(ALAC_SRC),$(TP_SRC))) \
+               $(patsubst %.c,$(TEST_DIR)/tp/%.o,$(ALAC_SRC))
+
+# The ALAC decoder reads input that tests damage on purpose: it is built
+# with the address checker, so that a read out of bounds stops the tests.
+$(TEST_DIR)/tp/alac/%.o: $(TP)/alac/%.c
+	@mkdir -p $(@D)
+	$(CC) -g -O1 -std=gnu99 -w $(ALAC_FLAGS) -fsanitize=address -c -o $@ $<
 
 $(TEST_DIR)/core/%.o: src/%.c $(HEADERS)
 	@mkdir -p $(@D)

@@ -27,7 +27,7 @@ original look. The constraints below explain most design decisions.
 Working and tested on Linux:
 
 - Playback of MP3, FLAC, WAV, Ogg Vorbis, Opus, AAC (MP4/M4A and ADTS),
-  MOD/XM/S3M/IT, with gapless track changes
+  Apple Lossless (ALAC in MP4/M4A), MOD/XM/S3M/IT, with gapless track changes
 - Internet radio (Shoutcast and Icecast stations, with the song playing)
   and HLS streams; files on web servers
 - Audio CDs, from a drive or a CUE/BIN image, named from CD-Text,
@@ -138,11 +138,14 @@ tree.
 | libogg, libopus, opusfile | 1.3.5, 1.5.2, 0.12 | Opus |
 | libfaad2 | 2.11.1 | AAC |
 | minimp4 | pinned commit | MP4 container |
+| Apple's ALAC decoder | pinned commit | Apple Lossless: its entropy decoder and predictor only |
 | libxmp-lite | 4.6.0 | tracker modules |
 
-`fetch.sh` also patches three things: it writes `ogg/config_types.h`
+`fetch.sh` also patches four things: it writes `ogg/config_types.h`
 (normally produced by configure), removes a `dllexport` from libfaad's
-header, and applies `miniaudio-winmm.patch`. Without that patch, WinMM
+header, applies `alac-denshift.patch` (Apple's predictor computed
+`1 << -1`, undefined, on every frame of its first-order mode) and applies
+`miniaudio-winmm.patch`. Without that patch, WinMM
 playback (Windows 95 without DirectX) loses a "buffer done" signal now and
 then, each time leaving one buffer fewer queued, until it stutters; pausing
 could then hang. An update of miniaudio must keep or replace it.
@@ -202,6 +205,7 @@ Rules that keep this manageable:
 | `cdnames.c` | 540 | CD track names: CD-Text, MusicBrainz, gnudb |
 | `mpris.c`, `smtc.c` | 440, 310 | the desktop's media controls |
 | `tags.c` | 430 | tag parsers and text conversion |
+| `codec_alac.c` | 520 | Apple Lossless from MP4: frames, checks, Apple's decoder core |
 | `codec_aac.c` | 410 | AAC from MP4 or ADTS |
 | `net_win32.c`, `net_posix.c` | 380, 330 | connections and threads |
 | the rest | under 340 each | see "Source layout" below |
@@ -232,7 +236,7 @@ Rules that keep this manageable:
     src/ui_menu.c         popup menus
     src/ui_jump.c         jump-to-file window
     src/playlist.c        track list; M3U and PLS loading, extended M3U saving
-    src/tags.c            artist/title tag reading; the size of the audio, for the bitrate
+    src/tags.c            artist/title tag reading, ReplayGain; the size of the audio, for the bitrate
     src/config.c          saved settings
     src/presets.c         equaliser presets and genre matching
     src/theme.c           the built-in skin's colours, derived from one
@@ -654,7 +658,7 @@ small tracker module, so most inputs are created by the tests themselves.
 | `test_tags` | hand-assembled files for ID3v1, ID3v2.2/2.3/2.4, FLAC, Ogg Vorbis, Opus and MP4; text encodings; ReplayGain in ID3v2, APEv2, Vorbis comments, Opus R128 and MP4, and the factor it gives in each mode; 1500 corrupted and truncated files; the size of the audio with pictures and tags around it |
 | `test_skin` | the ZIP reader and inflate against known deflate streams, BMP decoding in six pixel formats, `viscolor.txt` and `pledit.txt`, damaged archives and bitmaps |
 | `test_render` | draws every window and the menu at nine scales and checks that every pixel is written and none outside the buffer; hit testing of the controls |
-| `test_codecs` | Opus, Vorbis, AAC (MP4 and ADTS) and module decoding: format, length, full decode, seeking; rejection of junk; gapless trimming of AAC (edit list, iTunSMPB, seeking) and of Vorbis and Opus |
+| `test_codecs` | Opus, Vorbis, AAC (MP4 and ADTS), ALAC and module decoding: format, length, full decode, seeking; rejection of junk; gapless trimming of AAC (edit list, iTunSMPB, seeking) and of Vorbis and Opus; ALAC files assembled bit by bit (16, 20 and 24 bits, mono and stereo, partial last frames, skipped elements, seeking) decoded sample-exact; files from Apple's encoder (mono 16-bit, stereo 24-bit) decoded sample-exact against `sfx.flac`; random compressed frames and damaged files through Apple's code built with the address checker |
 | `test_audio` | the playback engine: every format's length, play/pause/seek/finish, the equaliser path, ReplayGain on the samples played (and not on the next track after a gapless hand-over), changing the output device while playing, gapless hand-over measured by total playing time, and MP3 delay and padding trimmed to the exact length of a FLAC copy |
 | `test_stream` | the HTTP client against `tests/stream_server.py`: stations, redirects, station metadata, HLS in its three forms, refusals, and decoding from a stream |
 | `test_cd` | CUE/BIN images, CD-Text, disc IDs and the replies of MusicBrainz and gnudb, and playing a CD track |
@@ -667,7 +671,8 @@ drawing change did at several scales:
     build/test/test_render tests/media /tmp/renders
 
 `tests/media/` holds six tiny sample files from the web-platform-tests
-project (3-clause BSD; see the README there). `tests/inflate_vectors.h` was
+project (3-clause BSD; see the README there), and two Apple Lossless files
+made from one of them with Apple's encoder. `tests/inflate_vectors.h` was
 generated once with zlib; the recipe is at the top of `test_skin.c`.
 
 ### End-to-end test (`make test-gui`)
@@ -751,7 +756,7 @@ Not implemented:
   (`region.txt`), skin cursors
 - WinAmp's per-song AUTO presets
 - Output is always 44.1 kHz 16-bit stereo
-- WMA, ALAC, WavPack, Musepack, APE, MIDI
+- WMA, WavPack, Musepack, APE, MIDI
 - macOS backend; native Wayland (it runs through XWayland)
 - Typing characters outside the system code page into the jump-to-file box
   on Windows 9x (NT has Unicode windows)
