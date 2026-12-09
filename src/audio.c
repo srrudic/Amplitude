@@ -859,13 +859,23 @@ static int open_device(const char *name)
 
 int audio_init_device(const char *name)
 {
+    ma_backend backend;
+
     if (ma_mutex_init(&lock) != MA_SUCCESS)
         return 0;
     have_lock = 1;
     /* The lock stays even if there is no device: the player carries on
-     * (showing "no audio device") and the other functions still take it. */
-    have_context = ma_context_init(NULL, 0, NULL, &context) == MA_SUCCESS;
-    have_device = open_device(name);
+     * (showing "no audio device") and the other functions still take it.
+     * Each backend is tried in turn, as miniaudio's own ma_device_init()
+     * does, until one opens a device: one can load and still have none. */
+    for (backend = 0; backend <= ma_backend_null && !have_device; backend++) {
+        have_context = ma_context_init(&backend, 1, NULL, &context) == MA_SUCCESS;
+        have_device = open_device(name);
+        if (have_context && !have_device) {
+            ma_context_uninit(&context);
+            have_context = 0;
+        }
+    }
     return have_device;
 }
 
