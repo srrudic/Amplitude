@@ -757,7 +757,10 @@ then move the tag (`git tag -f v0.2.9 && git push -f origin v0.2.9`).
 
 The files are built by Ubuntu's compilers on GitHub's machines, not by the
 ones in `.toolchain/`; the versions can differ, so test the released
-Windows files on real 9x and XP machines now and then.
+Windows files on real 9x and XP machines now and then. The build runs on a
+fixed Ubuntu release (see `test.yml`), because the Linux program needs a
+C library at least as new as the one it was built with: move it on only
+when the distributions people use have caught up.
 
 Last, change the version in the download buttons of `website/index.html`,
 whose addresses have the form

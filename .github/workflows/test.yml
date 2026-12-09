@@ -12,8 +12,12 @@ on:
   workflow_call:
 
 jobs:
+  # A fixed Ubuntu, not ubuntu-latest: this job builds the release files,
+  # and a Linux program runs only where the C library (glibc) is at least
+  # as new as the one it was built against. Ubuntu 26.04's needs glibc
+  # 2.43, which Debian 13 and Ubuntu 24.04 do not have.
   build:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
 
