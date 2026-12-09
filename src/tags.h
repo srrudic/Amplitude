@@ -19,6 +19,23 @@ int tags_read(const char *path, char *artist, size_t artist_size, char *title, s
 /* The genre as written in the file: a name, or an old-style number such as
  * "(17)". Empty if there is none. */
 void tags_read_genre(const char *path, char *genre, size_t genre_size);
+/* ReplayGain: loudness normalisation written into the file by a scanner.
+ * Gains in dB, peaks as a fraction of full scale (0 when not given). */
+typedef struct {
+    float track_gain, album_gain, track_peak, album_peak;
+    int has_track, has_album;
+} ReplayGain;
+
+enum { REPLAYGAIN_OFF, REPLAYGAIN_TRACK, REPLAYGAIN_ALBUM };
+
+/* Reads ReplayGain from ID3v2 (TXXX), APEv2, Vorbis comments (with Opus's
+ * R128 gains) and MP4. Returns 1 if a gain was found. */
+int tags_read_replaygain(const char *path, ReplayGain *rg);
+/* The factor to multiply samples by in a mode: the chosen gain, or the
+ * other if that one is missing; never more than the peak allows without
+ * clipping, a missing peak counting as full scale. 1 if there is no gain. */
+float replaygain_factor(const ReplayGain *rg, int mode);
+
 /* The size of the audio in a file: the file less its tags and metadata
  * (ID3, APE, FLAC metadata blocks, Ogg header pages, everything in an MP4
  * but its audio), where pictures can add megabytes. For the bitrate.

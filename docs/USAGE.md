@@ -180,6 +180,18 @@ all bands to the maximum or minimum. With AUTO on, each track that starts
 gets the preset matching its genre tag (Rock, Pop, Classical, Techno, ...);
 tracks without a recognisable genre leave the sliders as they are.
 
+**ReplayGain** evens out loudness between tracks and albums, using the
+values a ReplayGain scanner (foobar2000, mp3gain, loudgain, Picard, ...)
+wrote into the files. It is off at first; "ReplayGain..." in the menu
+offers "Track gain", which brings every track to the same loudness, and
+"Album gain", which does the same for whole albums and keeps the
+difference between quiet and loud tracks on one. A track with only the
+other kind of value uses that one; one with none plays as it is. A track
+is never made so loud that it would clip: without a peak value in its
+tags, it is only ever made quieter. The values are read from ID3v2 and
+APEv2 tags (MP3), Vorbis comments (FLAC, Ogg Vorbis, Opus, including
+Opus's own `R128_` gains) and MP4 (AAC). Streams and CDs carry none.
+
 Drag a window by its title bar. Windows snap to each other, and windows
 docked to the main window move along with it.
 

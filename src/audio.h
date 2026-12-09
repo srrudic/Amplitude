@@ -59,6 +59,8 @@ int    audio_probe(const char *path, int *rate, int *channels, double *length);
 
 void   audio_set_volume(float volume);  /* 0.0 .. 1.0 */
 void   audio_set_balance(float balance);/* -1.0 (left) .. 1.0 (right) */
+/* ReplayGain from the files' tags: REPLAYGAIN_OFF, _TRACK or _ALBUM (tags.h). */
+void   audio_set_replaygain(int mode);
 /* Ten-band equaliser; preamp and band gains in dB (+-AUDIO_EQ_MAX_DB). */
 void   audio_set_eq(int enabled, float preamp_db, const float bands_db[AUDIO_EQ_BANDS]);
 void   audio_seek(double seconds);

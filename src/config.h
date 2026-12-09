@@ -18,6 +18,7 @@ typedef struct {
     int track;                  /* playlist position */
     int vis_mode;               /* 0 spectrum, 1 oscilloscope, 2 off */
     int always_on_top;
+    int replaygain;             /* REPLAYGAIN_*: 0 off, 1 track, 2 album */
     int main_shade, eq_shade, pl_shade;     /* windowshade mode */
     int pl_w, pl_h;             /* playlist window size, unscaled pixels */
     /* Window layout, in unscaled pixels. The equaliser and playlist are

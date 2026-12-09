@@ -5,13 +5,18 @@
 
 static char artist[256], title[256], genre[64];
 
+static ReplayGain rg;
+
 static int read_tags(const char *path)
 {
     int found = tags_read(path, artist, sizeof artist, title, sizeof title);
 
     tags_read_genre(path, genre, sizeof genre);
+    tags_read_replaygain(path, &rg);
     return found;
 }
+
+#define CHECK_NEAR(a, b) CHECK((a) > (b) - 0.001f && (a) < (b) + 0.001f)
 
 /* --- ID3 --------------------------------------------------------------------- */
 
@@ -306,6 +311,210 @@ static void test_mp4(void)
     CHECK_STR(genre, "Pop");
 }
 
+/* --- ReplayGain --------------------------------------------------------------- */
+
+static void mp4_freeform(Bytes *ilst, const char *name, const char *text)
+{
+    Bytes body = { NULL, 0, 0 }, item = { NULL, 0, 0 }, data = { NULL, 0, 0 };
+
+    bytes_be32(&body, 0);
+    bytes_str(&body, "com.apple.iTunes");
+    atom(&item, "mean", &body);
+    body.size = 0;
+    bytes_be32(&body, 0);
+    bytes_str(&body, name);
+    atom(&item, "name", &body);
+    bytes_be32(&data, 1);
+    bytes_be32(&data, 0);
+    bytes_str(&data, text);
+    atom(&item, "data", &data);
+    atom(ilst, "----", &item);
+    free(body.data);
+    free(item.data);
+    free(data.data);
+}
+
+static void ape_item(Bytes *b, const char *key, const char *value)
+{
+    bytes_le32(b, strlen(value));
+    bytes_le32(b, 0);
+    bytes_str(b, key);
+    bytes_u8(b, 0);
+    bytes_str(b, value);
+}
+
+static void test_replaygain(void)
+{
+    /* TXXX in UTF-16 with byte order marks, as foobar2000 writes it:
+     * "replaygain_track_gain" = "-7.25 dB" */
+    static const char *const keys[] = { "replaygain_track_gain", "-7.25 dB" };
+    Bytes frames = { NULL, 0, 0 }, body = { NULL, 0, 0 }, b = { NULL, 0, 0 };
+    Bytes ilst = { NULL, 0, 0 }, meta = { NULL, 0, 0 }, udta = { NULL, 0, 0 }, moov = { NULL, 0, 0 };
+    const char *path;
+    unsigned char picture[2000];
+    size_t i, k;
+
+    bytes_u8(&body, 1);
+    for (k = 0; k < 2; k++) {
+        bytes_u8(&body, 0xFF);
+        bytes_u8(&body, 0xFE);
+        for (i = 0; keys[k][i]; i++)
+            bytes_le16(&body, (unsigned char)keys[k][i]);
+        bytes_le16(&body, 0);
+    }
+    id3_frame(&frames, 4, "TXXX", body.data, body.size);
+    body.size = 0;
+    bytes_u8(&body, 0);                 /* Latin-1 */
+    bytes_str(&body, "REPLAYGAIN_TRACK_PEAK");
+    bytes_u8(&body, 0);
+    bytes_str(&body, "0.5");
+    id3_frame(&frames, 4, "TXXX", body.data, body.size);
+    body.size = 0;
+    bytes_u8(&body, 3);                 /* UTF-8; an unrelated one */
+    bytes_str(&body, "MusicBrainz Album Id");
+    bytes_u8(&body, 0);
+    bytes_str(&body, "1.5");
+    id3_frame(&frames, 4, "TXXX", body.data, body.size);
+    path = test_path("rg.mp3");
+    id3_save(path, 4, &frames, NULL);
+    CHECK(tags_read_replaygain(path, &rg));
+    CHECK(rg.has_track && !rg.has_album);
+    CHECK_NEAR(rg.track_gain, -7.25f);
+    CHECK_NEAR(rg.track_peak, 0.5f);
+    CHECK_NEAR(rg.album_gain, 0);
+
+    /* Vorbis comments in FLAC, any case */
+    {
+        static const char *const entries[] = {
+            "TITLE=x", "REPLAYGAIN_ALBUM_GAIN=+3.10 dB", "replaygain_album_peak=0.988525",
+            "REPLAYGAIN_TRACK_GAIN=-1 dB", "REPLAYGAIN_TRACK_PEAK=junk" };
+
+        body.size = 0;
+        vorbis_comments(&body, entries, 5, 0);
+        bytes_str(&b, "fLaC");
+        bytes_be32(&b, 0x84000000ul | body.size);
+        bytes_add(&b, body.data, body.size);
+        path = test_path("rg.flac");
+        bytes_save(&b, path);
+        CHECK(tags_read_replaygain(path, &rg));
+        CHECK(rg.has_track && rg.has_album);
+        CHECK_NEAR(rg.album_gain, 3.1f);
+        CHECK_NEAR(rg.album_peak, 0.988525f);
+        CHECK_NEAR(rg.track_gain, -1);
+        CHECK_NEAR(rg.track_peak, 0);       /* not a number: as if missing */
+    }
+
+    /* Opus: R128 gains in 1/256 dB towards -23 LUFS */
+    {
+        static const char *const entries[] = { "R128_TRACK_GAIN=-2560", "R128_ALBUM_GAIN=512" };
+        Bytes head = { NULL, 0, 0 };
+
+        bytes_str(&head, "OpusHead");
+        bytes_add(&head, NULL, 11);
+        ogg_packet(&b, &head, 1);
+        body.size = 0;
+        bytes_str(&body, "OpusTags");
+        vorbis_comments(&body, entries, 2, 0);
+        ogg_packet(&b, &body, 0);
+        path = test_path("rg.opus");
+        bytes_save(&b, path);
+        CHECK(tags_read_replaygain(path, &rg));
+        CHECK_NEAR(rg.track_gain, -5);
+        CHECK_NEAR(rg.album_gain, 7);
+        free(head.data);
+    }
+
+    /* MP4 free-form items */
+    mp4_freeform(&ilst, "replaygain_track_gain", "-4.50 dB");
+    mp4_freeform(&ilst, "iTunNORM", "00000123");
+    mp4_freeform(&ilst, "replaygain_album_gain", "-5.00 dB");
+    bytes_be32(&meta, 0);
+    atom(&meta, "ilst", &ilst);
+    atom(&udta, "meta", &meta);
+    atom(&moov, "udta", &udta);
+    body.size = 0;
+    bytes_str(&body, "M4A ");
+    bytes_be32(&body, 0);
+    atom(&b, "ftyp", &body);
+    atom(&b, "moov", &moov);
+    path = test_path("rg.m4a");
+    bytes_save(&b, path);
+    CHECK(tags_read_replaygain(path, &rg));
+    CHECK_NEAR(rg.track_gain, -4.5f);
+    CHECK_NEAR(rg.album_gain, -5);
+
+    /* APEv2 before an ID3v1 tag, as mp3gain writes it; a picture first */
+    {
+        static const unsigned char audio[] = { 0xFF, 0xFB, 0x90, 0x00, 0, 0, 0, 0 };
+        Bytes items = { NULL, 0, 0 };
+        unsigned char v1[128];
+
+        memset(picture, 0xAA, sizeof picture);
+        bytes_le32(&items, sizeof picture);
+        bytes_le32(&items, 2);
+        bytes_str(&items, "Cover Art (Front)");
+        bytes_u8(&items, 0);
+        bytes_add(&items, picture, sizeof picture);
+        ape_item(&items, "MP3GAIN_MINMAX", "080,210");
+        ape_item(&items, "REPLAYGAIN_TRACK_GAIN", "-8.920000 dB");
+        ape_item(&items, "REPLAYGAIN_TRACK_PEAK", "1.044129");
+        bytes_add(&b, audio, sizeof audio);
+        bytes_add(&b, items.data, items.size);
+        bytes_str(&b, "APETAGEX");
+        bytes_le32(&b, 2000);
+        bytes_le32(&b, items.size + 32);
+        bytes_le32(&b, 4);
+        bytes_le32(&b, 0);
+        bytes_add(&b, NULL, 8);
+        memset(v1, 0, sizeof v1);
+        memcpy(v1, "TAG", 3);
+        v1[127] = 255;
+        bytes_add(&b, v1, sizeof v1);
+        path = test_path("rg-ape.mp3");
+        bytes_save(&b, path);
+        CHECK(tags_read_replaygain(path, &rg));
+        CHECK_NEAR(rg.track_gain, -8.92f);
+        CHECK_NEAR(rg.track_peak, 1.044129f);
+        free(items.data);
+    }
+
+    /* None */
+    CHECK(!tags_read_replaygain(test_path("v1.mp3"), &rg));
+    CHECK(!rg.has_track && !rg.has_album);
+
+    free(body.data);
+    free(ilst.data);
+    free(meta.data);
+    free(udta.data);
+    free(moov.data);
+}
+
+static void test_replaygain_factor(void)
+{
+    ReplayGain g;
+
+    memset(&g, 0, sizeof g);
+    CHECK(replaygain_factor(&g, REPLAYGAIN_TRACK) == 1);       /* no tags */
+    g.has_track = 1;
+    g.track_gain = -6.0206f;
+    CHECK(replaygain_factor(&g, REPLAYGAIN_OFF) == 1);
+    CHECK_NEAR(replaygain_factor(&g, REPLAYGAIN_TRACK), 0.5f);
+    CHECK_NEAR(replaygain_factor(&g, REPLAYGAIN_ALBUM), 0.5f);  /* falls back to track */
+    g.has_album = 1;
+    g.album_gain = -12.0412f;
+    CHECK_NEAR(replaygain_factor(&g, REPLAYGAIN_ALBUM), 0.25f);
+    g.has_track = 0;
+    CHECK_NEAR(replaygain_factor(&g, REPLAYGAIN_TRACK), 0.25f); /* and the other way */
+    /* A boost: only as far as the peak allows, a missing peak being full scale */
+    g.has_track = 1;
+    g.track_gain = 6.0206f;
+    CHECK_NEAR(replaygain_factor(&g, REPLAYGAIN_TRACK), 1);
+    g.track_peak = 0.8f;
+    CHECK_NEAR(replaygain_factor(&g, REPLAYGAIN_TRACK), 1.25f);
+    g.track_peak = 0.25f;
+    CHECK_NEAR(replaygain_factor(&g, REPLAYGAIN_TRACK), 2);
+}
+
 static void test_module_and_text(void)
 {
     const char *path = test_path("song.mod");
@@ -332,14 +541,15 @@ static void test_module_and_text(void)
  * only requirement is to survive; the sanitizers do the checking. */
 static void test_fuzz(void)
 {
-    static const char *const sources[] = { "v23.mp3", "v24.mp3", "v22.mp3", "v1.mp3", "a.flac", "a.ogg", "a.opus", "a.m4a" };
+    static const char *const sources[] = { "v23.mp3", "v24.mp3", "v22.mp3", "v1.mp3", "a.flac", "a.ogg", "a.opus", "a.m4a",
+                                           "rg.mp3", "rg-ape.mp3", "rg.m4a", "rg.flac" };
     static const char *const names[] = { "fuzz.mp3", "fuzz.flac", "fuzz.ogg", "fuzz.m4a", "fuzz.it", "fuzz.xm" };
     unsigned long seed = 12345;
     int round;
 
     for (round = 0; round < 1500; round++) {
         const char *path = test_path(names[round % 6]);
-        FILE *f = fopen(test_path(sources[round % 8]), "rb");
+        FILE *f = fopen(test_path(sources[round % 12]), "rb");
         unsigned char *data;
         long size;
         int i, edits;
@@ -359,6 +569,9 @@ static void test_fuzz(void)
         for (i = 0; i < edits; i++) {
             static const unsigned char nasty[] = { 0x00, 0x01, 0x7F, 0x80, 0xFF };
             long where = (long)(NEXT() % (unsigned long)(size < 400 ? size : 400));
+
+            if (NEXT() % 2)
+                where = size - 1 - where;   /* the end: ID3v1, APEv2 */
 
             data[where] = NEXT() % 2 ? nasty[NEXT() % 5] : (unsigned char)NEXT();
         }
@@ -459,6 +672,8 @@ int main(int argc, char **argv)
     test_id3();
     test_vorbis_comments();
     test_mp4();
+    test_replaygain();
+    test_replaygain_factor();
     test_module_and_text();
     test_fuzz();
     return test_end();

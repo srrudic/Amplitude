@@ -137,13 +137,13 @@ ok "playlist kept across the restart" tracks 6
 
 echo "--- colour change from the menu"
 start
-drive rclick 0 50 50 500 300  menu 30 179  popup yes  menu 30 52  popup no     # Color... > Amber
+drive rclick 0 50 50 500 300  menu 30 192  popup yes  menu 30 52  popup no     # Color... > Amber
 quit
 ok "colour saved" setting "color=#FFB347"
 
 echo "--- size change while running"
 start
-drive rclick 0 50 50 500 300  menu 30 165  popup yes  menu 30 91  wait 500     # Size... > 200%
+drive rclick 0 50 50 500 300  menu 30 178  popup yes  menu 30 91  wait 500     # Size... > 200%
 drive size 0 550 232  size 1 550 232  below 0 1
 "$DRIVE" click 0 536 14 0 >/dev/null; wait "$DRIVE_PID" 2>/dev/null; DRIVE_PID=
 ok "size saved" setting "scale_percent=200"
@@ -154,7 +154,7 @@ echo "--- a size too large for the stack: the playlist moves beside the main win
 export XDG_CONFIG_HOME="$WORK/config-large"
 INI="$XDG_CONFIG_HOME/amplitude/amplitude.ini"
 start --scale 1
-drive rclick 0 50 50 500 300  menu 30 165  popup yes  menu 30 117  wait 800     # Size... > 300%
+drive rclick 0 50 50 500 300  menu 30 178  popup yes  menu 30 117  wait 800     # Size... > 300%
 drive size 0 825 348  onscreen 0  onscreen 1  onscreen 2
 "$DRIVE" click 0 804 21 0 >/dev/null; wait "$DRIVE_PID" 2>/dev/null; DRIVE_PID=
 
@@ -409,6 +409,17 @@ start --scale 1
 drive size 0 275 14  size 1 275 14  below 0 1  below 1 2  click 0 258 7 0  size 0 275 116  below 0 1  below 1 2
 quit
 ok "and turned off again" setting "main_shade=0"
+
+echo "--- ReplayGain"
+# Main menu > ReplayGain... > Track gain, then > Album gain; saved
+start --scale 1
+drive rclick 0 50 50 500 300  menu 30 148  popup yes  menu 30 39  popup no
+quit
+ok "track gain was saved" setting "replaygain=1"
+start --scale 1
+drive rclick 0 50 50 500 300  menu 30 148  popup yes  menu 30 52  popup no
+quit
+ok "album gain was saved" setting "replaygain=2"
 
 echo "--- inactive title bars"
 # The window with the keyboard shows its title bar active, the others not.

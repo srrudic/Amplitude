@@ -2,6 +2,7 @@
 #include "platform.h"
 #include "util.h"
 
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -104,6 +105,7 @@ typedef struct {
     char *artist, *title;
     size_t artist_size, title_size;
     char genre[64];
+    ReplayGain *rg;         /* also wanted, or NULL */
 } Tags;
 
 static unsigned long be32(const unsigned char *p)
@@ -127,7 +129,101 @@ static int read_at(FILE *f, long offset, void *buffer, size_t size)
     return fseek(f, offset, SEEK_SET) == 0 && fread(buffer, 1, size, f) == size;
 }
 
+/* --- ReplayGain -------------------------------------------------------------- */
+
+/* A decimal number such as "-6.48 dB" or "0.988525", read without the C
+ * library, whose idea of the decimal point follows the locale. */
+static int parse_number(const char *s, float *out)
+{
+    float value = 0, scale = 1;
+    int negative = 0, digits = 0;
+
+    while (*s == ' ')
+        s++;
+    if (*s == '-' || *s == '+')
+        negative = *s++ == '-';
+    for (; *s >= '0' && *s <= '9'; s++, digits++)
+        value = value * 10 + (float)(*s - '0');
+    if (*s == '.')
+        for (s++; *s >= '0' && *s <= '9'; s++, digits++)
+            value += (float)(*s - '0') * (scale /= 10);
+    if (digits)
+        *out = negative ? -value : value;
+    return digits > 0;
+}
+
+static int same_key(const char *a, const char *b)
+{
+    for (; *a && *b; a++, b++)
+        if ((*a & ~0x20) != (*b & ~0x20))
+            return 0;
+    return !*a && !*b;
+}
+
+/* One tag item, by its name in any of the formats. */
+static void replaygain_item(ReplayGain *rg, const char *key, const char *value)
+{
+    float v;
+
+    if (!rg || !parse_number(value, &v))
+        return;
+    if (same_key(key, "REPLAYGAIN_TRACK_GAIN")) {
+        rg->track_gain = v;
+        rg->has_track = 1;
+    } else if (same_key(key, "REPLAYGAIN_ALBUM_GAIN")) {
+        rg->album_gain = v;
+        rg->has_album = 1;
+    } else if (same_key(key, "REPLAYGAIN_TRACK_PEAK")) {
+        rg->track_peak = v;
+    } else if (same_key(key, "REPLAYGAIN_ALBUM_PEAK")) {
+        rg->album_peak = v;
+    } else if (same_key(key, "R128_TRACK_GAIN")) {
+        /* Opus (RFC 7845): 1/256 dB steps towards -23 LUFS; ReplayGain
+         * aims at -18, 5 dB louder. */
+        rg->track_gain = v / 256 + 5;
+        rg->has_track = 1;
+    } else if (same_key(key, "R128_ALBUM_GAIN")) {
+        rg->album_gain = v / 256 + 5;
+        rg->has_album = 1;
+    }
+}
+
+float replaygain_factor(const ReplayGain *rg, int mode)
+{
+    int album = mode == REPLAYGAIN_ALBUM ? rg->has_album : !rg->has_track;
+    float gain = album ? rg->album_gain : rg->track_gain;
+    float peak = album ? rg->album_peak : rg->track_peak;
+    float factor;
+
+    if (mode == REPLAYGAIN_OFF || !(rg->has_track || rg->has_album))
+        return 1;
+    factor = powf(10, gain / 20);
+    if (peak <= 0)
+        peak = 1;
+    return factor * peak > 1 ? 1 / peak : factor;
+}
+
 /* --- ID3 -------------------------------------------------------------------- */
+
+/* A TXXX frame: a description and a value, each ended by a NUL (two bytes
+ * of them in UTF-16). */
+static void id3_txxx(const unsigned char *body, size_t len, int encoding, ReplayGain *rg)
+{
+    int wide = encoding == TEXT_UTF16 || encoding == TEXT_UTF16BE;
+    char key[32], value[32];
+    size_t i;
+
+    for (i = 0; i + (size_t)wide < len; i += 1 + (size_t)wide) {
+        if (!body[i] && (!wide || !body[i + 1])) {
+            text_to_utf8(key, sizeof key, body, i, encoding);
+            i += 1 + (size_t)wide;
+            /* The value of UTF-16 text has its own byte order mark. */
+            text_to_utf8(value, sizeof value, body + i, len - i, encoding);
+            replaygain_item(rg, key, value);
+            return;
+        }
+    }
+}
 
 /* Returns the total size of an ID3v2 tag at the start of the file (0 if none). */
 static long id3v2_read(FILE *f, Tags *tags)
@@ -161,12 +257,15 @@ static long id3v2_read(FILE *f, Tags *tags)
         if (size > (unsigned long)(end - pos))
             break;
         int is_genre = memcmp(header, version == 2 ? "TCO" : "TCON", (size_t)id_len) == 0;
+        int is_txxx = tags->rg && memcmp(header, version == 2 ? "TXX" : "TXXX", (size_t)id_len) == 0;
 
-        if ((is_title || is_artist || is_genre) && size > 1) {
+        if ((is_title || is_artist || is_genre || is_txxx) && size > 1) {
             size_t len = size > MAX_TEXT ? MAX_TEXT : size;
 
             if (fread(text, 1, len, f) == len && text[0] < 4) {
-                if (is_genre)
+                if (is_txxx)
+                    id3_txxx(text + 1, len - 1, encodings[text[0]], tags->rg);
+                else if (is_genre)
                     text_to_utf8(tags->genre, sizeof tags->genre, text + 1, len - 1, encodings[text[0]]);
                 else if (is_title)
                     text_to_utf8(tags->title, tags->title_size, text + 1, len - 1, encodings[text[0]]);
@@ -192,6 +291,49 @@ static void id3v1_read(FILE *f, Tags *tags)
     }
     if (!tags->genre[0] && tag[127] != 255)
         snprintf(tags->genre, sizeof tags->genre, "(%d)", tag[127]);     /* numbered genre */
+}
+
+/* --- APEv2 ------------------------------------------------------------------ */
+
+/* An APEv2 tag at the end of the file, or before an ID3v1 tag there (as
+ * mp3gain writes it). Only its ReplayGain items are of interest; the
+ * items are stepped through, so large ones (pictures) cost nothing. */
+static void ape_read(FILE *f, ReplayGain *rg)
+{
+    unsigned char footer[32], item[8 + 32];
+    long size, footer_pos, pos;
+    unsigned long count, i;
+    int tail;
+
+    if (fseek(f, 0, SEEK_END) != 0 || (size = ftell(f)) < 32)
+        return;
+    for (tail = 0; tail <= 128; tail += 128) {
+        footer_pos = size - tail - 32;
+        if (footer_pos >= 0 && read_at(f, footer_pos, footer, 32) && memcmp(footer, "APETAGEX", 8) == 0)
+            break;
+    }
+    if (tail > 128 || le32(footer + 12) < 32 || le32(footer + 12) > (unsigned long)footer_pos + 32)
+        return;
+    pos = footer_pos + 32 - (long)le32(footer + 12);
+    count = le32(footer + 16);
+    for (i = 0; i < count && pos + 8 < footer_pos; i++) {
+        size_t got = footer_pos - pos < (long)sizeof item ? (size_t)(footer_pos - pos) : sizeof item;
+        unsigned long value_size;
+        unsigned char *nul;
+        char value[32];
+
+        if (!read_at(f, pos, item, got) || !(nul = memchr(item + 8, 0, got - 8)))
+            return;     /* damaged, or a key longer than any of ours */
+        value_size = le32(item);
+        pos += (long)(nul + 1 - item);
+        if (value_size > (unsigned long)(footer_pos - pos))
+            return;
+        if (value_size < sizeof value && read_at(f, pos, value, value_size)) {
+            value[value_size] = '\0';
+            replaygain_item(rg, (const char *)item + 8, value);
+        }
+        pos += (long)value_size;
+    }
 }
 
 /* --- Vorbis comments (FLAC, Ogg Vorbis, Opus) ------------------------------- */
@@ -234,6 +376,17 @@ static void vorbis_comments_read(const unsigned char *data, size_t size, Tags *t
             text_to_utf8(tags->artist, tags->artist_size, data + pos + 7, len - 7, TEXT_UTF8);
         else if (key_matches(data + pos, len, "GENRE") && !tags->genre[0])
             text_to_utf8(tags->genre, sizeof tags->genre, data + pos + 6, len - 6, TEXT_UTF8);
+        else if (tags->rg && len < 64) {
+            char entry[64], *eq;
+
+            memcpy(entry, data + pos, len);
+            entry[len] = '\0';
+            eq = strchr(entry, '=');
+            if (eq) {
+                *eq = '\0';
+                replaygain_item(tags->rg, entry, eq + 1);
+            }
+        }
         pos += len;
     }
 }
@@ -329,19 +482,25 @@ static int mp4_find(FILE *f, long *start, long *end, const char *type)
     return 0;
 }
 
-static void mp4_text(FILE *f, long start, long end, const char *type, char *out, size_t out_size)
+/* The text in an item's "data" atom: 4 bytes type, 4 bytes locale, then UTF-8. */
+static void mp4_data(FILE *f, long start, long end, char *out, size_t out_size)
 {
     unsigned char text[MAX_TEXT];
     size_t len;
 
-    /* item -> "data" atom: 4 bytes type, 4 bytes locale, then UTF-8 text */
-    if (!mp4_find(f, &start, &end, type) || !mp4_find(f, &start, &end, "data") || end - start <= 8)
+    if (!mp4_find(f, &start, &end, "data") || end - start <= 8)
         return;
     len = (size_t)(end - start - 8);
     if (len > MAX_TEXT)
         len = MAX_TEXT;
     if (read_at(f, start + 8, text, len))
         text_to_utf8(out, out_size, text, len, TEXT_UTF8);
+}
+
+static void mp4_text(FILE *f, long start, long end, const char *type, char *out, size_t out_size)
+{
+    if (mp4_find(f, &start, &end, type))
+        mp4_data(f, start, end, out, out_size);
 }
 
 static void mp4_read(FILE *f, Tags *tags)
@@ -359,6 +518,25 @@ static void mp4_read(FILE *f, Tags *tags)
     mp4_text(f, start, end, "\xA9nam", tags->title, tags->title_size);
     mp4_text(f, start, end, "\xA9" "ART", tags->artist, tags->artist_size);
     mp4_text(f, start, end, "\xA9gen", tags->genre, sizeof tags->genre);
+    /* ReplayGain is in free-form "----" items, each a "mean", a "name"
+     * (both with a version/flags word first) and a "data". */
+    while (tags->rg) {
+        long item = start, item_end = end, name, name_end;
+        char key[32], value[32];
+
+        if (!mp4_find(f, &item, &item_end, "----"))
+            break;
+        start = item_end;       /* the next one after this */
+        name = item;
+        name_end = item_end;
+        if (!mp4_find(f, &name, &name_end, "name") || name_end - name <= 4 ||
+            name_end - name - 4 >= (long)sizeof key || !read_at(f, name + 4, key, (size_t)(name_end - name - 4)))
+            continue;
+        key[name_end - name - 4] = '\0';
+        value[0] = '\0';
+        mp4_data(f, item, item_end, value, sizeof value);
+        replaygain_item(tags->rg, key, value);
+    }
 }
 
 /* --- Tracker modules -------------------------------------------------------- */
@@ -406,6 +584,8 @@ static void read_all(const char *path, Tags *tags)
     }
     if ((!tags->title[0] && !tags->artist[0]) || !tags->genre[0])
         id3v1_read(f, tags);
+    if (tags->rg)
+        ape_read(f, tags->rg);
     fclose(f);
 }
 
@@ -499,7 +679,7 @@ long tags_audio_bytes(const char *path)
 
 int tags_read(const char *path, char *artist, size_t artist_size, char *title, size_t title_size)
 {
-    Tags tags = { artist, title, artist_size, title_size, "" };
+    Tags tags = { artist, title, artist_size, title_size, "", NULL };
 
     read_all(path, &tags);
     return title[0] != '\0';
@@ -508,8 +688,19 @@ int tags_read(const char *path, char *artist, size_t artist_size, char *title, s
 void tags_read_genre(const char *path, char *genre, size_t genre_size)
 {
     char artist[4], title[4];
-    Tags tags = { artist, title, sizeof artist, sizeof title, "" };
+    Tags tags = { artist, title, sizeof artist, sizeof title, "", NULL };
 
     read_all(path, &tags);
     snprintf(genre, genre_size, "%s", tags.genre);
+}
+
+int tags_read_replaygain(const char *path, ReplayGain *rg)
+{
+    char artist[4], title[4];
+    Tags tags = { artist, title, sizeof artist, sizeof title, "", NULL };
+
+    memset(rg, 0, sizeof *rg);
+    tags.rg = rg;
+    read_all(path, &tags);
+    return rg->has_track || rg->has_album;
 }

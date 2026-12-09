@@ -163,7 +163,8 @@ enum {
     CMD_QUEUE_SELECTED, CMD_QUEUE_CLEAR, CMD_JUMP, CMD_OPEN_URL, CMD_PLAY_CD, CMD_ADD_CD, CMD_CD_NAMES,
     CMD_PLAY_TRACK, CMD_QUEUE_TRACKS, CMD_DEQUEUE_TRACKS, CMD_FILE_INFO, CMD_SHOW_FOLDER,     /* a playlist track's menu */
     CMD_PRESETS_BACK, CMD_PRESETS_LOAD, CMD_PRESETS_SAVE, CMD_PRESETS_DELETE, CMD_PRESETS_MORE,  /* the equaliser's */
-    CMD_PRESET_NEW, CMD_PRESET_FROM_EQF, CMD_PRESET_TO_EQF, CMD_ALWAYS_ON_TOP,
+    CMD_PRESET_NEW, CMD_PRESET_FROM_EQF, CMD_PRESET_TO_EQF, CMD_ALWAYS_ON_TOP, CMD_REPLAYGAIN,
+    CMD_REPLAYGAIN_FIRST = 1400,    /* + REPLAYGAIN_* */
     CMD_SIZE_FIRST = 1500,      /* + index into size_choices */
     CMD_PRESET_FIRST = 1600,    /* + index into presets */
     CMD_COLOR_FIRST = 1700,     /* + index into theme_presets */
@@ -173,7 +174,7 @@ enum {
     CMD_USER_DELETE_FIRST = 6000
 };
 enum { MENU_MAIN, MENU_SKINS, MENU_SIZES, MENU_PRESETS, MENU_PRESETS_LOAD, MENU_PRESETS_SAVE,
-       MENU_PRESETS_DELETE, MENU_COLORS, MENU_TRACK,
+       MENU_PRESETS_DELETE, MENU_COLORS, MENU_REPLAYGAIN, MENU_TRACK,
        MENU_ADD, MENU_REMOVE, MENU_SELECT, MENU_MISC, MENU_LIST };   /* the playlist's buttons, in order */
 
 static const int size_choices[] = { 100, 125, 150, 175, 200, 250, 300, 400 };
@@ -1944,6 +1945,12 @@ static void open_menu(int which)
             menu_add(NULL, 0, 0);
             menu_add("To EQF file...", CMD_PRESET_TO_EQF, 0);
         }
+    } else if (which == MENU_REPLAYGAIN) {
+        menu_add("< Back", CMD_BACK, 0);
+        menu_add(NULL, 0, 0);
+        menu_add("Off", CMD_REPLAYGAIN_FIRST + REPLAYGAIN_OFF, config.replaygain == REPLAYGAIN_OFF);
+        menu_add("Track gain", CMD_REPLAYGAIN_FIRST + REPLAYGAIN_TRACK, config.replaygain == REPLAYGAIN_TRACK);
+        menu_add("Album gain", CMD_REPLAYGAIN_FIRST + REPLAYGAIN_ALBUM, config.replaygain == REPLAYGAIN_ALBUM);
     } else if (which == MENU_SIZES) {
         menu_add("< Back", CMD_BACK, 0);
         menu_add(NULL, 0, 0);
@@ -1967,6 +1974,7 @@ static void open_menu(int which)
         menu_add(NULL, 0, 0);
         menu_add("Shuffle", CMD_SHUFFLE, shuffle);
         menu_add(repeat == REPEAT_TRACK ? "Repeat one track" : "Repeat", CMD_REPEAT, repeat);
+        menu_add("ReplayGain...", CMD_REPLAYGAIN, 0);
         menu_add(NULL, 0, 0);
         menu_add("Skins...", CMD_SKINS, 0);
         menu_add("Size...", CMD_SIZES, 0);
@@ -2395,6 +2403,9 @@ static void menu_command(int id)
     case CMD_ALWAYS_ON_TOP:
         set_always_on_top(!config.always_on_top);
         break;
+    case CMD_REPLAYGAIN:
+        open_menu(MENU_REPLAYGAIN);
+        break;
     case CMD_PRESETS_BACK:
         open_menu(MENU_PRESETS);
         break;
@@ -2442,7 +2453,10 @@ static void menu_command(int id)
             delete_user_preset(id - CMD_USER_DELETE_FIRST);
         else if (id >= CMD_SIZE_FIRST && id - CMD_SIZE_FIRST < SIZE_COUNT)
             set_scale(size_choices[id - CMD_SIZE_FIRST]);
-        else
+        else if (id >= CMD_REPLAYGAIN_FIRST && id <= CMD_REPLAYGAIN_FIRST + REPLAYGAIN_ALBUM) {
+            config.replaygain = id - CMD_REPLAYGAIN_FIRST;
+            audio_set_replaygain(config.replaygain);
+        } else
             do_action(id);
         break;
     }
@@ -3370,6 +3384,7 @@ int main(int argc, char **argv)
     set_volume(volume);
     audio_set_balance(balance);
     apply_eq();
+    audio_set_replaygain(config.replaygain);
 
     restore_layout();
     if (!create_windows()) {

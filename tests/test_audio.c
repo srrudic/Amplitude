@@ -7,6 +7,7 @@
  *     build/test/test_audio tests/media
  */
 #include "audio.h"
+#include "tags.h"
 #include "test.h"
 
 static void sleep_ms(int ms)
@@ -118,6 +119,62 @@ static void test_transport(void)
     audio_stop();
     audio_set_eq(0, 0, bands);
     audio_set_balance(0);
+}
+
+/* The loudest of the visualiser's last samples, in 16-bit steps. */
+static int vis_peak(void)
+{
+    float vis[AUDIO_VIS_SAMPLES], peak = 0;
+    int i;
+
+    audio_get_vis(vis);
+    for (i = 0; i < AUDIO_VIS_SAMPLES; i++)
+        if (fabsf(vis[i]) > peak)
+            peak = fabsf(vis[i]);
+    return (int)(peak * 32768 + 0.5f);
+}
+
+/* ReplayGain from an APEv2 tag after the WAV data, applied as the samples
+ * are played: changing mode takes effect at once, and after a gapless
+ * hand-over the next file's own gain (none) counts. */
+static void test_replaygain(void)
+{
+    const char *tagged = test_path("rg.wav"), *plain = test_path("plain.wav");
+    static const char value[] = "-12.0412 dB", key[] = "REPLAYGAIN_TRACK_GAIN";
+    Bytes b = { NULL, 0, 0 };
+    FILE *f;
+
+    test_write_wav(tagged, 1.0, 440, 80);
+    test_write_wav(plain, 1.5, 440, 80);
+    bytes_le32(&b, sizeof value - 1);
+    bytes_le32(&b, 0);
+    bytes_add(&b, key, sizeof key);
+    bytes_add(&b, value, sizeof value - 1);
+    bytes_str(&b, "APETAGEX");
+    bytes_le32(&b, 2000);
+    bytes_le32(&b, b.size - 12 + 32);      /* the items and this footer */
+    bytes_le32(&b, 1);
+    bytes_le32(&b, 0);
+    bytes_add(&b, NULL, 8);
+    f = fopen(tagged, "ab");
+    CHECK(f && fwrite(b.data, 1, b.size, f) == b.size);
+    if (f)
+        fclose(f);
+    free(b.data);
+
+    CHECK(audio_open(tagged));
+    audio_play();
+    sleep_ms(250);
+    CHECK(abs(vis_peak() - 80) <= 1);           /* off: as it is */
+    audio_set_replaygain(REPLAYGAIN_ALBUM);     /* no album gain: the track's */
+    sleep_ms(250);
+    CHECK(abs(vis_peak() - 20) <= 1);
+    CHECK_INT(audio_queue_next(plain), 1);
+    sleep_ms(1100);
+    CHECK(audio_take_advanced());
+    CHECK(abs(vis_peak() - 80) <= 1);
+    audio_stop();
+    audio_set_replaygain(REPLAYGAIN_OFF);
 }
 
 /* Two tones of 1.0 and 1.2 seconds queued back to back must take 2.2
@@ -300,6 +357,7 @@ int main(int argc, char **argv)
     test_formats(media);
     test_gapless_mp3(media);
     test_transport();
+    test_replaygain();
     test_gapless();
     test_queue_background(media);
     audio_shutdown();

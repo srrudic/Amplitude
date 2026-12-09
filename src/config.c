@@ -35,6 +35,7 @@ int config_load(Config *config, const char *path)
         { "track", &config->track, 0, 1000000 },
         { "vis_mode", &config->vis_mode, 0, 2 },
         { "always_on_top", &config->always_on_top, 0, 1 },
+        { "replaygain", &config->replaygain, 0, 2 },
         { "main_shade", &config->main_shade, 0, 1 },
         { "eq_shade", &config->eq_shade, 0, 1 },
         { "pl_shade", &config->pl_shade, 0, 1 },
@@ -113,5 +114,6 @@ int config_save(const Config *config, const char *path)
     fprintf(f, "pl_w=%d\npl_h=%d\nvis_mode=%d\n", config->pl_w, config->pl_h, config->vis_mode);
     fprintf(f, "always_on_top=%d\nmain_shade=%d\neq_shade=%d\npl_shade=%d\n", config->always_on_top,
             config->main_shade, config->eq_shade, config->pl_shade);
+    fprintf(f, "replaygain=%d\n", config->replaygain);
     return fclose(f) == 0;
 }

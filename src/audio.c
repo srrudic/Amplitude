@@ -4,6 +4,7 @@
 #include "platform.h"
 #include "stream.h"
 #include "cd.h"
+#include "tags.h"
 #include "util.h"
 
 #include <ctype.h>
@@ -65,6 +66,7 @@ typedef struct {
     int loaded;
     ma_uint64 length;       /* frames at OUT_RATE, 0 if unknown */
     int rate, channels;     /* of the source file */
+    ReplayGain rg;          /* from the file's tags */
     /* For a web address: */
     Stream *stream;
     int pending;            /* still connecting; the decoder is set up by audio_update() */
@@ -98,6 +100,7 @@ static int failed;          /* a stream could not be opened or understood, */
 static char error[160];     /* and why */
 static int seeking;         /* the main thread is moving the decoder: play silence meanwhile */
 static int gain_left = GAIN_UNITY, gain_right = GAIN_UNITY;
+static int replaygain_mode;     /* REPLAYGAIN_* */
 static float vis[AUDIO_VIS_SAMPLES];
 static unsigned vis_pos;
 
@@ -728,6 +731,22 @@ static void describe_stream_error(const Slot *slot)
 
 /* --- Playback --------------------------------------------------------------- */
 
+/* ReplayGain: the slot's factor, applied before anything else. */
+static void apply_replaygain(const Slot *slot, ma_int16 *samples, ma_uint64 frames)
+{
+    float factor = replaygain_factor(&slot->rg, replaygain_mode);
+    ma_uint64 i;
+
+    if (factor == 1)
+        return;
+    /* The factor keeps the tagged peak in range, but a tag can be wrong. */
+    for (i = 0; i < frames * OUT_CHANNELS; i++) {
+        float x = (float)samples[i] * factor;
+
+        samples[i] = (ma_int16)(x > 32767.0f ? 32767.0f : x < -32768.0f ? -32768.0f : x);
+    }
+}
+
 static void data_callback(ma_device *dev, void *output, const void *input, ma_uint32 frame_count)
 {
     ma_int16 *samples = output;
@@ -753,6 +772,7 @@ static void data_callback(ma_device *dev, void *output, const void *input, ma_ui
     }
     if (ready) {
         ma_decoder_read_pcm_frames(&slots[current].decoder, output, frame_count, &got);
+        apply_replaygain(&slots[current], samples, got);
         if (got < frame_count && queued) {
             /* Gapless hand-over: fill the rest of this buffer from the next track. */
             ma_uint64 more = 0;
@@ -762,6 +782,7 @@ static void data_callback(ma_device *dev, void *output, const void *input, ma_ui
             advanced = 1;
             ma_decoder_read_pcm_frames(&slots[current].decoder, samples + got * OUT_CHANNELS,
                                        frame_count - got, &more);
+            apply_replaygain(&slots[current], samples + got * OUT_CHANNELS, more);
             got += more;
         } else if (got < frame_count && slots[current].stream &&
                    stream_state(slots[current].stream) < STREAM_ENDED) {
@@ -875,8 +896,10 @@ static int open_slot(Slot *slot, ma_vfs_callbacks *vfs, const char *path)
         return 0;
     if (ma_decoder_get_length_in_pcm_frames(&slot->decoder, &slot->length) != MA_SUCCESS)
         slot->length = 0;
-    if (!path_is_cd(path))
+    if (!path_is_cd(path)) {
         slot->decoder.data.vfs.pVFS = &file_vfs;
+        tags_read_replaygain(path, &slot->rg);
+    }
     slot->loaded = 1;
     return 1;
 }
@@ -892,6 +915,7 @@ static void close_slot(Slot *slot)
     slot->measured_kbps = slot->measured_twice = 0;
     slot->head_len = slot->head_pos = 0;
     slot->length = 0;
+    memset(&slot->rg, 0, sizeof slot->rg);
 }
 
 static void set_wanted(const char *path);
@@ -1263,6 +1287,13 @@ void audio_set_balance(float balance)
     ma_mutex_lock(&lock);
     gain_left = balance > 0 ? (int)((1 - balance) * GAIN_UNITY) : GAIN_UNITY;
     gain_right = balance < 0 ? (int)((1 + balance) * GAIN_UNITY) : GAIN_UNITY;
+    ma_mutex_unlock(&lock);
+}
+
+void audio_set_replaygain(int mode)
+{
+    ma_mutex_lock(&lock);
+    replaygain_mode = mode;
     ma_mutex_unlock(&lock);
 }
 
