@@ -164,6 +164,8 @@ enum {
     CMD_PLAY_TRACK, CMD_QUEUE_TRACKS, CMD_DEQUEUE_TRACKS, CMD_FILE_INFO, CMD_SHOW_FOLDER,     /* a playlist track's menu */
     CMD_PRESETS_BACK, CMD_PRESETS_LOAD, CMD_PRESETS_SAVE, CMD_PRESETS_DELETE, CMD_PRESETS_MORE,  /* the equaliser's */
     CMD_PRESET_NEW, CMD_PRESET_FROM_EQF, CMD_PRESET_TO_EQF, CMD_ALWAYS_ON_TOP, CMD_REPLAYGAIN,
+    CMD_DEVICES, CMD_DEVICE_DEFAULT,
+    CMD_DEVICE_FIRST = 1300,        /* + index into device_names */
     CMD_REPLAYGAIN_FIRST = 1400,    /* + REPLAYGAIN_* */
     CMD_SIZE_FIRST = 1500,      /* + index into size_choices */
     CMD_PRESET_FIRST = 1600,    /* + index into presets */
@@ -174,13 +176,17 @@ enum {
     CMD_USER_DELETE_FIRST = 6000
 };
 enum { MENU_MAIN, MENU_SKINS, MENU_SIZES, MENU_PRESETS, MENU_PRESETS_LOAD, MENU_PRESETS_SAVE,
-       MENU_PRESETS_DELETE, MENU_COLORS, MENU_REPLAYGAIN, MENU_TRACK,
+       MENU_PRESETS_DELETE, MENU_COLORS, MENU_REPLAYGAIN, MENU_DEVICES, MENU_TRACK,
        MENU_ADD, MENU_REMOVE, MENU_SELECT, MENU_MISC, MENU_LIST };   /* the playlist's buttons, in order */
 
 static const int size_choices[] = { 100, 125, 150, 175, 200, 250, 300, 400 };
 #define SIZE_COUNT ARRAY_LEN(size_choices)
 #define MENU_MAX  40      /* the equaliser's Load menu at its longest */
 #define SKIN_PAGE 16
+#define DEVICES_MAX 32    /* listed in the output device menu */
+
+static char device_names[DEVICES_MAX][AUDIO_DEVICE_NAME];  /* as listed when it opened */
+static int device_count;
 #define SKIN_MAX  1024
 
 static PlatWindow *menu_win;
@@ -1386,6 +1392,14 @@ static int apply_scale(void)
 }
 
 /* All of the player's windows, as in Winamp; menus open above them anyway. */
+/* Plays on another sound device; "" is the system's default. */
+static void set_output_device(const char *name)
+{
+    snprintf(config.output_device, sizeof config.output_device, "%s", name);
+    if (!audio_set_device(name))
+        snprintf(title, sizeof title, "NO AUDIO DEVICE");
+}
+
 static void set_always_on_top(int on)
 {
     int i;
@@ -1945,6 +1959,19 @@ static void open_menu(int which)
             menu_add(NULL, 0, 0);
             menu_add("To EQF file...", CMD_PRESET_TO_EQF, 0);
         }
+    } else if (which == MENU_DEVICES) {
+        menu_add("< Back", CMD_BACK, 0);
+        menu_add(NULL, 0, 0);
+        menu_add("System default", CMD_DEVICE_DEFAULT, !config.output_device[0]);
+        device_count = audio_list_devices(device_names, DEVICES_MAX);
+        if (device_count)
+            menu_add(NULL, 0, 0);
+        for (i = 0; i < device_count; i++) {
+            char label[sizeof menu_labels[0]];
+
+            text_to_utf8(label, sizeof label, (const unsigned char *)device_names[i], strlen(device_names[i]), TEXT_UTF8);
+            menu_add(label, CMD_DEVICE_FIRST + i, strcmp(device_names[i], config.output_device) == 0);
+        }
     } else if (which == MENU_REPLAYGAIN) {
         menu_add("< Back", CMD_BACK, 0);
         menu_add(NULL, 0, 0);
@@ -1975,6 +2002,7 @@ static void open_menu(int which)
         menu_add("Shuffle", CMD_SHUFFLE, shuffle);
         menu_add(repeat == REPEAT_TRACK ? "Repeat one track" : "Repeat", CMD_REPEAT, repeat);
         menu_add("ReplayGain...", CMD_REPLAYGAIN, 0);
+        menu_add("Output device...", CMD_DEVICES, 0);
         menu_add(NULL, 0, 0);
         menu_add("Skins...", CMD_SKINS, 0);
         menu_add("Size...", CMD_SIZES, 0);
@@ -2406,6 +2434,12 @@ static void menu_command(int id)
     case CMD_REPLAYGAIN:
         open_menu(MENU_REPLAYGAIN);
         break;
+    case CMD_DEVICES:
+        open_menu(MENU_DEVICES);
+        break;
+    case CMD_DEVICE_DEFAULT:
+        set_output_device("");
+        break;
     case CMD_PRESETS_BACK:
         open_menu(MENU_PRESETS);
         break;
@@ -2453,6 +2487,8 @@ static void menu_command(int id)
             delete_user_preset(id - CMD_USER_DELETE_FIRST);
         else if (id >= CMD_SIZE_FIRST && id - CMD_SIZE_FIRST < SIZE_COUNT)
             set_scale(size_choices[id - CMD_SIZE_FIRST]);
+        else if (id >= CMD_DEVICE_FIRST && id - CMD_DEVICE_FIRST < device_count)
+            set_output_device(device_names[id - CMD_DEVICE_FIRST]);
         else if (id >= CMD_REPLAYGAIN_FIRST && id <= CMD_REPLAYGAIN_FIRST + REPLAYGAIN_ALBUM) {
             config.replaygain = id - CMD_REPLAYGAIN_FIRST;
             audio_set_replaygain(config.replaygain);
@@ -3379,7 +3415,7 @@ int main(int argc, char **argv)
      * take a while just after the computer has started, and nothing should
      * be on screen, unpainted, during that. It also means the windows are
      * never open while the audio functions are not ready to be called. */
-    if (!audio_init())
+    if (!audio_init_device(config.output_device))
         snprintf(title, sizeof title, "NO AUDIO DEVICE");
     set_volume(volume);
     audio_set_balance(balance);

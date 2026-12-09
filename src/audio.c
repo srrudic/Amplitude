@@ -53,8 +53,11 @@
 #define EQ_Q         1.2f       /* width of each equaliser band */
 #define EQ_FLAT_DB   0.05f      /* a band set closer to 0 dB than this is skipped */
 
+static ma_context context;  /* lists the output devices and opens them */
+static int have_context;
 static ma_device device;
 static int have_device;     /* the device was opened; without one nothing plays, but nothing breaks */
+static float master_volume = 1;     /* kept for a device opened anew */
 static int have_lock;
 static ma_mutex lock;       /* guards everything below */
 
@@ -809,21 +812,92 @@ static void data_callback(ma_device *dev, void *output, const void *input, ma_ui
     ma_mutex_unlock(&lock);
 }
 
-int audio_init(void)
+/* A device's name as UTF-8: DirectSound and WinMM give it in the system's
+ * code page, the other backends already in UTF-8. */
+static void device_name(const ma_device_info *info, char *out, size_t size)
+{
+#ifdef _WIN32
+    if (context.backend != ma_backend_wasapi) {
+        plat_ansi_to_utf8(info->name, out, size);
+        return;
+    }
+#endif
+    snprintf(out, size, "%s", info->name);
+}
+
+/* Opens the output device of that name, or the system's default for NULL
+ * or "" or a device that is not there (any more). */
+static int open_device(const char *name)
 {
     ma_device_config config = ma_device_config_init(ma_device_type_playback);
+    ma_device_info *infos;
+    ma_uint32 count, i;
 
     config.playback.format = OUT_FORMAT;
     config.playback.channels = OUT_CHANNELS;
     config.sampleRate = OUT_RATE;
     config.periodSizeInMilliseconds = PERIOD_MS;
     config.dataCallback = data_callback;
+    if (!have_context)
+        return 0;
+    if (name && name[0] && ma_context_get_devices(&context, &infos, &count, NULL, NULL) == MA_SUCCESS)
+        for (i = 0; i < count && !config.playback.pDeviceID; i++) {
+            char found[AUDIO_DEVICE_NAME];
+
+            device_name(&infos[i], found, sizeof found);
+            if (strcmp(found, name) == 0)
+                config.playback.pDeviceID = &infos[i].id;
+        }
+    if (ma_device_init(&context, &config, &device) != MA_SUCCESS) {
+        config.playback.pDeviceID = NULL;
+        if (ma_device_init(&context, &config, &device) != MA_SUCCESS)
+            return 0;
+    }
+    ma_device_set_master_volume(&device, master_volume);
+    return 1;
+}
+
+int audio_init_device(const char *name)
+{
     if (ma_mutex_init(&lock) != MA_SUCCESS)
         return 0;
     have_lock = 1;
     /* The lock stays even if there is no device: the player carries on
      * (showing "no audio device") and the other functions still take it. */
-    have_device = ma_device_init(NULL, &config, &device) == MA_SUCCESS;
+    have_context = ma_context_init(NULL, 0, NULL, &context) == MA_SUCCESS;
+    have_device = open_device(name);
+    return have_device;
+}
+
+int audio_init(void)
+{
+    return audio_init_device(NULL);
+}
+
+int audio_list_devices(char names[][AUDIO_DEVICE_NAME], int max)
+{
+    ma_device_info *infos;
+    ma_uint32 count, i;
+    int n = 0;
+
+    if (!have_context || ma_context_get_devices(&context, &infos, &count, NULL, NULL) != MA_SUCCESS)
+        return 0;
+    for (i = 0; i < count && n < max; i++)
+        device_name(&infos[i], names[n++], AUDIO_DEVICE_NAME);
+    return n;
+}
+
+int audio_set_device(const char *name)
+{
+    int running = have_device && ma_device_is_started(&device);
+
+    /* Only the device changes: the decoders, and with them the position,
+     * stay as they are. What the old device had not yet played is lost. */
+    if (have_device)
+        ma_device_uninit(&device);
+    have_device = open_device(name);
+    if (have_device && running)
+        ma_device_start(&device);
     return have_device;
 }
 
@@ -978,8 +1052,10 @@ void audio_shutdown(void)
     wanted = NULL;
     if (have_device)
         ma_device_uninit(&device);
+    if (have_context)
+        ma_context_uninit(&context);
     ma_mutex_uninit(&lock);
-    have_device = have_lock = 0;
+    have_device = have_lock = have_context = 0;
 }
 
 int audio_open(const char *path)
@@ -1279,6 +1355,7 @@ int audio_take_finished(void)
 
 void audio_set_volume(float volume)
 {
+    master_volume = volume;
     ma_device_set_master_volume(&device, volume);
 }
 

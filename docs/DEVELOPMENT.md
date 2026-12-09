@@ -655,7 +655,7 @@ small tracker module, so most inputs are created by the tests themselves.
 | `test_skin` | the ZIP reader and inflate against known deflate streams, BMP decoding in six pixel formats, `viscolor.txt` and `pledit.txt`, damaged archives and bitmaps |
 | `test_render` | draws every window and the menu at nine scales and checks that every pixel is written and none outside the buffer; hit testing of the controls |
 | `test_codecs` | Opus, Vorbis, AAC (MP4 and ADTS) and module decoding: format, length, full decode, seeking; rejection of junk; gapless trimming of AAC (edit list, iTunSMPB, seeking) and of Vorbis and Opus |
-| `test_audio` | the playback engine: every format's length, play/pause/seek/finish, the equaliser path, ReplayGain on the samples played (and not on the next track after a gapless hand-over), gapless hand-over measured by total playing time, and MP3 delay and padding trimmed to the exact length of a FLAC copy |
+| `test_audio` | the playback engine: every format's length, play/pause/seek/finish, the equaliser path, ReplayGain on the samples played (and not on the next track after a gapless hand-over), changing the output device while playing, gapless hand-over measured by total playing time, and MP3 delay and padding trimmed to the exact length of a FLAC copy |
 | `test_stream` | the HTTP client against `tests/stream_server.py`: stations, redirects, station metadata, HLS in its three forms, refusals, and decoding from a stream |
 | `test_cd` | CUE/BIN images, CD-Text, disc IDs and the replies of MusicBrainz and gnudb, and playing a CD track |
 
@@ -677,7 +677,7 @@ it with `tests/drive.c`, which sends synthetic X11 key, mouse and
 drag-and-drop events and checks window sizes and positions. Afterwards the
 script inspects the saved `amplitude.ini` and playlist. It covers folder
 adding, docking and group dragging, playlist resizing and multi-select
-removal, the menus, presets (saving, loading and deleting one's own), drag and drop, jump to file, always on top, ReplayGain's menu, windowshade (each window, what is docked below following, the playlist's width), inactive title bars (by the pixels on screen), single-instance
+removal, the menus, presets (saving, loading and deleting one's own), drag and drop, jump to file, always on top, ReplayGain's and the output device's menus, windowshade (each window, what is docked below following, the playlist's width), inactive title bars (by the pixels on screen), single-instance
 hand-over, restoring everything after a restart, changing size while
 running, stations and CD images. The player is given digital silence, so nothing is heard.
 
@@ -750,7 +750,7 @@ Not implemented:
 - Shaped windows
   (`region.txt`), skin cursors
 - WinAmp's per-song AUTO presets
-- Output device selection; output is always 44.1 kHz 16-bit stereo
+- Output is always 44.1 kHz 16-bit stereo
 - WMA, ALAC, WavPack, Musepack, APE, MIDI
 - macOS backend; native Wayland (it runs through XWayland)
 - Typing characters outside the system code page into the jump-to-file box

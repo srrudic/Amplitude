@@ -70,6 +70,8 @@ int config_load(Config *config, const char *path)
 
         if (strcmp(line, "skin") == 0) {
             snprintf(config->skin, sizeof config->skin, "%s", value);
+        } else if (strcmp(line, "output_device") == 0) {
+            snprintf(config->output_device, sizeof config->output_device, "%s", value);
         } else if (strcmp(line, "color") == 0) {
             /* "#RRGGBB", with or without the "#"; anything else is ignored. */
             char *end;
@@ -114,6 +116,6 @@ int config_save(const Config *config, const char *path)
     fprintf(f, "pl_w=%d\npl_h=%d\nvis_mode=%d\n", config->pl_w, config->pl_h, config->vis_mode);
     fprintf(f, "always_on_top=%d\nmain_shade=%d\neq_shade=%d\npl_shade=%d\n", config->always_on_top,
             config->main_shade, config->eq_shade, config->pl_shade);
-    fprintf(f, "replaygain=%d\n", config->replaygain);
+    fprintf(f, "replaygain=%d\noutput_device=%s\n", config->replaygain, config->output_device);
     return fclose(f) == 0;
 }

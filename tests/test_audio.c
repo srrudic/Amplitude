@@ -177,6 +177,34 @@ static void test_replaygain(void)
     audio_set_replaygain(REPLAYGAIN_OFF);
 }
 
+/* Changing the output device while playing keeps the track, the position
+ * and playback going; a name that is not there means the default. */
+static void test_devices(void)
+{
+    static char names[16][AUDIO_DEVICE_NAME];
+    const char *wav = test_path("devices.wav");
+    int count = audio_list_devices(names, 16), i;
+    double before;
+
+    printf("  %d output devices%s%s\n", count, count ? ", the first: " : "", count ? names[0] : "");
+    CHECK(count >= 1);
+    test_write_wav(wav, 4.0, 440, 60);
+    CHECK(audio_open(wav));
+    audio_play();
+    sleep_ms(300);
+    for (i = 0; i <= count && i < 3; i++) {
+        before = audio_position();
+        CHECK(audio_set_device(i < count ? names[i] : "no such device"));
+        CHECK_INT(audio_state(), AUDIO_PLAYING);
+        sleep_ms(300);
+        /* on from where it was: less what the old device still held */
+        CHECK(audio_position() > before && audio_position() < before + 0.6);
+        CHECK(fabs(audio_length() - 4.0) < 0.01);
+    }
+    audio_stop();
+    CHECK(audio_set_device(""));
+}
+
 /* Two tones of 1.0 and 1.2 seconds queued back to back must take 2.2
  * seconds in total: any gap between them would show up as extra time. */
 static void test_gapless(void)
@@ -358,6 +386,7 @@ int main(int argc, char **argv)
     test_gapless_mp3(media);
     test_transport();
     test_replaygain();
+    test_devices();
     test_gapless();
     test_queue_background(media);
     audio_shutdown();

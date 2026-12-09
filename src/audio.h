@@ -10,7 +10,17 @@ enum { AUDIO_STOPPED, AUDIO_PLAYING, AUDIO_PAUSED };
 #define AUDIO_EQ_BANDS    10
 #define AUDIO_EQ_MAX_DB   12.0f
 
-int    audio_init(void);
+#define AUDIO_DEVICE_NAME 256      /* bytes, with the NUL */
+
+int    audio_init(void);                /* on the system's default output device */
+/* The same on the output device of that name; the default if it is not there. */
+int    audio_init_device(const char *name);
+/* Names of the output devices, as UTF-8. */
+int    audio_list_devices(char names[][AUDIO_DEVICE_NAME], int max);
+/* Moves playback to the device of that name, or the default for "" (or if
+ * that one cannot be opened), keeping the track and position. Returns 0 if
+ * no device could be opened at all. */
+int    audio_set_device(const char *name);
 void   audio_shutdown(void);
 
 /* Loads a file, replacing whatever was loaded. Does not start playback. */

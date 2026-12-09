@@ -192,6 +192,13 @@ tags, it is only ever made quieter. The values are read from ID3v2 and
 APEv2 tags (MP3), Vorbis comments (FLAC, Ogg Vorbis, Opus, including
 Opus's own `R128_` gains) and MP4 (AAC). Streams and CDs carry none.
 
+**Output device.** "Output device..." in the menu lists the sound devices
+the system offers. Picking one moves playback there at once, at the same
+place in the track; "System default" (the setting at first) follows
+whatever the system uses. The choice is remembered by the device's name;
+if that device is missing at the next start, the default plays instead,
+and the choice comes back into effect when it is there again.
+
 Drag a window by its title bar. Windows snap to each other, and windows
 docked to the main window move along with it.
 

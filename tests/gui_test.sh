@@ -137,13 +137,13 @@ ok "playlist kept across the restart" tracks 6
 
 echo "--- colour change from the menu"
 start
-drive rclick 0 50 50 500 300  menu 30 192  popup yes  menu 30 52  popup no     # Color... > Amber
+drive rclick 0 50 50 500 300  menu 30 205  popup yes  menu 30 52  popup no     # Color... > Amber
 quit
 ok "colour saved" setting "color=#FFB347"
 
 echo "--- size change while running"
 start
-drive rclick 0 50 50 500 300  menu 30 178  popup yes  menu 30 91  wait 500     # Size... > 200%
+drive rclick 0 50 50 500 300  menu 30 191  popup yes  menu 30 91  wait 500     # Size... > 200%
 drive size 0 550 232  size 1 550 232  below 0 1
 "$DRIVE" click 0 536 14 0 >/dev/null; wait "$DRIVE_PID" 2>/dev/null; DRIVE_PID=
 ok "size saved" setting "scale_percent=200"
@@ -154,7 +154,7 @@ echo "--- a size too large for the stack: the playlist moves beside the main win
 export XDG_CONFIG_HOME="$WORK/config-large"
 INI="$XDG_CONFIG_HOME/amplitude/amplitude.ini"
 start --scale 1
-drive rclick 0 50 50 500 300  menu 30 178  popup yes  menu 30 117  wait 800     # Size... > 300%
+drive rclick 0 50 50 500 300  menu 30 191  popup yes  menu 30 117  wait 800     # Size... > 300%
 drive size 0 825 348  onscreen 0  onscreen 1  onscreen 2
 "$DRIVE" click 0 804 21 0 >/dev/null; wait "$DRIVE_PID" 2>/dev/null; DRIVE_PID=
 
@@ -420,6 +420,17 @@ start --scale 1
 drive rclick 0 50 50 500 300  menu 30 148  popup yes  menu 30 52  popup no
 quit
 ok "album gain was saved" setting "replaygain=2"
+
+echo "--- output device"
+# Main menu > Output device... > the first device listed, then > System default
+start --scale 1
+drive rclick 0 50 50 500 300  menu 30 161  popup yes  menu 30 44  popup no
+quit
+ok "a device was chosen and saved" sh -c "grep -q '^output_device=..*' '$INI'"
+start --scale 1
+drive rclick 0 50 50 500 300  menu 30 161  popup yes  menu 30 26  popup no
+quit
+ok "the default was saved" setting "output_device="
 
 echo "--- inactive title bars"
 # The window with the keyboard shows its title bar active, the others not.
