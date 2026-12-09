@@ -67,6 +67,9 @@ PATH="$WORK/bin:$PATH"
 
 echo "--- start with a folder: recursive add, layout, docking"
 start --scale 1 "$WORK/music"
+# The main window starts with the keyboard, though the playlist appeared
+# last: its title bar turns inactive only when another window takes it.
+drive title 0  focus 2  sametitle 0 no  focus 0
 # A first run shows all three windows, docked; G and E hide and show two of them.
 drive size 0 275 116  size 1 275 116  below 0 1  size 2 275 232  below 1 2  hidden 3
 drive key 0 g 0  hidden 1  key 0 e 0  hidden 2

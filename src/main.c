@@ -1462,6 +1462,7 @@ static void set_scale(int percent)
         if (was_visible[i])
             set_window_visible(i, 1);
     }
+    plat_window_focus(wins[WIN_MAIN].plat);
     /* At the new size the stack may be taller than the screen: then the
      * playlist goes beside the main window, as it would on first opening. */
     if (wins[WIN_PL].visible) {
@@ -3435,6 +3436,9 @@ int main(int argc, char **argv)
         set_window_visible(WIN_EQ, 1);
     if (!config.has_layout || config.pl_visible)
         set_window_visible(WIN_PL, 1);
+    /* The main window has the keyboard, as in Winamp. On X11 the window
+     * manager gives it to whichever window appeared last. */
+    plat_window_focus(wins[WIN_MAIN].plat);
     /* The playlist is read next, and with a long list on a disk that has
      * not been read yet that takes time too. The windows get their picture
      * first, and keep_alive() looks after them while the list is read. */
