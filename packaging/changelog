@@ -1,3 +1,27 @@
+amplitude (0.2.9) unstable; urgency=medium
+
+  * Apple Lossless (ALAC) files, in .m4a.
+  * ReplayGain, by track or by album (off by default).
+  * Choice of the output device.
+  * Equaliser presets can be saved and loaded, as Winamp does, including
+    its .eqf files.
+  * Always on top.
+  * Windowshade mode for the main window, the equaliser and the playlist.
+  * The title bars of inactive windows are drawn dimmed.
+  * Gapless playback; tags are read in the background.
+  * Tracks can be reordered by dragging them in the playlist, which scrolls
+    when they are held past its edge.
+  * Playlists are saved as .m3u8 (UTF-8).
+  * The playlist is saved when the session ends.
+  * More accurate bitrates.
+  * On Windows NT-based systems, the jump-to-file box takes letters outside
+    the system code page.
+  * Fixed: the end of the last track was cut off; MP3s with checksums were
+    misread; shuffle on very long playlists; a possible crash loading
+    skins; popup menus could vanish from the screen.
+
+ -- Srđan Rudić <blaster7th@gmail.com>  Wed, 09 Dec 2026 10:16:24 +0100
+
 amplitude (0.2.8) unstable; urgency=medium
 
   * Fixed stuttering playback on Windows 95.
