@@ -201,6 +201,23 @@ static void test_devices(void)
         CHECK(audio_position() > before && audio_position() < before + 0.6);
         CHECK(fabs(audio_length() - 4.0) < 0.01);
     }
+    /* The device goes away while playing: playback goes on, on the
+     * default device, from about where it was. */
+    before = audio_position();
+    audio_test_lose_device();
+    sleep_ms(100);
+    audio_update();
+    CHECK_INT(audio_state(), AUDIO_PLAYING);
+    sleep_ms(300);
+    CHECK(audio_position() > before + 0.1);
+    /* Stopping on purpose is not a loss: it stays stopped. */
+    audio_pause();
+    sleep_ms(50);
+    audio_update();
+    CHECK_INT(audio_state(), AUDIO_PAUSED);
+    before = audio_position();
+    sleep_ms(200);
+    CHECK(fabs(audio_position() - before) < 0.01);
     audio_stop();
     CHECK(audio_set_device(""));
 }

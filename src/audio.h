@@ -21,6 +21,8 @@ int    audio_list_devices(char names[][AUDIO_DEVICE_NAME], int max);
  * that one cannot be opened), keeping the track and position. Returns 0 if
  * no device could be opened at all. */
 int    audio_set_device(const char *name);
+/* For the tests: the device stops as an unplugged one would, unasked. */
+void   audio_test_lose_device(void);
 void   audio_shutdown(void);
 
 /* Loads a file, replacing whatever was loaded. Does not start playback. */

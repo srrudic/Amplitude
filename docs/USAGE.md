@@ -216,7 +216,10 @@ the system offers. Picking one moves playback there at once, at the same
 place in the track; "System default" (the setting at first) follows
 whatever the system uses. The choice is remembered by the device's name;
 if that device is missing at the next start, the default plays instead,
-and the choice comes back into effect when it is there again.
+and the choice comes back into effect when it is there again. If the device
+goes away while playing (USB or Bluetooth headphones unplugged or out of
+range), playback moves on to the default device; if there is none at all,
+it stops, and Play tries again.
 
 Drag a window by its title bar. Windows snap to each other, and windows
 docked to the main window move along with it.

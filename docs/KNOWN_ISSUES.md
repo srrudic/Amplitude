@@ -23,7 +23,7 @@ and pushed to `main` on its own.
 - [x] Remaining time: a click on the time switches, and it is remembered
 - [x] Playlist keys: Home, End, Page Up, Page Down
 - [x] Stations reconnect by themselves after a drop, a few times
-- [ ] Lost sound device: go on with the system's default
+- [x] Lost sound device: go on with the system's default
 - [ ] Files over 2 GB on Windows
 - [ ] Tracks opened in the background, not on the main thread (the
       Windows 95 points: open at full speed, the newest choice wins, quitting
@@ -135,8 +135,10 @@ Fix (tested: 0.4 s instead of minutes; `sfx-aac.mp4`, `sfx-alac.m4a` and
   `mp4_read` in `src/codec_aac.c`, `file_size` in `src/main.c`. Big WAV/FLAC
   files cannot be opened or wound. (`crtdll.dll` has no `_fseeki64`, so the
   32-bit build needs a different route.)
-- **Sound device lost during playback.** No `notificationCallback` is set in
-  `open_device()` (`src/audio.c`). With a specific device chosen (a USB DAC,
+- **Sound device lost during playback. Fixed:** `device_notification()` and
+  `check_device()` in `src/audio.c` reopen the device (or the default) and
+  play on; tested in `test_devices()` with `audio_test_lose_device()`. Was:
+  no `notificationCallback` was set in `open_device()` (`src/audio.c`). With a specific device chosen (a USB DAC,
   Bluetooth headphones), unplugging it may leave the player frozen while it
   still shows "playing". The checklist (D3) only tests a missing device at
   startup; add the unplug case.

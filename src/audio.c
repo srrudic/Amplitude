@@ -57,6 +57,8 @@ static ma_context context;  /* lists the output devices and opens them */
 static int have_context;
 static ma_device device;
 static int have_device;     /* the device was opened; without one nothing plays, but nothing breaks */
+static char device_wanted[AUDIO_DEVICE_NAME];  /* the name asked for; empty for the default */
+static volatile int device_stopped;    /* the device stopped: on purpose, or it went away */
 static float master_volume = 1;     /* kept for a device opened anew */
 static int have_lock;
 static ma_mutex lock;       /* guards everything below */
@@ -825,6 +827,14 @@ static void device_name(const ma_device_info *info, char *out, size_t size)
     snprintf(out, size, "%s", info->name);
 }
 
+/* miniaudio's thread tells that the device stopped. That happens on every
+ * ma_device_stop() too; audio_update() sorts the cases out. */
+static void device_notification(const ma_device_notification *notification)
+{
+    if (notification->type == ma_device_notification_type_stopped)
+        device_stopped = 1;
+}
+
 /* Opens the output device of that name, or the system's default for NULL
  * or "" or a device that is not there (any more). */
 static int open_device(const char *name)
@@ -838,6 +848,9 @@ static int open_device(const char *name)
     config.sampleRate = OUT_RATE;
     config.periodSizeInMilliseconds = PERIOD_MS;
     config.dataCallback = data_callback;
+    config.notificationCallback = device_notification;
+    if (name != device_wanted)
+        snprintf(device_wanted, sizeof device_wanted, "%s", name ? name : "");
     if (!have_context)
         return 0;
     if (name && name[0] && ma_context_get_devices(&context, &infos, &count, NULL, NULL) == MA_SUCCESS)
@@ -1085,11 +1098,46 @@ int audio_open(const char *path)
     return slot->pending;
 }
 
+/* A device that stopped while the player was playing has gone away (a USB
+ * or Bluetooth one unplugged, say). Opened again, it is the same one if it
+ * is back or else the system's default, and playback goes on from where it
+ * was. With no device at all, playback stops. */
+void audio_test_lose_device(void)
+{
+    if (have_device)
+        ma_device_stop(&device);
+}
+
+static void check_device(void)
+{
+    int playing;
+
+    if (!device_stopped)
+        return;
+    device_stopped = 0;
+    ma_mutex_lock(&lock);
+    playing = state == AUDIO_PLAYING;
+    ma_mutex_unlock(&lock);
+    if (!playing || !have_device || ma_device_is_started(&device))
+        return;
+    ma_device_uninit(&device);
+    have_device = open_device(device_wanted);
+    device_stopped = 0;         /* the old device's last word */
+    if (have_device) {
+        ma_device_start(&device);
+        return;
+    }
+    ma_mutex_lock(&lock);
+    state = AUDIO_STOPPED;
+    ma_mutex_unlock(&lock);
+}
+
 void audio_update(void)
 {
     Slot *slot = &slots[current];
     int status, ok;
 
+    check_device();
     if (!slot->pending)
         return;
     status = stream_state(slot->stream);
@@ -1314,7 +1362,11 @@ void audio_play(void)
         finished = 0;
     }
     ma_mutex_unlock(&lock);
-    if (ok)
+    /* Without a device (it went away, or there was none at the start),
+     * Play looks for one again: it may have been plugged in since. */
+    if (ok && !have_device && have_context)
+        have_device = open_device(device_wanted);
+    if (ok && have_device)
         ma_device_start(&device);
 }
 
