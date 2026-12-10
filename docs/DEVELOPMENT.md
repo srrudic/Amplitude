@@ -50,13 +50,9 @@ all passed with no change to the player. On 8 October 2026, for 0.2.0:
 several files opened at once, media keys, streams of every kind over
 Winsock and WinINet, the Open location window, and CDs as far as a disc
 image goes; one fault was found and fixed (a web address given on the
-command line was turned into a file path). `docs/WINDOWS_TESTING.md` holds
-the plan and the results. Not yet covered there: a real CD in a drive, the
-installers, the file dialogs and drag and drop, a real classic skin, sound
-judged by ear, and the release executables themselves (the tests used
-builds made on Windows with another compiler). **Windows XP and 98 have not
-been tested**; that is the most valuable next step. Section 12 lists what
-is missing.
+command line was turned into a file path). Testing on every supported
+system, Windows 95 to 11 and the Linux distributions, follows
+`docs/testing-checklist.xlsx`. Section 12 lists what is missing.
 
 ## 3. Building
 
@@ -723,10 +719,9 @@ Follow the same two rules in any new test that starts the player.
 
 ### Not covered
 
-- Windows has no automated test in the build. It is tested by following
-  `docs/WINDOWS_TESTING.md` on a Windows machine with the PowerShell helper
-  `tests/windows/wintest.ps1`; that document records what the last run
-  covered and what it left out (installers, dialogs, skins, XP and 98).
+- Windows has no automated test in the build. It is tested by hand,
+  following `docs/testing-checklist.xlsx`. `tests/windows/wintest.ps1` can
+  drive the player by script on Windows (see the comment at its top).
 - The real file dialogs (the GUI test substitutes a fake `zenity`).
 - Classic skins beyond the generated one in `test_skin`; rendering real
   `.wsz` files is a manual check, since none can be bundled.
@@ -819,6 +814,8 @@ Known limitations:
   open popup menu.
 - Old tags marked Latin-1 but written in a local code page show wrong
   letters.
+- Ogg Vorbis files over 2 GB do not play on Windows: stb_vorbis keeps its
+  own 32-bit file offsets. Other formats play files of any size.
 
 Before a public release:
 

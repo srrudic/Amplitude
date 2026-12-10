@@ -1,10 +1,19 @@
-# Helpers for testing Amplitude on Windows by script. See docs/WINDOWS_TESTING.md.
+# Helpers for testing Amplitude on Windows by script: start a sandboxed
+# player, find its windows, post mouse and keyboard messages to them, take
+# screenshots and read its settings.
 #
 #     . .\tests\windows\wintest.ps1          (dot-source it, from the project root)
+#     New-AmpSandbox -Bits 64 -Ini "volume=0"
+#     Start-Amp -Scale 1
+#     Get-AmpWindows | Format-Table
+#     Save-AmpShot "Amplitude" "$env:TEMP\amp-main.png"
+#     Stop-Amp
 #
-# STATUS: every function here has been run on Windows 11 (24H2, PowerShell 7,
-# 150% display scaling) while working through the test document, twice; see
-# its section 6 for what had to be changed and added.
+# Expected: a visible 275x116 window titled "Amplitude" with the equaliser
+# and the playlist below it, and three hidden windows.
+#
+# STATUS: every function here was run on Windows 11 (24H2, PowerShell 7,
+# 150% display scaling) in two scripted test rounds in October 2026.
 #
 # The player is always started from a scratch copy with an amplitude.ini next
 # to it. That makes it "portable": settings and playlist are read and written
