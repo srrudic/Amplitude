@@ -269,36 +269,89 @@ static void id3_comment(const unsigned char *body, size_t len, char *out, size_t
     text_to_utf8(out, out_size, body + pos, len - pos, encodings[encoding]);
 }
 
+/* Unsynchronisation, which some taggers apply so that no byte pair in a
+ * tag looks like the start of an MP3 frame: after every 0xFF a 0x00 was put
+ * in. Takes those out again; returns the new length. */
+static size_t id3_undo(unsigned char *p, size_t len)
+{
+    size_t in, out = 0;
+
+    for (in = 0; in < len; in++) {
+        p[out++] = p[in];
+        if (p[in] == 0xFF && in + 1 < len && p[in + 1] == 0)
+            in++;
+    }
+    return out;
+}
+
+/* Where an ID3v2 tag is read from: the file, or (an unsynchronised tag of
+ * ID3v2.2 or 2.3, whose frame sizes count the bytes once it is undone) a
+ * copy of the whole tag in memory, undone. */
+typedef struct {
+    FILE *f;
+    unsigned char *data;
+    size_t size;
+} Id3Source;
+
+#define ID3_MEMORY_MAX (16u << 20)      /* the largest such tag read into memory */
+
+static int id3_read(const Id3Source *src, long pos, void *buffer, size_t n)
+{
+    if (!src->data)
+        return read_at(src->f, pos, buffer, n);
+    if (pos < 0 || (size_t)pos > src->size || n > src->size - (size_t)pos)
+        return 0;
+    memcpy(buffer, src->data + pos, n);
+    return 1;
+}
+
 /* Returns the total size of an ID3v2 tag at the start of the file (0 if none). */
 static long id3v2_read(FILE *f, Tags *tags)
 {
     static const int encodings[4] = { TEXT_LATIN1, TEXT_UTF16, TEXT_UTF16BE, TEXT_UTF8 };
     unsigned char header[10], text[MAX_TEXT];
-    long pos = 10, end;
-    int version, id_len, header_len;
+    Id3Source src = { f, NULL, 0 };
+    long pos = 10, end, limit;
+    int version, id_len, header_len, unsync;
 
     if (!read_at(f, 0, header, 10) || memcmp(header, "ID3", 3) != 0)
         return 0;
     version = header[3];
+    unsync = header[5] & 0x80;
     end = 10 + (long)syncsafe32(header + 6);
     if (version < 2 || version > 4)
         return end;
+    limit = end;
+    if (unsync && version < 4) {
+        if ((unsigned long)end > ID3_MEMORY_MAX || (src.data = malloc((size_t)end)) == NULL ||
+            !read_at(f, 0, src.data, (size_t)end)) {
+            free(src.data);
+            return end;
+        }
+        src.size = 10 + id3_undo(src.data + 10, (size_t)end - 10);
+        limit = (long)src.size;
+    }
     id_len = version == 2 ? 3 : 4;
     header_len = version == 2 ? 6 : 10;
     if (version >= 3 && (header[5] & 0x40)) {       /* extended header */
-        if (!read_at(f, pos, text, 4))
+        if (!id3_read(&src, pos, text, 4)) {
+            free(src.data);
             return end;
+        }
         pos += version == 3 ? 4 + (long)be32(text) : (long)syncsafe32(text);
     }
 
-    while (pos + header_len <= end && read_at(f, pos, header, (size_t)header_len) && header[0]) {
+    while (pos >= 10 && pos + header_len <= limit && id3_read(&src, pos, header, (size_t)header_len) && header[0]) {
         unsigned long size = version == 2 ? be32(header + 2) & 0xFFFFFF :
                              version == 3 ? be32(header + 4) : syncsafe32(header + 4);
         int is_title = memcmp(header, version == 2 ? "TT2" : "TIT2", (size_t)id_len) == 0;
         int is_artist = memcmp(header, version == 2 ? "TP1" : "TPE1", (size_t)id_len) == 0;
+        /* Frames squeezed or scrambled cannot be read here (2.3: compressed
+         * or encrypted; 2.4: the same, two bits further down). */
+        int unreadable = version == 3 ? header[9] & 0xC0 : version == 4 ? header[9] & 0x0C : 0;
 
         pos += header_len;
-        if (size > (unsigned long)(end - pos))
+        if (size > (unsigned long)(limit - pos))
             break;
         int is_genre = memcmp(header, version == 2 ? "TCO" : "TCON", (size_t)id_len) == 0;
         int is_txxx = tags->rg && memcmp(header, version == 2 ? "TXX" : "TXXX", (size_t)id_len) == 0;
@@ -307,10 +360,24 @@ static long id3v2_read(FILE *f, Tags *tags)
 
         if (tags->more)
             more = id3_more_field(tags->more, header, version, &more_size);
-        if ((is_title || is_artist || is_genre || is_txxx || more) && size > 1) {
+        if ((is_title || is_artist || is_genre || is_txxx || more) && size > 1 && !unreadable) {
             size_t len = size > MAX_TEXT ? MAX_TEXT : size;
+            int ok = id3_read(&src, pos, text, len);
 
-            if (fread(text, 1, len, f) == len && text[0] < 4) {
+            if (ok && version == 4) {
+                /* A frame of its own unsynchronised (or all of them, said the
+                 * tag's header), and the length it had before, in front. */
+                if ((header[9] & 0x02) || unsync)
+                    len = id3_undo(text, len);
+                if (header[9] & 0x01) {
+                    ok = len > 5;
+                    if (ok) {
+                        memmove(text, text + 4, len - 4);
+                        len -= 4;
+                    }
+                }
+            }
+            if (ok && text[0] < 4) {
                 if (more && more == tags->more->comment)
                     id3_comment(text, len, more, more_size);
                 else if (more)
@@ -327,6 +394,7 @@ static long id3v2_read(FILE *f, Tags *tags)
         }
         pos += (long)size;
     }
+    free(src.data);
     return end;
 }
 

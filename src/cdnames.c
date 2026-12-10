@@ -100,14 +100,18 @@ void cd_names_musicbrainz_id(const CdToc *toc, char id[29])
     id[0] = '\0';
     if (last < 0)
         return;
-    len = sprintf(text, "%02X%02X%08lX", toc->track[0].number, toc->track[last].number,
-                  (unsigned long)(toc->track[last].start + toc->track[last].sectors + LEAD_IN));
+    /* Track numbers are 1 to 99 (cd.c and the drives see to that); were
+     * one not, the text would be cut short, not written past its end. */
+    len = snprintf(text, sizeof text, "%02X%02X%08lX", (unsigned)toc->track[0].number & 0xFF,
+                   (unsigned)toc->track[last].number & 0xFF,
+                   (unsigned long)(toc->track[last].start + toc->track[last].sectors + LEAD_IN) & 0xFFFFFFFFul);
     for (i = 1; i < 100; i++) {
         int t;
 
         for (t = 0; t <= last && toc->track[t].number != i; t++)
             ;
-        len += sprintf(text + len, "%08lX", t <= last ? (unsigned long)(toc->track[t].start + LEAD_IN) : 0ul);
+        len += snprintf(text + len, sizeof text - (size_t)len, "%08lX",
+                        t <= last ? (unsigned long)(toc->track[t].start + LEAD_IN) & 0xFFFFFFFFul : 0ul);
     }
     sha1((const unsigned char *)text, (size_t)len, digest);
     digest[20] = 0;

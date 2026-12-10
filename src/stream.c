@@ -1212,6 +1212,12 @@ static void hls_run(Stream *s)
          * start; and if we have fallen behind what is on offer, skip ahead. */
         if (next < 0 && !ended && count > HLS_LIVE_BACK)
             next = first + count - HLS_LIVE_BACK;
+        /* Numbers past the end of the list: the broadcaster started over
+         * (its encoder restarted) and counts from lower again. Waiting for
+         * the old number to come round would be silence for hours: joined
+         * afresh instead. */
+        if (next > first + count)
+            next = !ended && count > HLS_LIVE_BACK ? first + count - HLS_LIVE_BACK : first;
         if (next < first)
             next = first;
         for (text = playlist, number = first; (text = next_line(text, line, sizeof line)) != NULL && !s->quit;) {

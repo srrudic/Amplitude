@@ -259,6 +259,22 @@ static void test_hls(void)
     }
     CHECK_INT((int)i, 40);
     stream_close(s);
+
+    /* A broadcast that starts counting its segments again from 0 (its
+     * encoder restarted) plays on: three segments at the start, then a
+     * new one each second; twelve need the new numbers to be taken up. */
+    {
+        size_t want = 12 * (file_size - tag);
+        unsigned char *all = malloc(want);
+
+        s = stream_open(address("/hls/restart.m3u8"));
+        CHECK_INT(settle(s), STREAM_OPEN);
+        n = all ? stream_read_wait(s, all, want, 12000) : 0;
+        CHECK_INT((int)n, (int)want);
+        CHECK_INT(stream_state(s), STREAM_OPEN);
+        stream_close(s);
+        free(all);
+    }
 }
 
 static void test_refusals(void)

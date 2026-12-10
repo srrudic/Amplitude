@@ -204,12 +204,24 @@ def hls_reply(conn, path):
              b"#EXTINF:1,\nhttp://127.0.0.1:%d/hls/vod/c.mp3\n#EXT-X-ENDLIST\n" % PORT)
     elif name == "vod":
         send(DATA, b"audio/mpeg")
+    elif name == "restart.m3u8":
+        # A broadcast whose encoder restarts after two seconds: from then
+        # on its segments are numbered from 0 again.
+        if not RESTARTED:
+            RESTARTED.append(time.time())
+        age = time.time() - RESTARTED[0]
+        first = 1000 + int(age) if age < 2 else int(age - 2)
+        text = "#EXTM3U\n#EXT-X-TARGETDURATION:1\n#EXT-X-MEDIA-SEQUENCE:%d\n" % first
+        for number in range(first, first + 5):
+            text += "#EXTINF:1.0,\nvod/s%d.mp3\n" % number
+        send(text.encode())
     elif name == "key.m3u8":
         send(b"#EXTM3U\n#EXT-X-TARGETDURATION:1\n#EXT-X-KEY:METHOD=AES-128,URI=\"k\"\n#EXTINF:1,\nvod/a.mp3\n")
     else:
         conn.sendall(b"HTTP/1.0 404 Not Found\r\n\r\n")
 INTERVAL = 1000
 DIED = []        # /dies has been played once
+RESTARTED = []   # when /hls/restart.m3u8 was first asked for
 TITLES = ["Artist - First Song", "Ärtist - Sëcond Song"]
 
 

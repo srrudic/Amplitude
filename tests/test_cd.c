@@ -50,6 +50,10 @@ static void make_disc(void)
     snprintf(sheet, sizeof sheet, "FILE \"one.wav\" WAVE\n TRACK 01 AUDIO\n  INDEX 01 00:00:00\n"
                                   "FILE \"two.wav\" WAVE\n TRACK 02 AUDIO\n  INDEX 01 00:00:00\n");
     test_write(test_path("album.cue"), sheet, strlen(sheet));
+    /* A damaged sheet: a disc numbers its tracks 1 to 99. */
+    snprintf(sheet, sizeof sheet, "FILE \"disc.bin\" BINARY\n TRACK 300 AUDIO\n  INDEX 01 00:00:00\n"
+                                  " TRACK -1 AUDIO\n  INDEX 01 00:02:00\n");
+    test_write(test_path("numbers.cue"), sheet, strlen(sheet));
 }
 
 static const char *track_path(int number)
@@ -88,6 +92,7 @@ static void test_toc(void)
     cd_close(cd);
 
     CHECK(cd_open(test_path("album.cue")) == NULL);
+    CHECK(cd_open(test_path("numbers.cue")) == NULL);
     CHECK(cd_open(test_path("nothing.cue")) == NULL);
     CHECK(cd_open("/dev/null") == NULL);                    /* a device that is no CD drive */
 

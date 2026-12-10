@@ -34,6 +34,11 @@ amplitude (0.2.11) unstable; urgency=medium
     M4A files could freeze it for minutes; Previous at the first track now
     goes round to the last when the list repeats; jump to file could play
     the wrong track after tracks were removed.
+  * Fixed: a damaged CUE sheet (track numbers outside 1 to 99) could
+    overflow a buffer when the disc's names were looked up; ID3 tags
+    written with "unsynchronisation" (older taggers, UTF-16 text) showed
+    garbled or empty titles; an HLS station whose encoder restarted fell
+    silent until its segment numbers caught up.
 
  -- Srđan Rudić <blaster7th@gmail.com>  Thu, 10 Dec 2026 15:25:20 +0100
 

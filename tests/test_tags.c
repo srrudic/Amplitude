@@ -189,6 +189,85 @@ static void test_id3(void)
     CHECK_STR(title, "");
 }
 
+/* Unsynchronisation: a 0x00 put in after every 0xFF. */
+static void unsync_add(Bytes *out, const unsigned char *data, size_t size)
+{
+    size_t i;
+
+    for (i = 0; i < size; i++) {
+        bytes_u8(out, data[i]);
+        if (data[i] == 0xFF)
+            bytes_u8(out, 0);
+    }
+}
+
+/* Tags written unsynchronised: in ID3v2.3 the whole tag after its header
+ * (the frame sizes count the bytes as they were before), in ID3v2.4 each
+ * frame by itself, with its length before that in front. A UTF-16 byte
+ * order mark (FF FE) is what most often needs it. */
+static void test_id3_unsync(void)
+{
+    static const unsigned char audio[] = { 0xFF, 0xFB, 0x90, 0x00, 0, 0, 0, 0, 0, 0, 0, 0 };
+    static const unsigned char title16[] = { 1, 0xFF, 0xFE, 0x0C, 0x01, 'a', 0, 'j', 0 };      /* Čaj */
+    static const unsigned char artist16[] = { 1, 0xFF, 0xFE, 'Y', 0, 0xFF, 0x00, 'u', 0 };     /* Yÿu */
+    Bytes frames = { NULL, 0, 0 }, b = { NULL, 0, 0 }, body = { NULL, 0, 0 };
+    unsigned char picture[300];
+    const char *path = test_path("unsync23.mp3");
+
+    memset(picture, 0xFF, sizeof picture);      /* doubles in size: the frames after it must still be found */
+    id3_frame(&frames, 3, "APIC", picture, sizeof picture);
+    id3_frame(&frames, 3, "TIT2", title16, sizeof title16);
+    id3_frame(&frames, 3, "TPE1", artist16, sizeof artist16);
+    bytes_str(&b, "ID3");
+    bytes_u8(&b, 3);
+    bytes_u8(&b, 0);
+    bytes_u8(&b, 0x80);
+    unsync_add(&body, frames.data, frames.size);
+    syncsafe(&b, body.size);
+    bytes_add(&b, body.data, body.size);
+    bytes_add(&b, audio, sizeof audio);
+    bytes_save(&b, path);
+    CHECK(read_tags(path));
+    CHECK_STR(title, "\xC4\x8C" "aj");
+    CHECK_STR(artist, "Y\xC3\xBFu");
+    CHECK(tags_audio_bytes(path) == (int64_t)sizeof audio);
+    free(frames.data);
+    free(body.data);
+    memset(&frames, 0, sizeof frames);
+    memset(&b, 0, sizeof b);
+    memset(&body, 0, sizeof body);
+
+    /* v2.4: the title's frame unsynchronised with its length in front
+     * (flags 0x03); the artist's plain. */
+    path = test_path("unsync24.mp3");
+    syncsafe(&body, sizeof title16);
+    unsync_add(&body, title16, sizeof title16);
+    bytes_str(&frames, "TIT2");
+    syncsafe(&frames, body.size);
+    bytes_u8(&frames, 0);
+    bytes_u8(&frames, 0x03);
+    bytes_add(&frames, body.data, body.size);
+    id3_frame(&frames, 4, "TPE1", "\3Kino", 5);
+    free(body.data);
+    id3_save(path, 4, &frames, NULL);
+    CHECK(read_tags(path));
+    CHECK_STR(title, "\xC4\x8C" "aj");
+    CHECK_STR(artist, "Kino");
+
+    /* A compressed frame cannot be read: passed over, not shown as noise. */
+    path = test_path("compressed.mp3");
+    bytes_str(&frames, "TIT2");
+    bytes_be32(&frames, 9);
+    bytes_u8(&frames, 0);
+    bytes_u8(&frames, 0x80);
+    bytes_add(&frames, "\0\0\0\x20x\x9C+I-", 9);
+    id3_frame(&frames, 3, "TPE1", "\0Kino", 5);
+    id3_save(path, 3, &frames, NULL);
+    read_tags(path);
+    CHECK_STR(title, "");
+    CHECK_STR(artist, "Kino");
+}
+
 /* --- Vorbis comments: FLAC, Ogg Vorbis, Opus ---------------------------------- */
 
 static void vorbis_comments(Bytes *b, const char *const *entries, int count, size_t padding)
@@ -788,6 +867,7 @@ int main(int argc, char **argv)
     test_begin("tags");
     test_audio_bytes(argc > 1 ? argv[1] : "tests/media");
     test_id3();
+    test_id3_unsync();
     test_vorbis_comments();
     test_mp4();
     test_mp4_over_4gb();

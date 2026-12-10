@@ -87,6 +87,10 @@ static int open_image(Cd *cd, const char *sheet)
 
             p = cue_word(p, word, sizeof word);
             track->number = atoi(word);
+            if (track->number < 1 || track->number > CD_MAX_TRACKS) {
+                toc->count = 0;     /* a disc numbers its tracks 1 to 99; this is no sheet of one */
+                break;
+            }
             cue_word(p, word, sizeof word);
             track->audio = strcmp(word, "AUDIO") == 0;
             track->start = -1;
