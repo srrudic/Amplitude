@@ -19,6 +19,7 @@ static void test_config_round_trip(void)
     saved.color = 0x0AB1C2;
     saved.track = 12;
     saved.vis_mode = 2;
+    saved.time_remaining = 1;
     saved.pl_w = 325;
     saved.pl_h = 290;
     saved.has_layout = 1;

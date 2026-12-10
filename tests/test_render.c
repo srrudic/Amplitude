@@ -139,6 +139,7 @@ static void render_all(const Skin *skin, int scale, const char *prefix)
         ui.balance = (float)state - 1.0f;
         ui.shuffle = state & 1;
         ui.repeat = state >> 1;
+        ui.remaining = state == 1;
         ui.eq_visible = state & 1;
         ui.pl_visible = state >> 1;
         ui.pressed = UI_PLAY + state;
@@ -349,8 +350,41 @@ static void test_focus(const Skin *skin, int scale)
     free(b);
 }
 
+/* The time left: other digits and a minus sign, in the main window and the
+ * shaded bar; with no length known, the time played as before. */
+static void test_remaining_time(const Skin *skin)
+{
+    size_t size = sizeof(uint32_t) * UI_W * UI_H;
+    uint32_t *played = malloc(size), *left = malloc(size);
+    UiModel m;
+    int shade;
+
+    for (shade = 0; shade < 2; shade++) {
+        memset(&m, 0, sizeof m);
+        m.title = "1. Song (4:00)";
+        m.state = AUDIO_PLAYING;
+        m.loaded = 1;
+        m.position = 83;
+        m.length = 240;
+        m.shade = shade;
+        ui_draw(played, 100, skin, &m);
+        m.remaining = 1;
+        ui_draw(left, 100, skin, &m);
+        CHECK(memcmp(played, left, sizeof(uint32_t) * UI_W * (shade ? UI_SHADE_H : UI_H)) != 0);
+        m.length = 0;               /* a stream: nothing to count down from */
+        ui_draw(left, 100, skin, &m);
+        m.remaining = 0;
+        ui_draw(played, 100, skin, &m);
+        CHECK(memcmp(played, left, sizeof(uint32_t) * UI_W * (shade ? UI_SHADE_H : UI_H)) == 0);
+    }
+    free(played);
+    free(left);
+}
+
 static void test_hit_testing(const Skin *skin)
 {
+    CHECK_INT(ui_hit(skin, 0, 70, 32), UI_TIME);
+    CHECK_INT(ui_hit(skin, 1, 145, 7), UI_TIME);
     int slider = -1;
 
     CHECK_INT(ui_hit(skin, 0, 100, 5), UI_TITLEBAR);
@@ -496,6 +530,7 @@ int main(int argc, char **argv)
 
     skin_init_default(&skin);
     test_hit_testing(&skin);
+    test_remaining_time(&skin);
     for (i = 0; i < sizeof scales / sizeof scales[0]; i++)
         render_all(&skin, scales[i], "builtin");
     for (i = 0; i < sizeof scales / sizeof scales[0]; i++)

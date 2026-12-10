@@ -101,6 +101,7 @@ static int shuffle, repeat;     /* repeat: 0 off, 1 the list, 2 the track */
 static int cd_names_on;             /* look CD track names up on the internet when the disc has none */
 static char cd_names_wanted[CD_DEVICE_MAX];     /* a disc just added, whose names are yet to be asked for */
 static int vis_mode;
+static int time_remaining;      /* the time display counts down */
 static int queued_index = -1;       /* track prepared for a gapless hand-over */
 /* The tracks played before the current one, oldest first, so that with
  * shuffle on "previous" can retrace them. */
@@ -1522,6 +1523,7 @@ static int apply_config(void)
     for (i = 0; i < EQ_SLIDERS; i++)
         eq_sliders[i] = (float)config.eq[i] / 1000.0f;
     vis_mode = config.vis_mode;
+    time_remaining = config.time_remaining;
     theme_set((uint32_t)config.color);
     wins[WIN_PL].w = config.pl_w;
     pl_full_h = config.pl_h;
@@ -1586,6 +1588,7 @@ static void collect_config(void)
         config.eq[i] = (int)(eq_sliders[i] * 1000.0f + (eq_sliders[i] < 0 ? -0.5f : 0.5f));
     config.track = track_index;
     config.vis_mode = vis_mode;
+    config.time_remaining = time_remaining;
     config.pl_w = wins[WIN_PL].w;
     config.pl_h = pl_full_h;
     config.main_shade = wins[WIN_MAIN].shaded;
@@ -2234,6 +2237,9 @@ static void do_action(int element)
         menu_sx = wins[WIN_MAIN].x + to_real(UI_MENU_X);
         menu_sy = wins[WIN_MAIN].y + to_real(UI_MENU_Y);
         open_menu(MENU_MAIN);
+        break;
+    case UI_TIME:
+        time_remaining = !time_remaining;
         break;
     case UI_SHUFFLE:
         shuffle = !shuffle;
@@ -3063,6 +3069,7 @@ static void render(void)
     model.loaded = track_loaded;
     model.balance = balance;
     model.shuffle = shuffle;
+    model.remaining = time_remaining;
     model.repeat = repeat;
     model.eq_visible = wins[WIN_EQ].visible;
     model.pl_visible = wins[WIN_PL].visible;

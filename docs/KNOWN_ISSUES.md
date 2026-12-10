@@ -20,7 +20,7 @@ and pushed to `main` on its own.
       repeat off it stops after the last, with repeat on a new order starts
 - [x] Minor bugs: stale queued track, Previous not wrapping, stale jump
       matches, slow rejection of damaged Vorbis files
-- [ ] Remaining time: a click on the time switches, and it is remembered
+- [x] Remaining time: a click on the time switches, and it is remembered
 - [ ] Playlist keys: Home, End, Page Up, Page Down
 - [ ] Stations reconnect by themselves after a drop, a few times
 - [ ] Lost sound device: go on with the system's default
@@ -174,7 +174,8 @@ All fixed (in `src/main.c` unless said otherwise):
 
 - Home, End, Page Up and Page Down in the playlist (the platform layers do not
   report those keys yet; see `src/platform.h`).
-- Clicking the time to show remaining time.
+- Clicking the time to show remaining time. Done: `UI_TIME`, the
+  `time_remaining` setting, tested by `test_remaining_time()`.
 - Reconnecting a station automatically after the network drops (now
   playback moves on to the next track, or stops).
 - Optionally, resuming at the saved position after a restart.

@@ -30,6 +30,7 @@ static const Rect rects[] = {
     [UI_BALANCE]  = { 177, 57, 38, 13 },
     [UI_SHADE]    = { 254, 3, 9, 9 },
     [UI_SHADE_SEEK] = { 226, 4, 17, 7 },
+    [UI_TIME]     = { 36, 26, 63, 13 },
 };
 
 /* The shaded main window: a bar with small transport controls, whose
@@ -45,6 +46,7 @@ static const Rect shade_rects[] = {
     [UI_OPEN]     = { 215, 2, 10, 10 },
     [UI_SHADE]    = { 254, 3, 9, 9 },
     [UI_SHADE_SEEK] = { 226, 4, 17, 7 },
+    [UI_TIME]     = { 127, 2, 31, 10 },
 };
 static const Rect shade_vis = { 79, 5, 38, 5 };
 #define SHADE_TIME_X 127
@@ -103,7 +105,7 @@ int ui_hit(const Skin *skin, int shade, int x, int y)
     int i;
 
     if (shade) {
-        for (i = UI_MINIMIZE; i <= UI_SHADE_SEEK; i++)
+        for (i = UI_MINIMIZE; i <= UI_TIME; i++)
             if (i < ARRAY_LEN(shade_rects) && shade_rects[i].w && inside(&shade_rects[i], x, y))
                 return i;
         return y < UI_SHADE_H ? UI_TITLEBAR : UI_NONE;
@@ -112,6 +114,8 @@ int ui_hit(const Skin *skin, int shade, int x, int y)
         return UI_MINIMIZE;
     if (inside(&rects[UI_SHADE], x, y))
         return UI_SHADE;
+    if (inside(&rects[UI_TIME], x, y))
+        return UI_TIME;
     /* The title bar covers its own buttons, so test it last. */
     for (i = UI_CLOSE; i <= UI_BALANCE; i++)
         if (inside(element_rect(skin, i), x, y))
@@ -250,10 +254,20 @@ static void draw_title(Canvas *c, const Skin *skin, const UiModel *m)
     gfx_reset_clip(c);
 }
 
+/* The seconds to show: played, or with `remaining` and a known length,
+ * left (then *minus is set). */
+static int shown_seconds(const UiModel *m, int *minus)
+{
+    int played = (int)m->position, left = (int)m->length - played;
+
+    *minus = m->remaining && m->length > 0;
+    return *minus ? (left > 0 ? left : 0) : played;
+}
+
 static void draw_time(Canvas *c, const Skin *skin, const UiModel *m)
 {
     static const int digit_x[4] = { 48, 60, 78, 90 };
-    int seconds = (int)m->position, minutes = (seconds / 60) % 100;
+    int minus, seconds = shown_seconds(m, &minus), minutes = (seconds / 60) % 100;
     int digits[4], i;
 
     switch (m->state) {
@@ -277,6 +291,12 @@ static void draw_time(Canvas *c, const Skin *skin, const UiModel *m)
     digits[3] = seconds % 10;
     for (i = 0; i < 4; i++)
         skin_blit(c, skin, SKIN_NUMBERS, digits[i] * 9, 0, 9, 13, digit_x[i], 26);
+    /* The minus sign: its own cell in an extended digit sheet (nums_ex.bmp),
+     * else, as Winamp did, the middle bar of the 2. */
+    if (minus && skin->sheet[SKIN_NUMBERS].w >= 108)
+        skin_blit(c, skin, SKIN_NUMBERS, 99, 0, 9, 13, 36, 26);
+    else if (minus)
+        skin_blit(c, skin, SKIN_NUMBERS, 20, 6, 5, 1, 38, 32);
 }
 
 /* The small display of the shaded window has no grid. */
@@ -440,7 +460,7 @@ static void draw_shade(Canvas *c, const Skin *skin, const UiModel *m)
 {
     static const int digit_x[4] = { 7, 12, 20, 25 };    /* after a sign that is not shown */
     const Rect *seek = &shade_rects[UI_SHADE_SEEK];
-    int seconds = (int)m->position, minutes = (seconds / 60) % 100, i;
+    int minus, seconds = shown_seconds(m, &minus), minutes = (seconds / 60) % 100, i;
 
     skin_blit(c, skin, SKIN_TITLEBAR, 27, m->focused ? 29 : 42, UI_W, UI_SHADE_H, 0, 0);
     if (m->pressed == UI_MINIMIZE)
@@ -459,6 +479,8 @@ static void draw_shade(Canvas *c, const Skin *skin, const UiModel *m)
 
             draw_text(c, skin, SHADE_TIME_X + digit_x[i], 4, digit);
         }
+        if (minus)
+            draw_text(c, skin, SHADE_TIME_X + 1, 4, "-");
     }
     if (m->loaded && m->length > 0) {
         /* Three thumbs: for the left, middle and right of the bar. */

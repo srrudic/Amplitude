@@ -57,6 +57,11 @@ or a colour.
 | Left/Right | Seek 5 seconds  |
 | Up/Down    | Volume          |
 
+**Time.** A click on the time switches between the time played and the time
+left (shown with a minus sign), in the normal and the shaded window. The
+choice is remembered. A station, which has no length, always shows the time
+played.
+
 **Repeat.** The repeat button (and R, and the menu entry) steps through
 three settings: off, repeat the whole list, and repeat one track, which the
 button shows with a "1" in its loop. While one track is repeated, the next and

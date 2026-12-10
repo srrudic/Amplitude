@@ -17,6 +17,7 @@ typedef struct {
     int color;                  /* 0xRRGGBB colour of the built-in look */
     int track;                  /* playlist position */
     int vis_mode;               /* 0 spectrum, 1 oscilloscope, 2 off */
+    int time_remaining;         /* the time display shows the time left */
     int always_on_top;
     int replaygain;             /* REPLAYGAIN_*: 0 off, 1 track, 2 album */
     char output_device[256];    /* the sound device's name as the system gives it; empty = default */

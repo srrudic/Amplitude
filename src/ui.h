@@ -44,6 +44,7 @@ enum {
     UI_BALANCE,
     UI_SHADE,               /* windowshade mode on and off */
     UI_SHADE_SEEK,          /* the small position bar of the shaded window */
+    UI_TIME,                /* the time: a click switches to the time left and back */
     /* Equaliser window */
     UI_EQ_TITLEBAR,
     UI_EQ_CLOSE,
@@ -135,6 +136,7 @@ typedef struct {
     int vis_mode;           /* VIS_* */
     int shade;              /* windowshade mode: the window is a UI_SHADE_H bar */
     int focused;            /* active: the title bar says so */
+    int remaining;          /* show the time left, with a minus sign, if the length is known */
 } UiModel;
 
 /* Every *_draw() function renders at `scale` percent into a framebuffer of
