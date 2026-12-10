@@ -949,6 +949,9 @@ static void *make_block_array(void *mem, int count, int size)
 
 static void *setup_malloc(vorb *f, int sz)
 {
+   /* Changed for Amplitude: a size that is negative, or that rounding up would carry past INT_MAX,
+    * comes only from a damaged count; it is refused rather than handed on to malloc(). */
+   if (sz < 0 || sz > INT_MAX - 7) return NULL;
    sz = (sz+7) & ~7; // round up to nearest 8 for alignment of future allocs.
    f->setup_memory_required += sz;
    if (f->alloc.alloc_buffer) {
@@ -3652,7 +3655,7 @@ static int start_decoder(vorb *f)
    len = get32_packet(f);
    /* Changed for Amplitude: lengths and bytes beyond the end of the packet are an error. A damaged
     * file could otherwise send these loops through billions of reads (a length read there is < 0). */
-   if (len < 0)                                     return error(f, VORBIS_invalid_setup);
+   if (len < 0 || len == INT_MAX)                   return error(f, VORBIS_invalid_setup);
    f->vendor = (char*)setup_malloc(f, sizeof(char) * (len+1));
    if (f->vendor == NULL)                           return error(f, VORBIS_outofmem);
    for(i=0; i < len; ++i) {
@@ -3665,7 +3668,11 @@ static int start_decoder(vorb *f)
    f->comment_list_length = get32_packet(f);
    f->comment_list = NULL;
    /* Changed for Amplitude: when an allocation fails, comment_list_length is cut to the entries
-    * that exist, or vorbis_deinit() would free the rest, which were never set. */
+    * that exist, or vorbis_deinit() would free the rest, which were never set. A count whose table
+    * would not fit in an int is refused: setup_malloc() takes an int, and the size cut down to one
+    * could come out small, leaving the loop below to write past the end of the table. */
+   if (f->comment_list_length > INT_MAX / (int) sizeof(char*))
+                                                    { f->comment_list_length = 0; return error(f, VORBIS_invalid_setup); }
    if (f->comment_list_length > 0)
    {
       f->comment_list = (char**) setup_malloc(f, sizeof(char*) * (f->comment_list_length));
@@ -3674,7 +3681,7 @@ static int start_decoder(vorb *f)
 
    for(i=0; i < f->comment_list_length; ++i) {
       len = get32_packet(f);
-      if (len < 0)                                  { f->comment_list_length = i; return error(f, VORBIS_invalid_setup); }
+      if (len < 0 || len == INT_MAX)                { f->comment_list_length = i; return error(f, VORBIS_invalid_setup); }
       f->comment_list[i] = (char*)setup_malloc(f, sizeof(char) * (len+1));
       if (f->comment_list[i] == NULL)               { f->comment_list_length = i; return error(f, VORBIS_outofmem); }
 

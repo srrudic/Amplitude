@@ -722,6 +722,36 @@ static void check_damaged_headers(const char *media)
         CHECK(!codec_open(path, &codec));
         CHECK(seconds_now() - start < 1.0);
     }
+    /* No vendor, then a count whose table (a pointer each) is a few bytes
+     * over 4 GB: cut down to an int, that was 8 bytes, and two empty
+     * comments after it had the second pointer written past its end (the
+     * address checker stops the test there). Found by fuzzing. */
+    {
+        static unsigned char data[65536];
+        char source[512];
+        unsigned char *at;
+        size_t size;
+        FILE *f;
+
+        snprintf(source, sizeof source, "%s/sfx-vorbis.ogg", media);
+        f = fopen(source, "rb");
+        size = f ? fread(data, 1, sizeof data, f) : 0;
+        if (f)
+            fclose(f);
+        at = size ? memmem(data, size, comments, 7) : NULL;
+        CHECK(at != NULL && at + 7 + 16 <= data + size);
+        if (at && at + 7 + 16 <= data + size) {
+            static const unsigned char header[16] = {
+                0, 0, 0, 0,                 /* vendor: 0 bytes */
+                0x01, 0, 0, 0x20,           /* 0x20000001 comments */
+                0, 0, 0, 0, 0, 0, 0, 0,     /* two of 0 bytes */
+            };
+
+            memcpy(at + 7, header, sizeof header);
+            test_write(path, data, size);
+            CHECK(!codec_open(path, &codec));
+        }
+    }
 
     /* An MP4 whose sample size table ("stsz": version and flags, a size
      * for all samples, the count) claims four million samples of their own

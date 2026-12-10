@@ -329,14 +329,20 @@ TEST_DIR    := build/test
 TEST_CFLAGS := -g -O1 -std=gnu99 -Wall -Wextra -fsanitize=address,undefined -Isrc -Itests
 TEST_NAMES  := test_gfx test_data test_tags test_skin test_render test_codecs test_audio test_stream test_cd
 TEST_CORE   := $(patsubst %.c,$(TEST_DIR)/core/%.o,$(filter-out main.c,$(COMMON_SRC))) $(TEST_DIR)/core/stubs.o $(TEST_DIR)/core/net_posix.o $(TEST_DIR)/core/cd_linux.o
-TEST_TP     := $(patsubst %.c,$(LINUX_DIR)/tp/%.o,$(filter-out $(ALAC_SRC),$(TP_SRC))) \
-               $(patsubst %.c,$(TEST_DIR)/tp/%.o,$(ALAC_SRC))
+TEST_CHECKED := $(ALAC_SRC) stb_vorbis.c
+TEST_TP     := $(patsubst %.c,$(LINUX_DIR)/tp/%.o,$(filter-out $(TEST_CHECKED),$(TP_SRC))) \
+               $(patsubst %.c,$(TEST_DIR)/tp/%.o,$(TEST_CHECKED))
 
-# The ALAC decoder reads input that tests damage on purpose: it is built
-# with the address checker, so that a read out of bounds stops the tests.
+# The ALAC and Vorbis decoders read input that tests damage on purpose:
+# they are built with the address checker, so that a read or write out of
+# bounds stops the tests.
 $(TEST_DIR)/tp/alac/%.o: $(TP)/alac/%.c
 	@mkdir -p $(@D)
 	$(CC) -g -O1 -std=gnu99 -w $(ALAC_FLAGS) -fsanitize=address -c -o $@ $<
+
+$(TEST_DIR)/tp/stb_vorbis.o: $(TP)/stb_vorbis.c
+	@mkdir -p $(@D)
+	$(CC) -g -O1 -std=gnu99 -w $(STB_FLAGS) -fsanitize=address -c -o $@ $<
 
 $(TEST_DIR)/core/%.o: src/%.c $(HEADERS)
 	@mkdir -p $(@D)
