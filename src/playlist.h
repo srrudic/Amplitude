@@ -9,6 +9,7 @@ typedef struct {
     int length;     /* seconds, -1 until the track has been opened */
     int selected;   /* highlighted in the playlist window */
     int queue;      /* place in the play queue: 1 is played next, 0 is not queued */
+    int played;     /* shuffle: has played in the current round (see main.c) */
 } Track;
 
 int          playlist_count(void);
@@ -62,6 +63,12 @@ int          playlist_move_selected(int delta, int *follow, int follow_count);
  * long the list. (The C library's rand() stops at 32767 on Windows.) */
 void         playlist_random_seed(unsigned long seed);
 int          playlist_random(int n);
+/* Shuffle's rounds: marks a track as played in this one, or starts a new
+ * round with none played. playlist_unplayed() picks one of the tracks not
+ * yet played, other than `except`, at random; -1 if there is none. */
+void         playlist_set_played(int index);
+void         playlist_new_round(void);
+int          playlist_unplayed(int except);
 
 /* Playlist files: M3U, plain or extended (#EXTINF lines give each track's
  * title and length), and PLS, chosen by the file's extension. These are

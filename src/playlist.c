@@ -103,6 +103,7 @@ static int add_track(const char *path, const char *known_title, int length)
     track.length = length >= 0 ? length : -1;
     track.selected = 0;
     track.queue = 0;
+    track.played = 0;
     if (!track.path || !track.title) {
         free(track.path);
         free(track.title);
@@ -415,6 +416,35 @@ int playlist_random(int n)
     z ^= z >> 31;
     /* The top 32 bits scaled to 0..n-1: even to within n / 2^32. */
     return (int)((z >> 32) * (unsigned long long)n >> 32);
+}
+
+void playlist_set_played(int index)
+{
+    if (index >= 0 && index < count)
+        tracks[index].played = 1;
+}
+
+void playlist_new_round(void)
+{
+    int i;
+
+    for (i = 0; i < count; i++)
+        tracks[i].played = 0;
+}
+
+int playlist_unplayed(int except)
+{
+    int i, left = 0, pick;
+
+    for (i = 0; i < count; i++)
+        left += !tracks[i].played && i != except;
+    if (!left)
+        return -1;
+    pick = playlist_random(left);
+    for (i = 0; i < count; i++)
+        if (!tracks[i].played && i != except && pick-- == 0)
+            return i;
+    return -1;
 }
 
 int playlist_randomize(int follow)

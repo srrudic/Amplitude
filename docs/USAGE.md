@@ -19,7 +19,9 @@ so they stay sharp at any factor. Classic `.wsz` skins are bitmaps: they are
 pixel-perfect at whole factors (1, 2, 3) and slightly softened in between,
 with the title and playlist text still sharp. Arguments
 can be audio files, playlists (`.m3u`, `.m3u8`, `.pls`) or folders (added
-recursively, in name order). Started without files, Amplitude brings back the previous playlist.
+recursively, in name order). Started without files, Amplitude brings back the previous playlist; started
+with files, it starts a new playlist with them, as Winamp does, and the old
+one is not kept.
 
 Only one player runs at a time: starting Amplitude again hands its files to
 the running one, which plays the first of them, or just adds them with
@@ -59,6 +61,12 @@ or a colour.
 three settings: off, repeat the whole list, and repeat one track, which the
 button shows with a "1" in its loop. While one track is repeated, the next and
 previous buttons still move through the list.
+
+**Shuffle.** With shuffle on, every track in the list plays once, in a random
+order. With repeat off, playback stops after the last of them; with the whole
+list repeated, a new random order starts. Next always moves on, starting a new
+round when all tracks have played, and Previous steps back through the tracks
+that played. Switching shuffle on starts a new round from the current track.
 
 **Media keys.** Play/pause, stop, next and previous keys work whichever
 program has the keyboard, and so do the buttons of Bluetooth headphones and

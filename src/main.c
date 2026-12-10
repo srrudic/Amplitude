@@ -626,6 +626,12 @@ static void track_started(int index)
     }
     last_started = index;
 
+    /* Shuffle's round: the track has had its turn. One that played
+     * already starts a new round if every track has. */
+    if (track->played && playlist_unplayed(-1) < 0)
+        playlist_new_round();
+    playlist_set_played(index);
+
     track_index = index;
     track_loaded = 1;
     track_kbps = 0;
@@ -662,7 +668,8 @@ static int load_track(int index)
     if (strcmp(track->path, failed_path) == 0)
         failed_path[0] = '\0';      /* a new attempt */
     if (!audio_open(track->path)) {
-        playlist_dequeue(index);    /* or the queue would offer it again and again */
+        playlist_dequeue(index);    /* or the queue would offer it again and again, */
+        playlist_set_played(index); /* and shuffle too */
         track_loaded = 0;
         show_failure(track);
         scroll_into_view(index);
@@ -682,18 +689,31 @@ static void play_track(int index)
 /* Returns the track to play after the current one, or -1 at the end.
  * `by_itself`: the track has run out, as opposed to the listener asking for
  * the next one, who gets it even while one track is being repeated. */
-static int next_track(int by_itself)
+/* `by_itself`: the track ended, rather than Next being asked for. `again`:
+ * repeating one track may give the same track again. */
+static int next_track(int by_itself, int again)
 {
     int count = playlist_count(), queued = playlist_queue_head();
 
     if (queued >= 0)
         return queued;      /* tracks picked to play next come before any other order */
-    if (by_itself && repeat == REPEAT_TRACK && playlist_get(track_index))
+    if (by_itself && again && repeat == REPEAT_TRACK && playlist_get(track_index))
         return track_index;
     if (shuffle && count > 1) {
-        int index = playlist_random(count - 1);
+        /* Each track once, in a random order (see track_started). When all
+         * have played, the list stops there by itself unless it repeats;
+         * asked for, a next track starts a new round. */
+        int index = playlist_unplayed(track_index);
 
-        return index >= track_index ? index + 1 : index;
+        if (index < 0 && (repeat || !by_itself)) {
+            if (track_index >= 0 && track_index < count) {
+                index = playlist_random(count - 1);
+                index = index >= track_index ? index + 1 : index;
+            } else {
+                index = playlist_random(count);
+            }
+        }
+        return index;
     }
     if (track_index + 1 < count)
         return track_index + 1;
@@ -705,14 +725,14 @@ static int next_track(int by_itself)
  * (so a list of broken files cannot go round for ever). */
 static int play_next(int by_itself)
 {
-    int tries = playlist_count();
+    int tries = playlist_count(), first = 1;
 
     while (tries-- > 0) {
         /* Only the first try may be the same track again: if that will
          * not play, the search has to leave it. */
-        int next = next_track(by_itself);
+        int next = next_track(by_itself, first);
 
-        by_itself = 0;
+        first = 0;
 
         if (next < 0)
             return 0;
@@ -741,7 +761,7 @@ static void update_queue(void)
         forget_queued();
         return;
     }
-    next = track_loaded ? next_track(1) : -1;
+    next = track_loaded ? next_track(1, 1) : -1;
     result = audio_queue_next(next >= 0 ? playlist_get(next)->path : NULL);
 
     if (result < 0)
@@ -2183,6 +2203,11 @@ static void do_action(int element)
         break;
     case UI_SHUFFLE:
         shuffle = !shuffle;
+        if (shuffle) {          /* a new round, from the track playing */
+            playlist_new_round();
+            if (track_loaded)
+                playlist_set_played(track_index);
+        }
         queue_dirty = 1;
         break;
     case UI_REPEAT:

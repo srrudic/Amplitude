@@ -16,7 +16,7 @@ and pushed to `main` on its own.
 
 - [x] Blockers: damaged Ogg crash, damaged MP4 freeze (below)
 - [x] Atomic saves
-- [ ] Shuffle the Winamp way: each track once in a random order; with
+- [x] Shuffle the Winamp way: each track once in a random order; with
       repeat off it stops after the last, with repeat on a new order starts
 - [ ] Minor bugs: stale queued track, Previous not wrapping, stale jump
       matches, slow rejection of damaged Vorbis files
@@ -140,10 +140,12 @@ Fix (tested: 0.4 s instead of minutes; `sfx-aac.mp4`, `sfx-alac.m4a` and
   Bluetooth headphones), unplugging it may leave the player frozen while it
   still shows "playing". The checklist (D3) only tests a missing device at
   startup; add the unplug case.
-- **Shuffle.** `next_track()` (`src/main.c`) draws with replacement:
-  songs repeat soon in a short list, and with repeat off shuffle never stops.
-  Winamp plays each track once and then stops. Change it, or document the
-  behaviour in `docs/USAGE.md`.
+- **Shuffle. Fixed.** `next_track()` (`src/main.c`) drew with replacement:
+  songs repeated soon in a short list, and with repeat off shuffle never
+  stopped. Now each track carries a `played` mark (`playlist_unplayed()`
+  and friends in `src/playlist.c`): every track plays once per round; at
+  the end of a round playback stops, or with repeat a new round starts.
+  Described in `docs/USAGE.md`, tested by `test_shuffle_rounds()`.
 
 ## Minor
 
@@ -156,7 +158,7 @@ Fix (tested: 0.4 s instead of minutes; `sfx-aac.mp4`, `sfx-alac.m4a` and
 - Jump to file does not refresh its matches when tracks are removed while it
   is open, so Enter can play the wrong track.
 - Starting the player with files replaces the remembered playlist, which is
-  then overwritten on exit. That is how Winamp behaves, but some users will not expect it.
+  then overwritten on exit. Kept, as in Winamp; now said in `docs/USAGE.md`.
 
 ## Features for after the RC
 

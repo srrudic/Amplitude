@@ -40,6 +40,43 @@ static void test_config_round_trip(void)
 
 static const char *command_in(const char *dir, const char *command);
 
+/* Shuffle's rounds: every track once, then none left; a track added in the
+ * middle of a round joins it. */
+static void test_shuffle_rounds(void)
+{
+    int seen[6] = { 0 }, i, round, pick;
+
+    playlist_free();
+    for (i = 0; i < 5; i++) {
+        char path[32];
+
+        snprintf(path, sizeof path, "/music/%d.mp3", i);
+        playlist_add(path);
+    }
+    for (round = 0; round < 50; round++) {
+        playlist_random_seed((unsigned long)round);
+        playlist_new_round();
+        memset(seen, 0, sizeof seen);
+        playlist_set_played(2);                 /* the track playing */
+        seen[2] = 1;
+        for (i = 0; i < 4; i++) {
+            pick = playlist_unplayed(2);
+            CHECK(pick >= 0 && pick < 5 && !seen[pick]);
+            if (pick >= 0 && pick < 5)
+                seen[pick] = 1;
+            playlist_set_played(pick);
+        }
+        CHECK_INT(playlist_unplayed(-1), -1);
+    }
+    playlist_new_round();
+    for (i = 0; i < 5; i++)
+        playlist_set_played(i);
+    playlist_add("/music/new.mp3");
+    CHECK_INT(playlist_unplayed(-1), 5);
+    CHECK_INT(playlist_unplayed(5), -1);        /* nothing else is left */
+    playlist_free();
+}
+
 /* Saving goes through "<name>.tmp": nothing of it is left after a save, and
  * a save that cannot be written leaves the old file as it was. */
 static void test_save_is_atomic(void)
@@ -561,6 +598,7 @@ int main(void)
     test_config_round_trip();
     test_save_is_atomic();
     test_config_tolerates_bad_input();
+    test_shuffle_rounds();
     test_move();
     test_playlist();
     test_presets();
