@@ -389,6 +389,73 @@ static void test_queue_background(const char *media)
     CHECK_INT(audio_queue_next(second), 1);
 }
 
+/* Waits for a file opened in the background: 1 opened, 0 failed. */
+static int wait_opened(void)
+{
+    int waited;
+
+    for (waited = 0; waited < 5000; waited += 5) {
+        audio_update();
+        if (audio_take_opened())
+            return 1;
+        if (audio_take_failed())
+            return 0;
+        sleep_ms(5);
+    }
+    return -1;
+}
+
+/* Opening in the background: play can be pressed before the file is open,
+ * a file that cannot be played says so afterwards, and a newer choice
+ * overtakes one still being opened. */
+static void test_begin_open(const char *media)
+{
+    const char *one = test_path("one.wav"), *two = test_path("two.wav"), *bad = test_path("bad.mp3");
+    char path[512];
+
+    test_write_wav(one, 1.5, 440, 60);
+    test_write_wav(two, 2.5, 660, 60);
+    test_write(bad, "ID3 and then nothing that is audio", 34);
+
+    CHECK(audio_begin_open(one));
+    audio_play();                       /* before it is open: playback starts once it is */
+    CHECK_INT(wait_opened(), 1);
+    CHECK(fabs(audio_length() - 1.5) < 0.01);
+    CHECK_INT(audio_state(), AUDIO_PLAYING);
+    CHECK(!audio_opening());
+    sleep_ms(300);
+    CHECK(audio_position() > 0.1);
+
+    CHECK(audio_begin_open(bad));
+    CHECK_INT(wait_opened(), 0);
+    CHECK_INT(audio_state(), AUDIO_STOPPED);
+    CHECK(audio_length() == 0);
+
+    /* A long MP3 opened, then straight away another file: the second wins
+     * and the first is never reported. */
+    snprintf(path, sizeof path, "%s/sfx.mp3", media);
+    CHECK(audio_begin_open(path));
+    CHECK(audio_begin_open(two));
+    CHECK_INT(wait_opened(), 1);
+    CHECK(fabs(audio_length() - 2.5) < 0.01);
+    sleep_ms(100);
+    CHECK(!audio_take_opened() && !audio_take_failed());
+
+    /* Opened and then stopped before it was open: it stays stopped. */
+    CHECK(audio_begin_open(one));
+    audio_play();
+    audio_stop();
+    CHECK_INT(wait_opened(), 1);
+    CHECK_INT(audio_state(), AUDIO_STOPPED);
+
+    /* The gapless queue leaves a track being opened alone. */
+    CHECK(audio_begin_open(two));
+    CHECK_INT(audio_queue_next(one), 0);
+    CHECK_INT(wait_opened(), 1);
+    CHECK(fabs(audio_length() - 2.5) < 0.01);
+    audio_stop();
+}
+
 int main(int argc, char **argv)
 {
     const char *media = argc > 1 ? argv[1] : "tests/media";
@@ -406,6 +473,7 @@ int main(int argc, char **argv)
     test_devices();
     test_gapless();
     test_queue_background(media);
+    test_begin_open(media);
     audio_shutdown();
     return test_end();
 }

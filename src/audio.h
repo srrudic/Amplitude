@@ -27,6 +27,16 @@ void   audio_shutdown(void);
 
 /* Loads a file, replacing whatever was loaded. Does not start playback. */
 int    audio_open(const char *path);
+/* The same in the background, so that a file that takes long to open (a
+ * long MP3 read through for its length, a CD spinning up, a damaged file)
+ * leaves the player responsive. Returns at once: 0 only if it is clear
+ * already that nothing comes of it. Meanwhile audio_opening() is 1, Play
+ * plays silence, and the length is 0; then audio_take_opened() returns 1
+ * once, or, if the file cannot be played after all, audio_take_failed().
+ * Anything opened later (either way) overtakes it. */
+int    audio_begin_open(const char *path);
+int    audio_opening(void);
+int    audio_take_opened(void);
 void   audio_play(void);
 void   audio_pause(void);       /* toggles between paused and playing */
 void   audio_stop(void);
@@ -78,6 +88,9 @@ void   audio_set_eq(int enabled, float preamp_db, const float bands_db[AUDIO_EQ_
 void   audio_seek(double seconds);
 double audio_position(void);            /* seconds */
 double audio_length(void);              /* seconds, 0 if unknown */
+/* A file's average bitrate in kbit/s, from the size of its audio and its
+ * length; 0 for a stream, a CD or when unknown. */
+int    audio_file_kbps(void);
 int    audio_sample_rate(void);         /* of the source file, Hz */
 int    audio_channels(void);            /* of the source file */
 

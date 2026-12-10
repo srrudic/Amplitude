@@ -446,11 +446,30 @@ stereo. Each file is opened through `ma_decoder`, which converts whatever
 the source is to that format.
 
 - **Threads.** miniaudio calls `data_callback` on its own thread. One mutex
-  guards all shared state. Decoders are opened on the main thread, with
-  one exception: the track queued for a gapless hand-over is opened by a
-  short-lived thread of its own (`prepare`), which on a slow machine can
-  take seconds and is paced so as not to starve the windows. While it
-  runs (`preparing`) the idle slot is that thread's alone.
+  guards all shared state. Files are never opened on the main thread
+  during playback: a short-lived thread (`prepare`) opens them into the
+  idle slot, which while it runs (`preparing`) is that thread's alone.
+  - The track queued for a gapless hand-over (`audio_queue_next`) is
+    opened slowly (paced, `vfs_read_paced`), so as not to starve the
+    windows on a slow machine.
+  - A track asked for (`audio_begin_open`, from `load_track` in `main.c`)
+    is opened at full speed. The current slot is emptied first, so the
+    audio thread plays silence; when the file is open the thread makes the
+    idle slot the current one (`opened`, `audio_take_opened`), or reports
+    a failure like a station that does not answer (`audio_take_failed`,
+    handled in `stream_news`). The gapless queue waits meanwhile
+    (`opening`).
+  - A newer request overtakes one in hand (`rewanted`): reads through
+    miniaudio stop at once, but the AAC, ALAC, Vorbis, Opus and module
+    codecs read the file themselves and finish first. Nothing can stop
+    a decoder that is stuck, so `audio_shutdown` waits for the thread at
+    most a second and then leaves it the lock and the memory.
+  - `current` changes under the lock in two threads (a hand-over, a track
+    opened), so the main thread reads it outside the lock only through
+    `playing_slot()`.
+  - File info looks into files that are not playing on a thread of its
+    own (`probe_thread` in `main.c`); the bytes for a track's bitrate
+    (`tags_audio_bytes`) are counted in `open_slot`, on `prepare`'s.
 - **Gapless.** There are two decoder slots. `audio_queue_next` opens the
   next file into the idle slot. When the current decoder runs out
   mid-buffer, the callback switches slots and fills the rest of the buffer
@@ -794,8 +813,8 @@ Known limitations:
   say) keep their encoder delay and padding, so changes between them can
   have a few milliseconds of silence.
 - Long MP3s are slow to open because the length is found by scanning.
-  The next track is opened in the background, so this shows only when a
-  track is chosen.
+  Tracks are opened in the background, so this shows only as "Opening..."
+  for a moment when a track is chosen on a slow machine.
 - On Wayland desktops, clicking a native Wayland window does not close an
   open popup menu.
 - Old tags marked Latin-1 but written in a local code page show wrong

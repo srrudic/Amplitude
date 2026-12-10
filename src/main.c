@@ -52,6 +52,7 @@
  * mostly change the choice before any work is done, early enough for even
  * a slow machine to have the file open in time. */
 #define QUEUE_LEAD_S    30
+#define OPENING_NOTICE_MS 300    /* a track taking longer to open says "Opening..." meanwhile */
 enum { REPEAT_OFF, REPEAT_LIST, REPEAT_TRACK };
 #define PL_MAX_W        (PL_MIN_W + 40 * PL_STEP_W)
 #define PL_MAX_H        (PL_MIN_H + 30 * PL_STEP_H)
@@ -92,7 +93,9 @@ static int track_index;
 static char title[640] = "AMPLITUDE - NO FILE LOADED";
 static int track_loaded, track_kbps;
 static int track_chosen;            /* the track was picked by the user, not reached by Next or at a track's end */
-static int stream_failures;         /* streams in a row that could not be opened */
+static int open_failures;           /* tracks in a row that could not be opened (in the background) */
+static int next_by_itself;          /* how play_next() came to the track being opened */
+static uint32_t open_started;        /* when it was asked for: "Opening..." if it takes a while */
 static float volume = 0.8f;
 static float balance;
 static uint32_t volume_readout_until;   /* ticks until which the title display shows the volume */
@@ -653,11 +656,28 @@ static void track_started(int index)
         if (strncmp(track->title, "CD Track ", 9) == 0 && cd_split_path(track->path, device, sizeof device, &number))
             cd_names_request(device, cd_names_on);
     }
-    else if (length > 0)
-        track_kbps = (int)((double)tags_audio_bytes(track->path) * 8.0 / length / 1000.0 + 0.5);
+    else
+        track_kbps = audio_file_kbps();     /* 0 while it is being opened: see track_opened() */
     scroll_into_view(index);
     queue_dirty = 1;
     apply_auto_preset();
+}
+
+/* The track opened in the background (see load_track) is open now, so its
+ * length and bitrate are known. */
+static void track_opened(void)
+{
+    const Track *track = playlist_get(track_index);
+    double length = audio_length();
+
+    if (!track_loaded || !track)
+        return;
+    if (length > 0)
+        playlist_set_length(track_index, (int)length);
+    if (!path_is_cd(track->path))
+        track_kbps = audio_file_kbps();
+    show_title();
+    queue_dirty = 1;
 }
 
 static int load_track(int index)
@@ -670,7 +690,12 @@ static int load_track(int index)
     queued_index = -1;
     if (strcmp(track->path, failed_path) == 0)
         failed_path[0] = '\0';      /* a new attempt */
-    if (!audio_open(track->path)) {
+    /* Opened in the background: a file that takes long (a long MP3 read
+     * through for its length, a CD spinning up, a damaged file) leaves the
+     * player responsive. If it cannot be played after all, stream_news()
+     * hears of it, as of a station that does not answer. */
+    open_started = plat_ticks_ms();
+    if (!audio_begin_open(track->path)) {
         playlist_dequeue(index);    /* or the queue would offer it again and again, */
         playlist_set_played(index); /* and shuffle too */
         track_loaded = 0;
@@ -726,26 +751,31 @@ static int next_track(int by_itself, int again)
 /* Moves on to the following track, passing over files that cannot be
  * played. Returns 0 at the end of the list, or if nothing in it will play
  * (so a list of broken files cannot go round for ever). */
-static int play_next(int by_itself)
+static int play_next_from(int by_itself, int again)
 {
-    int tries = playlist_count(), first = 1;
+    int tries = playlist_count();
 
     while (tries-- > 0) {
         /* Only the first try may be the same track again: if that will
          * not play, the search has to leave it. */
-        int next = next_track(by_itself, first);
+        int next = next_track(by_itself, again);
 
-        first = 0;
-
+        again = 0;
         if (next < 0)
             return 0;
         if (load_track(next)) {     /* a failure leaves track_index there, so the search goes on from it */
             audio_play();
             track_chosen = 0;
+            next_by_itself = by_itself;
             return 1;
         }
     }
     return 0;
+}
+
+static int play_next(int by_itself)
+{
+    return play_next_from(by_itself, 1);
 }
 
 static void forget_queued(void);
@@ -2128,40 +2158,127 @@ static void info_add(const char *label, int lines, const char *format, ...)
     m->count++;
 }
 
-/* Opens the file info window on a track. What the audio engine knows of the
- * track being played is taken from it; any other file is looked into, which
- * for an MP3 whose length is not known yet means reading all of it. */
-static void show_info(int index)
+/* --- File info's look into a file --------------------------------------------
+ * Done by a thread of its own: an MP3 whose length is not known yet is read
+ * through for it, a CD may have to spin up, a damaged file can take long. */
+typedef struct {
+    char path[4096];
+    int known, rate, channels;
+    double length;
+    int64_t audio_bytes;
+    int done;           /* set last, by the thread */
+} Probe;
+
+static Probe *probe_running;        /* the thread's, until it is done; NULL if none */
+static Probe probe_result;          /* the last one finished */
+static char probe_next[4096];       /* asked for while another was running */
+static char info_path[4096];        /* what the file info window shows */
+
+static void probe_thread(void *arg)
+{
+    Probe *p = arg;
+
+    p->known = audio_probe(p->path, &p->rate, &p->channels, &p->length);
+    p->audio_bytes = path_is_cd(p->path) ? 0 : tags_audio_bytes(p->path);
+    __atomic_store_n(&p->done, 1, __ATOMIC_RELEASE);
+}
+
+static void probe_start(const char *path)
+{
+    Probe *p = calloc(1, sizeof *p);
+
+    if (!p)
+        return;
+    snprintf(p->path, sizeof p->path, "%s", path);
+    if (plat_thread_start(probe_thread, p)) {
+        probe_running = p;
+        return;
+    }
+    probe_thread(p);        /* no thread to be had: here and now */
+    probe_result = *p;
+    free(p);
+}
+
+static void build_info(int index);
+
+/* Once a frame: a look that has finished is shown, if the window still
+ * shows that file, and one asked for meanwhile is begun. */
+static void probe_news(void)
+{
+    char path[sizeof probe_next];
+    int i;
+
+    if (!probe_running || !__atomic_load_n(&probe_running->done, __ATOMIC_ACQUIRE))
+        return;
+    probe_result = *probe_running;
+    free(probe_running);
+    probe_running = NULL;
+    if (probe_next[0]) {
+        memcpy(path, probe_next, sizeof path);
+        probe_next[0] = '\0';
+        if (strcmp(path, probe_result.path) != 0)
+            probe_start(path);
+    }
+    if (!wins[WIN_INFO].visible || strcmp(info_path, probe_result.path) != 0)
+        return;
+    for (i = 0; i < playlist_count(); i++)
+        if (strcmp(playlist_get(i)->path, info_path) == 0) {
+            build_info(i);
+            wins[WIN_INFO].redraw = 1;
+            return;
+        }
+}
+
+/* Fills the file info window's model for a track. What the audio engine
+ * knows of the track being played is taken from it; any other file is
+ * looked into in the background (see probe_thread), and shown as being
+ * looked into until that is done. */
+static void build_info(int index)
 {
     const Track *track = playlist_get(index);
-    int rate = 0, channels = 0, known, kbps = 0, is_cd, is_url;
+    int rate = 0, channels = 0, known = 0, looking = 0, kbps = 0, is_cd, is_url;
     double length;
     int64_t size;
     char genre[64];
 
     if (!track)
         return;
+    snprintf(info_path, sizeof info_path, "%s", track->path);
     is_cd = path_is_cd(track->path);
     is_url = path_is_url(track->path);
     length = track->length > 0 ? track->length : 0;
-    if (index == track_index && track_loaded) {
+    if (index == track_index && track_loaded && !audio_opening()) {
         known = 1;
         rate = audio_sample_rate();
         channels = audio_channels();
         if (!is_url)
             length = audio_length();
-        else
-            kbps = audio_stream_bitrate();
-    } else {
-        known = !is_url && audio_probe(track->path, &rate, &channels, track->length >= 0 ? NULL : &length);
-        if (known && track->length < 0 && length > 0)
-            playlist_set_length(index, (int)length);
+        kbps = is_url ? audio_stream_bitrate() : track_kbps;
+    } else if (!is_url && probe_result.done && strcmp(probe_result.path, track->path) == 0) {
+        known = probe_result.known;
+        rate = probe_result.rate;
+        channels = probe_result.channels;
+        if (known && probe_result.length > 0) {
+            length = probe_result.length;
+            if (track->length < 0)
+                playlist_set_length(index, (int)(length + 0.5));
+        }
+        if (known && length > 0 && probe_result.audio_bytes > 0)
+            kbps = (int)((double)probe_result.audio_bytes * 8.0 / length / 1000.0 + 0.5);
+    } else if (!is_url) {
+        looking = 1;
+        if (!probe_running)
+            probe_start(track->path);
+        else if (strcmp(probe_running->path, track->path) != 0)
+            snprintf(probe_next, sizeof probe_next, "%s", track->path);
+        if (!probe_running && probe_result.done && strcmp(probe_result.path, track->path) == 0) {
+            build_info(index);      /* done there and then, without a thread */
+            return;
+        }
     }
     size = is_cd || is_url ? -1 : file_size(track->path);
     if (!kbps && is_cd)
         kbps = CD_RATE * 2 * 16 / 1000;
-    else if (!kbps && size > 0 && length > 0)
-        kbps = (int)((double)tags_audio_bytes(track->path) * 8.0 / length / 1000.0 + 0.5);
 
     memset(&info_model, 0, sizeof info_model);
     info_model.separator_after = 1;
@@ -2171,7 +2288,9 @@ static void show_info(int index)
     if (is_url && index == track_index && track_loaded && audio_stream_name()[0])
         info_add("Station", 1, "%s", audio_stream_name());
     info_add("Format", 1, "%s", codec_format_name(track->path));
-    if (length > 0) {
+    if (looking && length <= 0) {
+        info_add("Length", 1, "...");
+    } else if (length > 0) {
         long s = (long)(length + 0.5);
 
         if (s >= 3600)
@@ -2184,15 +2303,15 @@ static void show_info(int index)
     if (kbps)
         info_add("Bitrate", 1, is_cd || is_url ? "%d kbit/s" : "%d kbit/s (average)", kbps);
     else
-        info_add("Bitrate", 1, "Unknown");
+        info_add("Bitrate", 1, looking ? "..." : "Unknown");
     if (known && rate)
         info_add("Sample rate", 1, "%d Hz", rate);
     else
-        info_add("Sample rate", 1, "Unknown");
+        info_add("Sample rate", 1, looking ? "..." : "Unknown");
     if (known && channels)
         info_add("Channels", 1, channels == 1 ? "Mono" : channels == 2 ? "Stereo" : "%d", channels);
     else
-        info_add("Channels", 1, "Unknown");
+        info_add("Channels", 1, looking ? "..." : "Unknown");
     if (size >= 1024 * 1024)
         info_add("File size", 1, "%.1f MB (%.0f bytes)", (double)size / (1024.0 * 1024.0), (double)size);
     else if (size >= 0)
@@ -2204,8 +2323,18 @@ static void show_info(int index)
     }
     if (failed_why[0] && strcmp(track->path, failed_path) == 0)
         info_add("Problem", 2, "%s", failed_why);
-    if (!known && !is_url)
+    if (looking)
+        info_add("Note", 2, "Looking into the file...");
+    else if (!known && !is_url)
         info_add("Note", 2, "The file could not be opened for reading.");
+}
+
+/* Opens the file info window on a track. */
+static void show_info(int index)
+{
+    if (!playlist_get(index))
+        return;
+    build_info(index);
     open_dialog(WIN_INFO, INFO_OFFSET);
     wins[WIN_INFO].redraw = 1;
 }
@@ -2228,6 +2357,7 @@ static void do_action(int element)
             if (track_loaded)
                 audio_play();
             going_back = 0;
+            track_chosen = 1;       /* if it will not play after all, it says so and stays */
         } else {
             /* From the first track, round to the last if the list repeats
              * (in either repeat mode: Previous moves through the list). */
@@ -3079,7 +3209,8 @@ static void render(void)
     memset(&model, 0, sizeof model);
     model.title = slider_readout();
     if (!model.title)
-        model.title = audio_buffering() ? "Buffering..." : title;
+        model.title = audio_buffering() ? "Buffering..." :
+                      audio_opening() && plat_ticks_ms() - open_started >= OPENING_NOTICE_MS ? "Opening..." : title;
     model.state = audio_state();
     model.length = audio_length();
     model.position = model.state == AUDIO_STOPPED ? 0 : audio_position();
@@ -3365,16 +3496,20 @@ static void stream_news(void)
     audio_update();
     if (audio_take_failed() && track) {
         track_loaded = 0;
+        playlist_dequeue(track_index);      /* or the queue would offer it again and again, */
+        playlist_set_played(track_index);   /* and shuffle too */
         show_failure(track);
-        /* Like a file that cannot be played: passed over when the list
-         * came to it by itself, left standing when it was asked for. A
-         * list of nothing but dead stations must not go round for ever. */
-        if (!track_chosen && ++stream_failures < playlist_count() && !play_next(0))
+        /* Passed over when the list came to it by itself, left standing
+         * when it was asked for. A list of nothing but broken files or dead
+         * stations must not go round for ever. */
+        if (!track_chosen && ++open_failures < playlist_count() && !play_next_from(next_by_itself, 0))
             audio_stop();
         return;
     }
-    if (track_loaded && !audio_buffering())
-        stream_failures = 0;        /* something plays */
+    if (audio_take_opened())
+        track_opened();
+    if (track_loaded && !audio_buffering() && !audio_opening())
+        open_failures = 0;        /* something plays */
     if (!track_loaded || !audio_is_stream() || audio_buffering())
         return;
     name = audio_stream_name();
@@ -3566,6 +3701,7 @@ int main(int argc, char **argv)
         if (audio_take_finished() && !play_next(1))
             audio_stop();
         stream_news();
+        probe_news();
         cd_names_news();
         if (queue_dirty)
             update_queue();

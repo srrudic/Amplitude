@@ -140,6 +140,14 @@ starting with "HTTPS:" is about a secure connection, which may have been
 used even for an `http` address if the station sent the player on to a
 secure one. If it mentions a certificate, first check the computer's date.
 
+**Opening files.** Tracks are opened in the background, so the windows keep
+working while a file takes its time: a long MP3 (whose length is found by
+reading all of it), a CD spinning up, a network drive waking, a damaged
+file. If that takes more than a moment, the title display says
+"Opening...". A file that turns out not to play shows "CANNOT PLAY" and,
+if the list came to it by itself, is passed over. "File info..." likewise
+shows "..." while it looks into a file.
+
 **Audio CDs.** "Play audio CD" in the menu adds the tracks of the disc in
 the drive to the playlist and starts the first; "Add audio CD" in the
 playlist's ADD menu only adds them. The installed player is also offered

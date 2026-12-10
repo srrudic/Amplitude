@@ -25,7 +25,7 @@ and pushed to `main` on its own.
 - [x] Stations reconnect by themselves after a drop, a few times
 - [x] Lost sound device: go on with the system's default
 - [x] Files over 2 GB on Windows
-- [ ] Tracks opened in the background, not on the main thread (the
+- [x] Tracks opened in the background, not on the main thread (the
       Windows 95 points: open at full speed, the newest choice wins, quitting
       does not wait for a slow open)
 - [ ] Docs, checklist rows for what is new, a last fuzzing run

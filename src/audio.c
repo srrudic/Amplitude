@@ -39,6 +39,7 @@
  * is read by the processor itself (PIO), inside the driver. After
  * PACE_LIMIT_MS the file is wanted more than smoothness, so it hurries. */
 #define PACE_LIMIT_MS     15000
+#define SHUTDOWN_WAIT_MS  1000      /* for a file still being opened, at exit */
 #define PACE_MAX_SLEEP_MS 50
 /* Streams. Playback starts once about two seconds of audio are buffered,
  * pauses to refill when less than one device period's worth is left, and
@@ -72,6 +73,7 @@ typedef struct {
     ma_uint64 length;       /* frames at OUT_RATE, 0 if unknown */
     int rate, channels;     /* of the source file */
     ReplayGain rg;          /* from the file's tags */
+    int64_t audio_bytes;    /* of a file, less its tags and the like (tags_audio_bytes) */
     /* For a web address: */
     Stream *stream;
     int pending;            /* still connecting; the decoder is set up by audio_update() */
@@ -87,6 +89,13 @@ typedef struct {
 
 static Slot slots[2];
 static int current;         /* index of the slot being played */
+/* The slot being played, for the main thread outside the lock: `current`
+ * changes under the lock, in the audio thread (a gapless hand-over) and in
+ * the preparing thread (a track opened to play at once). */
+static Slot *playing_slot(void)
+{
+    return &slots[__atomic_load_n(&current, __ATOMIC_ACQUIRE)];
+}
 static int queued;          /* the other slot holds the next track */
 /* The next track is opened by a thread of its own (see audio_queue_next):
  * opening can take seconds on a slow machine, an MP3 being read from end
@@ -98,6 +107,13 @@ static int queued;          /* the other slot holds the next track */
 static int preparing;
 static int rewanted;
 static char *wanted;
+static int wanted_now;      /* `wanted` is to play at once (audio_begin_open), not to follow */
+/* A track asked for with audio_begin_open() is opened by that thread too,
+ * into the other slot, which then becomes the current one (the current
+ * slot is empty meanwhile, so the audio thread plays silence). */
+static int opening;         /* such a track is being opened */
+static int opened;          /* ... and is open now: see audio_take_opened() */
+static int open_failed;     /* ... or could not be: the device is to be stopped */
 static int advanced;        /* playback moved on to the queued track */
 static int state = AUDIO_STOPPED;
 static int finished;
@@ -528,6 +544,7 @@ static ma_vfs_callbacks file_vfs = {
  * see open_slot()). Used by that thread alone. */
 static uint32_t pace_started, pace_woke;
 static int pace_over;
+static int pacing;          /* off for a track that is to play at once: it can still be overtaken */
 
 static void pace_begin(void)
 {
@@ -554,7 +571,7 @@ static ma_result vfs_read_paced(ma_vfs *vfs, ma_vfs_file file, void *dst, size_t
         return MA_AT_END;
     }
     result = vfs_read(vfs, file, dst, size, bytes_read);
-    if (pace_over)
+    if (pace_over || !pacing)
         return result;
     now = plat_ticks_ms();
     if (now - pace_started >= PACE_LIMIT_MS) {
@@ -782,7 +799,7 @@ static void data_callback(ma_device *dev, void *output, const void *input, ma_ui
             /* Gapless hand-over: fill the rest of this buffer from the next track. */
             ma_uint64 more = 0;
 
-            current ^= 1;
+            __atomic_store_n(&current, current ^ 1, __ATOMIC_RELEASE);
             queued = 0;
             advanced = 1;
             ma_decoder_read_pcm_frames(&slots[current].decoder, samples + got * OUT_CHANNELS,
@@ -996,6 +1013,7 @@ static int open_slot(Slot *slot, ma_vfs_callbacks *vfs, const char *path)
     if (!path_is_cd(path)) {
         slot->decoder.data.vfs.pVFS = &file_vfs;
         tags_read_replaygain(path, &slot->rg);
+        slot->audio_bytes = tags_audio_bytes(path);     /* here, not on the main thread */
     }
     slot->loaded = 1;
     return 1;
@@ -1012,10 +1030,11 @@ static void close_slot(Slot *slot)
     slot->measured_kbps = slot->measured_twice = 0;
     slot->head_len = slot->head_pos = 0;
     slot->length = 0;
+    slot->audio_bytes = 0;
     memset(&slot->rg, 0, sizeof slot->rg);
 }
 
-static void set_wanted(const char *path);
+static void set_wanted(const char *path, int now);
 
 /* Stops the device and discards audio sent but not yet played. Other
  * backends do this themselves; PulseAudio keeps it, and it would play
@@ -1043,11 +1062,12 @@ static void close_all(void)
     /* A track being opened for later is now wrong; its thread is told so,
      * and closes it itself. */
     if (preparing)
-        set_wanted(NULL);
+        set_wanted(NULL, 0);
     else
         close_slot(&slots[current ^ 1]);
     queued = 0;
     advanced = 0;
+    opening = opened = open_failed = 0;
     state = AUDIO_STOPPED;
     finished = 0;
     failed = 0;
@@ -1058,27 +1078,33 @@ static void close_all(void)
 
 void audio_shutdown(void)
 {
-    int busy = 1;
+    int busy = 1, waited;
 
     if (!have_lock)
         return;
     close_all();
-    /* The preparing thread uses the lock and the slot: wait until it is done. */
-    while (busy) {
+    /* The preparing thread uses the lock and the slot: wait until it is
+     * done, but not for ever. A damaged file can keep a decoder busy for
+     * long, and none of them can be interrupted; then the lock and the
+     * memory are left to it, and the thread ends with the program. */
+    for (waited = 0; busy && waited < SHUTDOWN_WAIT_MS; waited += 10) {
         ma_mutex_lock(&lock);
         busy = preparing;
         ma_mutex_unlock(&lock);
         if (busy)
             plat_sleep_ms(10);
     }
-    free(wanted);
-    wanted = NULL;
     if (have_device)
         ma_device_uninit(&device);
     if (have_context)
         ma_context_uninit(&context);
+    have_device = have_context = 0;
+    if (busy)
+        return;
+    free(wanted);
+    wanted = NULL;
     ma_mutex_uninit(&lock);
-    have_device = have_lock = have_context = 0;
+    have_lock = 0;
 }
 
 int audio_open(const char *path)
@@ -1096,6 +1122,58 @@ int audio_open(const char *path)
         snprintf(error, sizeof error, "not enough memory");
     slot->rate = slot->channels = 0;
     return slot->pending;
+}
+
+static void prepare(void *arg);
+
+int audio_begin_open(const char *path)
+{
+    int start;
+
+    /* A stream connects in the background anyway. */
+    if (path_is_url(path))
+        return audio_open(path);
+    close_all();
+    ma_mutex_lock(&lock);
+    set_wanted(path, 1);
+    opening = wanted != NULL;
+    start = opening && !preparing;      /* else the running thread takes it up */
+    if (start)
+        preparing = 1;
+    ma_mutex_unlock(&lock);
+    if (!opening)
+        return 0;
+    if (!start || plat_thread_start(prepare, NULL))
+        return 1;
+    /* No thread to be had: here and now, as audio_open() does. */
+    ma_mutex_lock(&lock);
+    free(wanted);
+    wanted = NULL;
+    rewanted = 0;
+    preparing = opening = 0;
+    ma_mutex_unlock(&lock);
+    return open_slot(&slots[current], &file_vfs, path);
+}
+
+int audio_opening(void)
+{
+    int now;
+
+    ma_mutex_lock(&lock);
+    now = opening;
+    ma_mutex_unlock(&lock);
+    return now;
+}
+
+int audio_take_opened(void)
+{
+    int was;
+
+    ma_mutex_lock(&lock);
+    was = opened;
+    opened = 0;
+    ma_mutex_unlock(&lock);
+    return was;
 }
 
 /* A device that stopped while the player was playing has gone away (a USB
@@ -1134,10 +1212,16 @@ static void check_device(void)
 
 void audio_update(void)
 {
-    Slot *slot = &slots[current];
+    Slot *slot = playing_slot();
     int status, ok;
 
     check_device();
+    ma_mutex_lock(&lock);
+    status = open_failed;
+    open_failed = 0;
+    ma_mutex_unlock(&lock);
+    if (status)
+        stop_device();      /* a file that could not be opened: no more silence */
     if (!slot->pending)
         return;
     status = stream_state(slot->stream);
@@ -1180,17 +1264,17 @@ const char *audio_error(void)
 
 int audio_is_stream(void)
 {
-    return slots[current].stream != NULL;
+    return playing_slot()->stream != NULL;
 }
 
 int audio_buffering(void)
 {
-    return slots[current].pending || (slots[current].buffering && state == AUDIO_PLAYING);
+    return playing_slot()->pending || (playing_slot()->buffering && state == AUDIO_PLAYING);
 }
 
 int audio_stream_title(char *out, size_t size)
 {
-    Slot *slot = &slots[current];
+    Slot *slot = playing_slot();
     int got = 0;
 
     if (!slot->stream || slot->pending)
@@ -1211,12 +1295,12 @@ int audio_stream_title(char *out, size_t size)
 
 const char *audio_stream_name(void)
 {
-    return slots[current].stream && !slots[current].pending ? stream_name(slots[current].stream) : "";
+    return playing_slot()->stream && !playing_slot()->pending ? stream_name(playing_slot()->stream) : "";
 }
 
 int audio_stream_bitrate(void)
 {
-    Slot *slot = &slots[current];
+    Slot *slot = playing_slot();
     double seconds;
     int stated;
 
@@ -1241,12 +1325,13 @@ int audio_stream_bitrate(void)
 
 /* Replaces the request waiting for the preparing thread (NULL: none).
  * Under the lock. Without the memory for the path it asks for none. */
-static void set_wanted(const char *path)
+static void set_wanted(const char *path, int now)
 {
     size_t size = path ? strlen(path) + 1 : 0;
 
     free(wanted);
     wanted = size ? malloc(size) : NULL;
+    wanted_now = now;
     if (wanted)
         memcpy(wanted, path, size);
     __atomic_store_n(&rewanted, 1, __ATOMIC_RELAXED);   /* vfs_read_paced() looks without the lock */
@@ -1262,15 +1347,19 @@ static void prepare(void *arg)
     while (rewanted) {
         char *path = wanted;
         Slot *other = &slots[current ^ 1];
-        int ok;
+        int ok, now = wanted_now;
 
         wanted = NULL;
         rewanted = 0;
         ma_mutex_unlock(&lock);
-        pace_begin();
+        /* A track to follow is opened slowly, leaving the machine to the
+         * one playing; one asked for now, at full speed. */
+        pacing = !now;
+        if (pacing)
+            pace_begin();
         ok = path && open_slot(other, &paced_vfs, path);
-        pace_end();     /* before the lock: the audio thread may be waiting for it */
-        free(path);
+        if (pacing)
+            pace_end();     /* before the lock: the audio thread may be waiting for it */
         ma_mutex_lock(&lock);
         if (rewanted) {
             /* Overtaken. Closing needs no lock: the slot is still ours. */
@@ -1278,9 +1367,18 @@ static void prepare(void *arg)
             if (ok)
                 close_slot(other);
             ma_mutex_lock(&lock);
+        } else if (ok && now) {
+            __atomic_store_n(&current, current ^ 1, __ATOMIC_RELEASE);     /* it was empty: playback starts here */
+            opening = 0;
+            opened = 1;
         } else if (ok) {
             queued = 1;
+        } else if (path && now) {
+            opening = 0;
+            failed = open_failed = 1;
+            state = AUDIO_STOPPED;
         }
+        free(path);
     }
     preparing = 0;
     ma_mutex_unlock(&lock);
@@ -1297,6 +1395,11 @@ int audio_queue_next(const char *path)
 
     /* Once `queued` is clear the audio thread leaves the other slot alone. */
     ma_mutex_lock(&lock);
+    if (opening) {
+        /* The thread and the other slot are busy with the track to play. */
+        ma_mutex_unlock(&lock);
+        return 0;
+    }
     if (advanced) {
         /* The queued track has just started; the caller must take note of
          * that before it replaces what it believes is still queued. */
@@ -1306,7 +1409,7 @@ int audio_queue_next(const char *path)
     queued = 0;
     if (preparing) {
         /* The thread takes this up once it has opened the file in hand. */
-        set_wanted(path);
+        set_wanted(path, 0);
         ma_mutex_unlock(&lock);
         return path != NULL;
     }
@@ -1318,7 +1421,7 @@ int audio_queue_next(const char *path)
         return 0;
 
     ma_mutex_lock(&lock);
-    set_wanted(path);
+    set_wanted(path, 0);
     preparing = 1;
     ma_mutex_unlock(&lock);
     if (plat_thread_start(prepare, NULL))
@@ -1354,7 +1457,7 @@ void audio_play(void)
     int ok;
 
     ma_mutex_lock(&lock);
-    ok = slots[current].loaded || slots[current].pending;
+    ok = slots[current].loaded || slots[current].pending || opening;
     if (ok) {
         if (state != AUDIO_PAUSED && slots[current].loaded && !slots[current].stream)
             ma_decoder_seek_to_pcm_frame(&slots[current].decoder, 0);
@@ -1502,19 +1605,28 @@ double audio_position(void)
     return (double)cursor / OUT_RATE;
 }
 
+int audio_file_kbps(void)
+{
+    const Slot *slot = playing_slot();
+    double seconds = (double)slot->length / OUT_RATE;
+
+    return slot->loaded && !slot->stream && slot->audio_bytes > 0 && seconds > 0
+               ? (int)((double)slot->audio_bytes * 8.0 / seconds / 1000.0 + 0.5) : 0;
+}
+
 double audio_length(void)
 {
-    return (double)slots[current].length / OUT_RATE;
+    return (double)playing_slot()->length / OUT_RATE;
 }
 
 int audio_sample_rate(void)
 {
-    return slots[current].rate;
+    return playing_slot()->rate;
 }
 
 int audio_channels(void)
 {
-    return slots[current].channels;
+    return playing_slot()->channels;
 }
 
 void audio_get_vis(float out[AUDIO_VIS_SAMPLES])
