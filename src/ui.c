@@ -31,6 +31,12 @@ static const Rect rects[] = {
     [UI_SHADE]    = { 254, 3, 9, 9 },
     [UI_SHADE_SEEK] = { 226, 4, 17, 7 },
     [UI_TIME]     = { 36, 26, 63, 13 },
+    /* The clutter bar, at (10, 22), 8 wide: five letters, one below the other. */
+    [UI_CLUTTER_O] = { 10, 25, 8, 8 },
+    [UI_CLUTTER_A] = { 10, 33, 8, 7 },
+    [UI_CLUTTER_I] = { 10, 40, 8, 7 },
+    [UI_CLUTTER_D] = { 10, 47, 8, 8 },
+    [UI_CLUTTER_V] = { 10, 55, 8, 7 },
 };
 
 /* The shaded main window: a bar with small transport controls, whose
@@ -116,6 +122,10 @@ int ui_hit(const Skin *skin, int shade, int x, int y)
         return UI_SHADE;
     if (inside(&rects[UI_TIME], x, y))
         return UI_TIME;
+    if (!skin->builtin[SKIN_MAIN])         /* the built-in window has no clutter bar */
+        for (i = UI_CLUTTER_O; i <= UI_CLUTTER_V; i++)
+            if (inside(&rects[i], x, y))
+                return i;
     /* The title bar covers its own buttons, so test it last. */
     for (i = UI_CLOSE; i <= UI_BALANCE; i++)
         if (inside(element_rect(skin, i), x, y))
@@ -582,6 +592,19 @@ static void draw_main(Canvas *c, const Skin *skin, const UiModel *m)
         sprite(c, skin, SKIN_TITLEBAR, 18, 9, UI_CLOSE);
     if (titlebar->w >= 312)     /* option letters left of the display */
         skin_blit(c, skin, SKIN_TITLEBAR, 304, 0, 8, 43, 10, 22);
+    /* A letter held down, or standing for a setting that is on, is lit:
+     * its picture is in a staircase below the bar's. */
+    if (titlebar->w >= 344 && titlebar->h >= 84 && !skin->builtin[SKIN_MAIN]) {
+        static const int lit_y[5] = { 47, 55, 62, 69, 77 };
+
+        for (i = UI_CLUTTER_O; i <= UI_CLUTTER_V; i++) {
+            const Rect *r = &rects[i];
+            int n = i - UI_CLUTTER_O;
+
+            if (m->pressed == i || (i == UI_CLUTTER_A && m->always_on_top) || (i == UI_CLUTTER_D && m->double_size))
+                skin_blit(c, skin, SKIN_TITLEBAR, 304 + n * 8, lit_y[n], r->w, r->h, r->x, r->y);
+        }
+    }
 
     draw_time(c, skin, m);
     draw_vis(c, skin, m, &rects[UI_VIS]);

@@ -37,6 +37,7 @@ int config_load(Config *config, const char *path)
         { "vis_mode", &config->vis_mode, 0, 2 },
         { "time_remaining", &config->time_remaining, 0, 1 },
         { "always_on_top", &config->always_on_top, 0, 1 },
+        { "double_size", &config->double_size, 0, 1 },
         { "replaygain", &config->replaygain, 0, 2 },
         { "main_shade", &config->main_shade, 0, 1 },
         { "eq_shade", &config->eq_shade, 0, 1 },
@@ -120,6 +121,7 @@ int config_save(const Config *config, const char *path)
             config->time_remaining);
     fprintf(f, "always_on_top=%d\nmain_shade=%d\neq_shade=%d\npl_shade=%d\n", config->always_on_top,
             config->main_shade, config->eq_shade, config->pl_shade);
+    fprintf(f, "double_size=%d\n", config->double_size);
     fprintf(f, "replaygain=%d\noutput_device=%s\n", config->replaygain, config->output_device);
     return save_end(f, 1, temp, path);
 }

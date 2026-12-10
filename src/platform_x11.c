@@ -11,6 +11,7 @@
 #include <X11/keysym.h>
 
 #include <dirent.h>
+#include <dlfcn.h>
 #include <fcntl.h>
 #include <limits.h>
 #include <locale.h>
@@ -1245,32 +1246,83 @@ int plat_default_scale(void)
     return percent < 100 ? 100 : percent > 400 ? 400 : percent;
 }
 
-/* Plain Xlib only knows the whole desktop, across all monitors. Where the
- * window manager publishes the area left free by panels and docks, that is
- * used, so windows are kept clear of them too. */
+/* The monitors, from the Xinerama extension (which today's X servers
+ * provide through RandR), loaded when first needed so that the program does
+ * not depend on its library: without it, the whole desktop is one screen. */
+typedef struct {
+    int screen_number;
+    short x_org, y_org, width, height;
+} XineramaScreen;
+
+static XineramaScreen *query_monitors(int *count)
+{
+    static int tried;
+    static Bool (*is_active)(Display *);
+    static XineramaScreen *(*query)(Display *, int *);
+
+    if (!tried) {
+        void *library = dlopen("libXinerama.so.1", RTLD_NOW);
+
+        tried = 1;
+        if (library) {
+            *(void **)&is_active = dlsym(library, "XineramaIsActive");
+            *(void **)&query = dlsym(library, "XineramaQueryScreens");
+            if (!is_active || !query)
+                is_active = NULL;
+        }
+    }
+    *count = 0;
+    return is_active && is_active(dpy) ? query(dpy, count) : NULL;
+}
+
+/* The usable part of the monitor at (sx, sy), or of the one nearest to it:
+ * the monitor, less what the window manager keeps for panels and docks.
+ * It publishes that only as one area across all the monitors
+ * (_NET_WORKAREA), so each monitor is cut down to that. */
 void plat_screen_rect(int sx, int sy, int *x, int *y, int *w, int *h)
 {
     Window root = DefaultRootWindow(dpy);
     unsigned long count = 0;
     Atom type;
-    int format;
+    int format, monitors = 0, i;
     unsigned char *data = read_property(root, XInternAtom(dpy, "_NET_WORKAREA", False), False, &count, &type, &format);
+    XineramaScreen *screens = query_monitors(&monitors);
 
-    (void)sx;
-    (void)sy;
     *x = *y = 0;
     *w = DisplayWidth(dpy, DefaultScreen(dpy));
     *h = DisplayHeight(dpy, DefaultScreen(dpy));
+    if (screens && monitors > 0) {
+        long best = -1;
+
+        for (i = 0; i < monitors; i++) {
+            const XineramaScreen *m = &screens[i];
+            long dx = sx < m->x_org ? m->x_org - sx : sx >= m->x_org + m->width ? sx - (m->x_org + m->width - 1) : 0;
+            long dy = sy < m->y_org ? m->y_org - sy : sy >= m->y_org + m->height ? sy - (m->y_org + m->height - 1) : 0;
+            long distance = dx * dx + dy * dy;
+
+            if (best < 0 || distance < best) {
+                best = distance;
+                *x = m->x_org;
+                *y = m->y_org;
+                *w = m->width;
+                *h = m->height;
+            }
+        }
+        XFree(screens);
+    }
     /* x, y, width, height for each virtual desktop; the first will do.
      * 32-bit properties arrive as an array of long. */
     if (data && format == 32 && count >= 4) {
         const long *area = (const long *)data;
+        long left = area[0] > *x ? area[0] : *x, top = area[1] > *y ? area[1] : *y;
+        long right = area[0] + area[2] < *x + *w ? area[0] + area[2] : *x + *w;
+        long bottom = area[1] + area[3] < *y + *h ? area[1] + area[3] : *y + *h;
 
-        if (area[2] > 0 && area[3] > 0) {
-            *x = (int)area[0];
-            *y = (int)area[1];
-            *w = (int)area[2];
-            *h = (int)area[3];
+        if (area[2] > 0 && area[3] > 0 && right > left && bottom > top) {
+            *x = (int)left;
+            *y = (int)top;
+            *w = (int)(right - left);
+            *h = (int)(bottom - top);
         }
     }
     if (data)

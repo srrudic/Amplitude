@@ -45,6 +45,12 @@ enum {
     UI_SHADE,               /* windowshade mode on and off */
     UI_SHADE_SEEK,          /* the small position bar of the shaded window */
     UI_TIME,                /* the time: a click switches to the time left and back */
+    /* The "clutter bar" of a classic skin, the letters left of the time: */
+    UI_CLUTTER_O,           /* the options menu */
+    UI_CLUTTER_A,           /* always on top */
+    UI_CLUTTER_I,           /* file info */
+    UI_CLUTTER_D,           /* double size */
+    UI_CLUTTER_V,           /* the visualiser's menu */
     /* Equaliser window */
     UI_EQ_TITLEBAR,
     UI_EQ_CLOSE,
@@ -116,6 +122,10 @@ int  ui_title_scrolls(void);
 /* Bottom left corner of the cog button, where its menu opens. */
 #define UI_MENU_X 214
 #define UI_MENU_Y 105
+/* Where the clutter bar's O and V menus open: right of the bar, level with the letter. */
+#define UI_CLUTTER_X   10
+#define UI_CLUTTER_O_Y 25
+#define UI_CLUTTER_V_Y 55
 
 /* --- Main window ---------------------------------------------------------- */
 
@@ -137,6 +147,7 @@ typedef struct {
     int shade;              /* windowshade mode: the window is a UI_SHADE_H bar */
     int focused;            /* active: the title bar says so */
     int remaining;          /* show the time left, with a minus sign, if the length is known */
+    int always_on_top, double_size;     /* lit on the clutter bar */
 } UiModel;
 
 /* Every *_draw() function renders at `scale` percent into a framebuffer of

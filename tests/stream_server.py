@@ -255,6 +255,11 @@ def serve(conn):
         if path in ("/file.mp3", "/My%20Song.mp3"):
             conn.sendall(b"HTTP/1.0 200 OK\r\nContent-Type: audio/mpeg\r\nContent-Length: %d\r\n\r\n" % len(DATA))
             conn.sendall(DATA)
+        elif path == "/unsized.mp3":
+            # A file from a script: no length and no station headers; the
+            # end of the connection is the end of the file.
+            conn.sendall(b"HTTP/1.0 200 OK\r\nContent-Type: audio/mpeg\r\n\r\n")
+            conn.sendall(DATA)
         elif path in ("/radio", "/old") and wants_meta:
             status = b"ICY 200 OK" if path == "/old" else b"HTTP/1.0 200 OK"
             conn.sendall(status + b"\r\nContent-Type: audio/mpeg\r\nicy-name: Test Radio\r\nicy-br: 128\r\n"

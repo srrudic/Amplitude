@@ -1152,7 +1152,12 @@ int audio_begin_open(const char *path)
     rewanted = 0;
     preparing = opening = 0;
     ma_mutex_unlock(&lock);
-    return open_slot(&slots[current], &file_vfs, path);
+    if (!open_slot(&slots[current], &file_vfs, path))
+        return 0;
+    ma_mutex_lock(&lock);
+    opened = 1;             /* told as if from the thread */
+    ma_mutex_unlock(&lock);
+    return 1;
 }
 
 int audio_opening(void)

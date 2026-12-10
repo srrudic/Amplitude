@@ -373,10 +373,15 @@ static LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lpar
         ev.wheel = (short)HIWORD(wparam) > 0 ? 1 : -1;
         push_event(&ev);
         return 0;
+    case WM_SYSCHAR:
+        if (wparam == '3')      /* Alt+3, taken as a key below: no beep for it */
+            return 0;
+        break;
     case WM_SYSKEYDOWN:
-        /* A key with Alt held. Only Alt+Up and Alt+Down are ours (moving
-         * tracks); the rest, Alt+F4 among them, are the system's. */
-        if (wparam != VK_UP && wparam != VK_DOWN)
+        /* A key with Alt held. Only Alt+Up and Alt+Down (moving tracks) and
+         * Alt+3 (file info) are ours; the rest, Alt+F4 among them, are the
+         * system's. */
+        if (wparam != VK_UP && wparam != VK_DOWN && wparam != '3')
             break;
         /* fall through */
     case WM_KEYDOWN:
@@ -1412,13 +1417,14 @@ int plat_default_scale(void)
 void plat_screen_rect(int sx, int sy, int *x, int *y, int *w, int *h)
 {
     /* The monitor functions arrived with Windows 98; without them there is
-     * only the one primary screen. */
+     * only the one primary screen, less the taskbar. */
     typedef HMONITOR (WINAPI *FromPointFn)(POINT, DWORD);
     typedef BOOL (WINAPI *InfoFn)(HMONITOR, LPMONITORINFO);
     FromPointFn from_point = (FromPointFn)(void (*)(void))optional("user32.dll", "MonitorFromPoint");
     InfoFn get_info = (InfoFn)(void (*)(void))optional("user32.dll", "GetMonitorInfoA");
     MONITORINFO info;
     POINT point;
+    RECT work;
 
     point.x = sx;
     point.y = sy;
@@ -1428,6 +1434,13 @@ void plat_screen_rect(int sx, int sy, int *x, int *y, int *w, int *h)
         *y = info.rcWork.top;
         *w = info.rcWork.right - info.rcWork.left;
         *h = info.rcWork.bottom - info.rcWork.top;
+        return;
+    }
+    if (SystemParametersInfoA(SPI_GETWORKAREA, 0, &work, 0) && work.right > work.left && work.bottom > work.top) {
+        *x = work.left;
+        *y = work.top;
+        *w = work.right - work.left;
+        *h = work.bottom - work.top;
         return;
     }
     *x = *y = 0;

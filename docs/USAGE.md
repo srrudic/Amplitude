@@ -36,8 +36,14 @@ Files, folders and `.wsz` skins can also be dragged onto the windows.
 Dropping on the playlist only adds; dropping elsewhere also starts playing.
 Right-click any window, or click the cog button in the main window, for the menu: add files or a folder, show or hide
 the equaliser and playlist, keep the player above other windows ("Always
-on top", which is remembered), shuffle, repeat, and choose a skin, a size
-or a colour.
+on top", which is remembered), double the size, shuffle, repeat, and choose
+a skin, a size or a colour.
+
+With a classic skin, the five small letters left of the time (Winamp's
+"clutter bar") work as they did there: O opens that menu, A switches
+"Always on top", I shows the file info of the current track, D switches
+double size, and V opens a menu of visualiser modes. A and D are lit while
+their setting is on.
 
 | Key        | Action          |
 |------------|-----------------|
@@ -53,11 +59,14 @@ or a colour.
 | G          | Show/hide equaliser |
 | E          | Show/hide playlist  |
 | Ctrl+A     | Always on top (in the playlist: select all) |
+| Ctrl+D     | Double size     |
+| Ctrl+T     | Time played / time left |
+| Alt+3      | File info (in the playlist: of the highlighted track) |
 | Ctrl+W     | Windowshade mode for the window in front |
 | Left/Right | Seek 5 seconds  |
 | Up/Down    | Volume          |
 
-**Time.** A click on the time switches between the time played and the time
+**Time.** A click on the time (or Ctrl+T) switches between the time played and the time
 left (shown with a minus sign), in the normal and the shaded window. The
 choice is remembered. A station, which has no length, always shows the time
 played.
@@ -229,8 +238,15 @@ goes away while playing (USB or Bluetooth headphones unplugged or out of
 range), playback moves on to the default device; if there is none at all,
 it stops, and Play tries again.
 
-Drag a window by its title bar. Windows snap to each other and to the edges
-of the screen, and windows docked to the main window move along with it.
+Drag a window by its title bar; the main window and the equaliser can also
+be dragged by any spot that is not a button or slider, as in Winamp.
+Windows snap to each other and to the edges of the screen (of the monitor
+they are on, leaving out the taskbar or panels), and windows docked to the
+main window move along with it.
+
+**Double size.** Ctrl+D, the D of a classic skin's clutter bar, or "Double
+size" in the menu draws everything at twice the size chosen under Size (or
+the automatic size), up to 400%, and back. It is remembered.
 
 The title bar of the window that has the keyboard is lit; the others are
 shown dimmed, as the skin draws them.
@@ -245,7 +261,7 @@ buttons. Each window's mode is remembered.
 
 ## Settings
 
-Volume, balance, shuffle, repeat, equaliser, skin, colour, scale, window layout and
+Volume, balance, shuffle, repeat, equaliser, skin, colour, scale, double size, window layout and
 the playlist are saved on exit and restored on the next start (your
 equaliser presets, in `amplitude.q1`, as soon as you save one):
 

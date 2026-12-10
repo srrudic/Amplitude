@@ -216,6 +216,24 @@ static int status_code(const char *headers)
     return atoi(space + 1);
 }
 
+/* Did a station answer? Shoutcast's status line says "ICY"; Icecast and
+ * the others send "icy-" headers (the name, the bitrate, the metadata
+ * interval asked for) or Icecast's own "ice-" ones. A file on an ordinary
+ * web server has none of these, with or without a length. */
+static int is_station(const char *headers)
+{
+    const char *line = headers;
+
+    if (starts_with(headers, "icy"))
+        return 1;
+    while ((line = strstr(line, "\r\n")) != NULL) {
+        line += 2;
+        if (starts_with(line, "icy-") || starts_with(line, "ice-"))
+            return 1;
+    }
+    return 0;
+}
+
 /* --- The buffer --------------------------------------------------------------- */
 
 size_t stream_buffered(const Stream *s)
@@ -657,7 +675,9 @@ static int connect_to_audio(Stream *s, unsigned char *extra, size_t *extra_len, 
             s->meta_interval = s->until_meta = atoi(value);
             s->meta_left = -1;
         }
-        s->live = !header_value(headers, "content-length:", value, sizeof value);
+        /* Only a station is called again when it drops: a file that came
+         * without a length (from a script, say) has simply ended. */
+        s->live = !header_value(headers, "content-length:", value, sizeof value) && is_station(headers);
         found = FOUND_AUDIO;
         if (again)
             break;

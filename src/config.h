@@ -19,6 +19,7 @@ typedef struct {
     int vis_mode;               /* 0 spectrum, 1 oscilloscope, 2 off */
     int time_remaining;         /* the time display shows the time left */
     int always_on_top;
+    int double_size;            /* everything at twice the chosen size, as Winamp's "D" */
     int replaygain;             /* REPLAYGAIN_*: 0 off, 1 track, 2 album */
     char output_device[256];    /* the sound device's name as the system gives it; empty = default */
     int main_shade, eq_shade, pl_shade;     /* windowshade mode */

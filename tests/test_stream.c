@@ -167,6 +167,20 @@ static void test_reconnect(void)
     CHECK(waited >= 5000);              /* the pauses between the tries: 7.5 s in all */
     printf("  reconnect: a dead station given up after %d ms\n", waited);
     stream_close(s);
+
+    /* A file sent without a length, by a server that is no station, ends
+     * where the connection does: calling it again would play it again. */
+    s = stream_open(address("/unsized.mp3"));
+    CHECK(settle(s) != STREAM_FAILED);     /* a small file: it may have ended already */
+    for (waited = 0; stream_state(s) == STREAM_OPEN && waited < 5000; waited += 50) {
+        while (stream_read(s, got, sizeof got))
+            ;
+        plat_sleep_ms(50);
+    }
+    CHECK_INT(stream_state(s), STREAM_ENDED);
+    CHECK_INT(stream_reconnects(s), 0);
+    CHECK(waited < 2000);               /* no pause for a try in between */
+    stream_close(s);
 }
 
 /* HTTP Live Streaming: the segments' audio arrives as one stream. */

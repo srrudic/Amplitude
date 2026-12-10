@@ -5,6 +5,7 @@
 #include "config.h"
 #include "platform.h"
 #include "playlist.h"
+#include "save.h"
 #include "presets.h"
 #include "skin.h"
 #include "tags.h"
@@ -170,19 +171,20 @@ enum {
     CMD_PLAY_TRACK, CMD_QUEUE_TRACKS, CMD_DEQUEUE_TRACKS, CMD_FILE_INFO, CMD_SHOW_FOLDER,     /* a playlist track's menu */
     CMD_PRESETS_BACK, CMD_PRESETS_LOAD, CMD_PRESETS_SAVE, CMD_PRESETS_DELETE, CMD_PRESETS_MORE,  /* the equaliser's */
     CMD_PRESET_NEW, CMD_PRESET_FROM_EQF, CMD_PRESET_TO_EQF, CMD_ALWAYS_ON_TOP, CMD_REPLAYGAIN,
-    CMD_DEVICES, CMD_DEVICE_DEFAULT,
+    CMD_DEVICES, CMD_DEVICE_DEFAULT, CMD_DOUBLE_SIZE,
     CMD_DEVICE_FIRST = 1300,        /* + index into device_names */
     CMD_REPLAYGAIN_FIRST = 1400,    /* + REPLAYGAIN_* */
     CMD_SIZE_FIRST = 1500,      /* + index into size_choices */
     CMD_PRESET_FIRST = 1600,    /* + index into presets */
     CMD_COLOR_FIRST = 1700,     /* + index into theme_presets */
+    CMD_VIS_FIRST = 1800,       /* + VIS_* */
     CMD_SKIN_FIRST = 2000,      /* + index into skin_paths */
     CMD_USER_LOAD_FIRST = 4000, /* + index into user_presets, for each of the three menus */
     CMD_USER_SAVE_FIRST = 5000,
     CMD_USER_DELETE_FIRST = 6000
 };
 enum { MENU_MAIN, MENU_SKINS, MENU_SIZES, MENU_PRESETS, MENU_PRESETS_LOAD, MENU_PRESETS_SAVE,
-       MENU_PRESETS_DELETE, MENU_COLORS, MENU_REPLAYGAIN, MENU_DEVICES, MENU_TRACK,
+       MENU_PRESETS_DELETE, MENU_COLORS, MENU_REPLAYGAIN, MENU_DEVICES, MENU_TRACK, MENU_VIS,
        MENU_ADD, MENU_REMOVE, MENU_SELECT, MENU_MISC, MENU_LIST };   /* the playlist's buttons, in order */
 
 static const int size_choices[] = { 100, 125, 150, 175, 200, 250, 300, 400 };
@@ -699,6 +701,7 @@ static void track_opened(void)
 
     if (!track_loaded || !track)
         return;
+    open_failures = 0;
     if (length > 0)
         playlist_set_length(track_index, (int)length);
     if (!path_is_cd(track->path))
@@ -1463,6 +1466,8 @@ static int apply_scale(void)
     /* Unless a size was chosen, the player is drawn at 1.2x on top of
      * whatever scaling the desktop itself asks for. */
     scale = config.scale ? config.scale : BASE_SCALE * plat_default_scale() / 100;
+    if (config.double_size)
+        scale *= 2;
     scale = CLAMP(scale, SCALE_MIN, SCALE_MAX);
 
     for (i = 0; i < WIN_COUNT; i++) {
@@ -1495,6 +1500,15 @@ static void set_always_on_top(int on)
     config.always_on_top = on;
     for (i = 0; i < WIN_COUNT; i++)
         plat_window_set_above(wins[i].plat, on);
+}
+
+static void set_scale(int percent);
+
+/* Winamp's double size: twice whatever size is chosen, and back. */
+static void toggle_double_size(void)
+{
+    config.double_size = !config.double_size;
+    set_scale(config.scale);
 }
 
 static int create_windows(void)
@@ -1757,7 +1771,7 @@ static void jump_update(void)
  * point at other tracks), and the highlight stays on the same track. */
 static void jump_follow_playlist(void)
 {
-    int i;
+    int i, was_selected = jump_selected, was_scroll = jump_scroll;
 
     if (jump_order == playlist_order_revision()) {
         jump_chosen = jump_selected >= 0 && jump_selected < jump_count ? playlist_get(jump_matches[jump_selected])->path : NULL;
@@ -1767,7 +1781,15 @@ static void jump_follow_playlist(void)
     for (i = 0; i < jump_count; i++)
         if (jump_chosen && playlist_get(jump_matches[i])->path == jump_chosen)
             jump_selected = i;
-    jump_scroll_to_selection();
+    /* Where the highlight stayed in its place (titles from tags arriving,
+     * say, every frame while a list is read), the list stays where it was
+     * scrolled to; otherwise it follows the highlight. */
+    if (jump_selected == was_selected) {
+        jump_scroll = was_scroll;
+        clamp_jump_scroll();
+    } else {
+        jump_scroll_to_selection();
+    }
 }
 
 static void open_jump(void)
@@ -2110,6 +2132,10 @@ static void open_menu(int which)
             snprintf(label, sizeof label, "%d%%", size_choices[i]);
             menu_add(label, CMD_SIZE_FIRST + i, config.scale == size_choices[i]);
         }
+    } else if (which == MENU_VIS) {
+        menu_add("Spectrum analyzer", CMD_VIS_FIRST + VIS_SPECTRUM, vis_mode == VIS_SPECTRUM);
+        menu_add("Oscilloscope", CMD_VIS_FIRST + VIS_SCOPE, vis_mode == VIS_SCOPE);
+        menu_add("Off", CMD_VIS_FIRST + VIS_OFF, vis_mode == VIS_OFF);
     } else if (which == MENU_MAIN) {
         menu_add("Add files...", CMD_ADD_FILES, 0);
         menu_add("Add folder...", CMD_ADD_FOLDER, 0);
@@ -2120,6 +2146,7 @@ static void open_menu(int which)
         menu_add("Equalizer", CMD_EQ, wins[WIN_EQ].visible);
         menu_add("Playlist", CMD_PL, wins[WIN_PL].visible);
         menu_add("Always on top (Ctrl+A)", CMD_ALWAYS_ON_TOP, config.always_on_top);
+        menu_add("Double size (Ctrl+D)", CMD_DOUBLE_SIZE, config.double_size);
         menu_add(NULL, 0, 0);
         menu_add("Shuffle", CMD_SHUFFLE, shuffle);
         menu_add(repeat == REPEAT_TRACK ? "Repeat one track" : "Repeat", CMD_REPEAT, repeat);
@@ -2436,6 +2463,24 @@ static void do_action(int element)
     case UI_TIME:
         time_remaining = !time_remaining;
         break;
+    case UI_CLUTTER_O:
+    case UI_CLUTTER_V:
+        /* A menu, opening beside the letter as Winamp's did. */
+        sync_position(&wins[WIN_MAIN]);
+        menu_sx = wins[WIN_MAIN].x + to_real(UI_CLUTTER_X + 8);
+        menu_sy = wins[WIN_MAIN].y + to_real(element == UI_CLUTTER_O ? UI_CLUTTER_O_Y : UI_CLUTTER_V_Y);
+        open_menu(element == UI_CLUTTER_O ? MENU_MAIN : MENU_VIS);
+        break;
+    case UI_CLUTTER_A:
+        set_always_on_top(!config.always_on_top);
+        break;
+    case UI_CLUTTER_I:
+        if (playlist_get(track_index))
+            show_info(track_index);
+        break;
+    case UI_CLUTTER_D:
+        toggle_double_size();
+        break;
     case UI_SHUFFLE:
         shuffle = !shuffle;
         if (shuffle) {          /* a new round, from the track playing */
@@ -2692,6 +2737,9 @@ static void menu_command(int id)
     case CMD_ALWAYS_ON_TOP:
         set_always_on_top(!config.always_on_top);
         break;
+    case CMD_DOUBLE_SIZE:
+        toggle_double_size();
+        break;
     case CMD_REPLAYGAIN:
         open_menu(MENU_REPLAYGAIN);
         break;
@@ -2746,6 +2794,8 @@ static void menu_command(int id)
             save_user_preset(id - CMD_USER_SAVE_FIRST, user_presets[id - CMD_USER_SAVE_FIRST].name);
         else if (id >= CMD_USER_DELETE_FIRST && id - CMD_USER_DELETE_FIRST < user_preset_count)
             delete_user_preset(id - CMD_USER_DELETE_FIRST);
+        else if (id >= CMD_VIS_FIRST && id - CMD_VIS_FIRST < VIS_MODES)
+            vis_mode = id - CMD_VIS_FIRST;
         else if (id >= CMD_SIZE_FIRST && id - CMD_SIZE_FIRST < SIZE_COUNT)
             set_scale(size_choices[id - CMD_SIZE_FIRST]);
         else if (id >= CMD_DEVICE_FIRST && id - CMD_DEVICE_FIRST < device_count)
@@ -2858,6 +2908,22 @@ static void handle_key(int win, int key, int mods)
             set_always_on_top(!config.always_on_top);
         break;
     case 'E': do_action(UI_PL_TOGGLE); break;
+    case 'T':                           /* Winamp's: elapsed or remaining time */
+        if (mods & PMOD_CTRL)
+            do_action(UI_TIME);
+        break;
+    case 'D':
+        if (mods & PMOD_CTRL)
+            toggle_double_size();
+        break;
+    case '3':                           /* Alt+3: file info, of the highlighted track in the playlist */
+        if (mods & PMOD_ALT) {
+            int index = win == WIN_PL && playlist_get(pl_cursor) ? pl_cursor : track_index;
+
+            if (playlist_get(index))
+                show_info(index);
+        }
+        break;
     case 'J':                           /* with or without Ctrl */
         open_jump();
         jump_skip_text = !(mods & PMOD_CTRL);
@@ -3135,6 +3201,13 @@ static void handle_event(const PlatEvent *ev)
             title_win = win;
             title_ticks = now;
         }
+        /* Easy move, as in Winamp: the main window and the equaliser are
+         * dragged by any spot that is not a control, as by the title bar
+         * (but a double click there is no more than two clicks). */
+        if (pressed == UI_NONE && win == WIN_MAIN)
+            pressed = UI_TITLEBAR;
+        else if (pressed == UI_NONE && win == WIN_EQ)
+            pressed = UI_EQ_TITLEBAR;
         if (pressed == UI_TITLEBAR || pressed == UI_EQ_TITLEBAR || pressed == UI_PL_TITLEBAR ||
             pressed == UI_JUMP_TITLEBAR || pressed == UI_ABOUT_TITLEBAR || pressed == UI_URL_TITLEBAR ||
             pressed == UI_INFO_TITLEBAR) {
@@ -3276,6 +3349,8 @@ static void render(void)
     model.balance = balance;
     model.shuffle = shuffle;
     model.remaining = time_remaining;
+    model.always_on_top = config.always_on_top;
+    model.double_size = config.double_size;
     model.repeat = repeat;
     model.eq_visible = wins[WIN_EQ].visible;
     model.pl_visible = wins[WIN_PL].visible;
@@ -3560,10 +3635,13 @@ static void stream_news(void)
             audio_stop();
         return;
     }
+    /* Something plays: a file opened, or a station sends audio. (Not merely
+     * "nothing is being opened": a file failing meanwhile, on its thread,
+     * would count as one that plays.) */
     if (audio_take_opened())
         track_opened();
-    if (track_loaded && !audio_buffering() && !audio_opening())
-        open_failures = 0;        /* something plays */
+    if (track_loaded && audio_is_stream() && !audio_buffering())
+        open_failures = 0;
     if (!track_loaded || !audio_is_stream() || audio_buffering())
         return;
     name = audio_stream_name();
@@ -3666,6 +3744,9 @@ int main(int argc, char **argv)
         snprintf(config_path, sizeof config_path, "%samplitude.ini", config_dir);
         snprintf(playlist_path, sizeof playlist_path, "%samplitude.m3u8", config_dir);
         snprintf(presets_path, sizeof presets_path, "%samplitude.q1", config_dir);
+        save_recover(config_path);
+        save_recover(playlist_path);
+        save_recover(presets_path);
         user_preset_count = eqf_load(presets_path, user_presets, USER_PRESET_MAX);
         if (user_preset_count < 0)
             user_preset_count = 0;

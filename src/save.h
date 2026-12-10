@@ -1,7 +1,8 @@
 /* Saving a file so that it is never left half written: the new contents go
  * to "<name>.tmp", which replaces the file only once all of it is written.
  * A full disk, a crash or a power cut while saving leaves the old file as it
- * was (at worst, on Windows 9x, the new one under the temporary name). */
+ * was (at worst, on Windows 9x, the new one under the temporary name,
+ * which save_recover() puts back). */
 #ifndef SAVE_H
 #define SAVE_H
 
@@ -28,6 +29,27 @@ static inline int save_end(FILE *f, int ok, const char *temp, const char *path)
     if (!ok)
         plat_remove_file(temp);
     return ok;
+}
+
+/* On Windows 9x a crash between removing the old file and renaming the new
+ * one leaves only "<name>.tmp", complete: at the next start it is put back
+ * under its name. Nothing happens if the file itself is there. */
+static inline void save_recover(const char *path)
+{
+    char temp[4200];
+    FILE *f;
+    int len = snprintf(temp, sizeof temp, "%s.tmp", path);
+
+    if (len <= 0 || (size_t)len >= sizeof temp)
+        return;
+    if ((f = plat_fopen(path, "rb")) != NULL) {
+        fclose(f);
+        return;
+    }
+    if ((f = plat_fopen(temp, "rb")) == NULL)
+        return;
+    fclose(f);
+    plat_replace_file(temp, path);
 }
 
 #endif
