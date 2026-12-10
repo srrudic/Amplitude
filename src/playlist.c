@@ -517,12 +517,22 @@ static int is_utf8(const unsigned char *p)
  * that code page is used to read it, elsewhere Latin-1. */
 static int read_line(FILE *f, char *out, size_t out_size)
 {
-    char raw[2048];
+    char raw[4096];
     size_t len;
 
     if (!fgets(raw, sizeof raw, f))
         return 0;
     len = strlen(raw);
+    if (len && raw[len - 1] != '\n' && !feof(f)) {
+        /* Longer than any path can be here: the rest is skipped, and the
+         * line with it, rather than taken for an entry of its own. */
+        int ch;
+
+        while ((ch = getc(f)) != EOF && ch != '\n')
+            ;
+        out[0] = '\0';
+        return 1;
+    }
     while (len && (raw[len - 1] == '\n' || raw[len - 1] == '\r'))
         raw[--len] = '\0';
     if (is_utf8((const unsigned char *)raw))
@@ -537,16 +547,16 @@ static int read_line(FILE *f, char *out, size_t out_size)
 }
 
 /* An entry of the playlist at `list` as a path: as it stands if it is
- * absolute, otherwise taken from the playlist's own folder. */
-static void entry_path(const char *list, const char *entry, char *full, size_t size)
+ * absolute, otherwise taken from the playlist's own folder. Returns 0 if
+ * that is too long for `size` (cut short, it would name another file). */
+static int entry_path(const char *list, const char *entry, char *full, size_t size)
 {
     size_t dir_len = (size_t)(path_basename(list) - list);
 
-    if (is_absolute(entry)) {
-        snprintf(full, size, "%s", entry);
-        return;
-    }
-    snprintf(full, size, "%.*s%s", (int)dir_len, list, entry);
+    if (is_absolute(entry))
+        return snprintf(full, size, "%s", entry) < (int)size;
+    if (snprintf(full, size, "%.*s%s", (int)dir_len, list, entry) >= (int)size)
+        return 0;
 #ifndef _WIN32
     /* One written on Windows may use its separator; here that is an
      * ordinary character, so it is only taken for one when no file has
@@ -563,6 +573,7 @@ static void entry_path(const char *list, const char *entry, char *full, size_t s
                     *p = '/';
     }
 #endif
+    return 1;
 }
 
 #define BREATHE_EVERY 16    /* tracks */
@@ -573,11 +584,74 @@ typedef struct {
     int added;
 } Loader;
 
+static int hex_value(int ch)
+{
+    return ch >= '0' && ch <= '9' ? ch - '0' : (ch | 0x20) >= 'a' && (ch | 0x20) <= 'f' ? (ch | 0x20) - 'a' + 10 : -1;
+}
+
+/* A "file://" address (VLC, Rhythmbox and other players write these) as
+ * the path it names, %-escapes decoded. Returns 0 if it is not one, or
+ * names a file on another computer (which only Windows can reach, by its
+ * network path). */
+static int file_uri_path(const char *uri, char *out, size_t size)
+{
+    const char *p;
+    size_t n = 0;
+
+    if (!starts_with(uri, "file://"))
+        return 0;
+    p = uri + 7;
+    if (starts_with(p, "localhost/"))
+        p += 9;
+    if (*p != '/') {
+#ifdef _WIN32
+        if (size < 3)
+            return 0;
+        out[n++] = '\\';       /* \\server\share */
+        out[n++] = '\\';
+#else
+        return 0;
+#endif
+    }
+#ifdef _WIN32
+    /* "/C:/Music": the drive needs no slash before it. */
+    else if (((p[1] | 0x20) >= 'a' && (p[1] | 0x20) <= 'z') && (p[2] == ':' || p[2] == '|'))
+        p++;
+#endif
+    for (; *p && *p != '?' && *p != '#'; p++) {
+        int ch = (unsigned char)*p;
+
+        if (ch == '%' && hex_value(p[1]) >= 0 && hex_value(p[2]) >= 0) {
+            ch = hex_value(p[1]) * 16 + hex_value(p[2]);
+            p += 2;
+            if (!ch)
+                return 0;
+        }
+#ifdef _WIN32
+        if (ch == '/')
+            ch = '\\';
+        else if (ch == '|' && n == 1)
+            ch = ':';
+#endif
+        if (n + 1 >= size)
+            return 0;
+        out[n++] = (char)ch;
+    }
+    out[n] = '\0';
+    return n > 0;
+}
+
 static void load_entry(Loader *loader, const char *entry, const char *title, int length)
 {
-    char full[4096];
+    char full[4096], local[4096];
 
-    entry_path(loader->list, entry, full, sizeof full);
+    if (starts_with(entry, "file:")) {
+        if (!file_uri_path(entry, local, sizeof local))
+            return;
+        entry = local;
+    }
+    if (!entry_path(loader->list, entry, full, sizeof full))
+        return;
     if (add_track(full, title, length) >= 0 && ++loader->added % BREATHE_EVERY == 0 && loader->breathe)
         loader->breathe();
 }

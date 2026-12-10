@@ -380,6 +380,42 @@ static void test_playlist(void)
     playlist_free();
     CHECK_INT(playlist_load(test_path("missing.m3u"), NULL), 0);
 
+    /* Entries as "file://" addresses, as VLC and Rhythmbox write them, in
+     * both kinds of list; one on another computer is left out. */
+    {
+        static const char uris[] = "#EXTM3U\nfile:///music/My%20Band/%C4%90or%C4%91e%2301.mp3\n"
+                                   "FILE://localhost/music/plain.ogg\nfile://server/share/x.mp3\n";
+        static const char pls[] = "[playlist]\nFile1=file:///music/a%20b.flac\nTitle1=A B\nNumberOfEntries=1\n";
+
+        test_write(test_path("uris.m3u"), uris, sizeof uris - 1);
+        test_write(test_path("uris.pls"), pls, sizeof pls - 1);
+    }
+    CHECK_INT(playlist_load(test_path("uris.m3u"), NULL), 2);
+    CHECK_STR(playlist_get(0)->path, "/music/My Band/\xC4\x90or\xC4\x91" "e#01.mp3");
+    CHECK_STR(playlist_get(1)->path, "/music/plain.ogg");
+    playlist_free();
+    CHECK_INT(playlist_load(test_path("uris.pls"), NULL), 1);
+    CHECK_STR(playlist_get(0)->path, "/music/a b.flac");
+    CHECK_STR(playlist_get(0)->title, "A B");
+    playlist_free();
+
+    /* A line too long to be a path is skipped whole, not cut in two
+     * entries; the lines around it are read as ever. */
+    {
+        static char longer[3 * 4096];
+        size_t n = 0;
+
+        n += (size_t)sprintf(longer + n, "/music/before.mp3\n/");
+        memset(longer + n, 'x', 6000);
+        n += 6000;
+        n += (size_t)sprintf(longer + n, ".mp3\n/music/after.mp3\n");
+        test_write(test_path("long.m3u"), longer, n);
+    }
+    CHECK_INT(playlist_load(test_path("long.m3u"), NULL), 2);
+    CHECK_STR(playlist_get(0)->path, "/music/before.mp3");
+    CHECK_STR(playlist_get(1)->path, "/music/after.mp3");
+    playlist_free();
+
     /* As Winamp writes it on Windows: the system's code page, not UTF-8
      * (read as Latin-1 here), and attributes before the title's comma. */
     {
