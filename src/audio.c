@@ -1186,6 +1186,30 @@ void audio_test_lose_device(void)
         ma_device_stop(&device);
 }
 
+/* For the tests: the device is gone while paused, so starting it fails. */
+void audio_test_break_device(void)
+{
+    if (have_device)
+        ma_device_uninit(&device);      /* have_device stays set, as for a device unplugged */
+}
+
+/* Starts the device. One that went away meanwhile (unplugged while paused,
+ * say, when nothing reports it) fails to start: then the chosen one or the
+ * default is opened anew. With none at all, nothing is heard, and the next
+ * Play tries again. */
+static void start_device(void)
+{
+    if (!have_device && have_context)
+        have_device = open_device(device_wanted);
+    if (!have_device || ma_device_start(&device) == MA_SUCCESS)
+        return;
+    ma_device_uninit(&device);
+    have_device = open_device(device_wanted);
+    device_stopped = 0;         /* the old device's last word */
+    if (have_device)
+        ma_device_start(&device);
+}
+
 static void check_device(void)
 {
     int playing;
@@ -1251,9 +1275,14 @@ void audio_update(void)
 
 int audio_take_failed(void)
 {
-    int was = failed;
+    int was;
 
+    /* Under the lock: the thread opening a track sets it too, and a failure
+     * cleared here unseen would leave the player waiting for nothing. */
+    ma_mutex_lock(&lock);
+    was = failed;
     failed = 0;
+    ma_mutex_unlock(&lock);
     return was;
 }
 
@@ -1467,10 +1496,8 @@ void audio_play(void)
     ma_mutex_unlock(&lock);
     /* Without a device (it went away, or there was none at the start),
      * Play looks for one again: it may have been plugged in since. */
-    if (ok && !have_device && have_context)
-        have_device = open_device(device_wanted);
-    if (ok && have_device)
-        ma_device_start(&device);
+    if (ok)
+        start_device();
 }
 
 void audio_pause(void)
@@ -1488,7 +1515,7 @@ void audio_pause(void)
     if (now == AUDIO_PAUSED)
         ma_device_stop(&device);
     else if (now == AUDIO_PLAYING)
-        ma_device_start(&device);
+        start_device();
 }
 
 void audio_stop(void)

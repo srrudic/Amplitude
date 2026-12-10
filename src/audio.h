@@ -23,6 +23,8 @@ int    audio_list_devices(char names[][AUDIO_DEVICE_NAME], int max);
 int    audio_set_device(const char *name);
 /* For the tests: the device stops as an unplugged one would, unasked. */
 void   audio_test_lose_device(void);
+/* For the tests: the device goes away while paused, so starting it fails. */
+void   audio_test_break_device(void);
 void   audio_shutdown(void);
 
 /* Loads a file, replacing whatever was loaded. Does not start playback. */

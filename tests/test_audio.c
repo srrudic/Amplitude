@@ -218,6 +218,13 @@ static void test_devices(void)
     before = audio_position();
     sleep_ms(200);
     CHECK(fabs(audio_position() - before) < 0.01);
+    /* The device goes away while paused, which nothing reports: resuming
+     * finds it gone and plays on another, rather than seeming to play. */
+    audio_test_break_device();
+    audio_pause();
+    CHECK_INT(audio_state(), AUDIO_PLAYING);
+    sleep_ms(300);
+    CHECK(audio_position() > before + 0.1);
     audio_stop();
     CHECK(audio_set_device(""));
 }
