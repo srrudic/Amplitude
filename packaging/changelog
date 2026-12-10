@@ -13,7 +13,8 @@ amplitude (0.2.11) unstable; urgency=medium
   * Settings, playlist and presets are saved so that a crash or a full
     disk cannot leave them empty.
   * Fixed: a damaged or malicious Ogg Vorbis comment header could write
-    past the end of a buffer.
+    past the end of a buffer; the time display started over at 100
+    minutes (it now shows hours and minutes from there on).
   * Fixed: some damaged Ogg Vorbis files crashed the player, and damaged
     M4A files could freeze it for minutes; Previous at the first track now
     goes round to the last when the list repeats; jump to file could play

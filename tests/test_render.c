@@ -350,6 +350,32 @@ static void test_focus(const Skin *skin, int scale)
     free(b);
 }
 
+/* The clock's digits: minutes and seconds up to 99:59, then hours and
+ * minutes, where they used to start over from 00:00 at 100 minutes. */
+static void test_clock_digits(void)
+{
+    static const struct { int seconds; int digits[4]; } cases[] = {
+        { 0,            { 0, 0, 0, 0 } },
+        { 59,           { 0, 0, 5, 9 } },
+        { 61 * 60 + 5,  { 6, 1, 0, 5 } },
+        { 99 * 60 + 59, { 9, 9, 5, 9 } },
+        { 100 * 60,     { 0, 1, 4, 0 } },       /* 1 h 40 min */
+        { 9 * 3600 + 12 * 60 + 30, { 0, 9, 1, 2 } },
+        { 26 * 3600 + 3 * 60,      { 2, 6, 0, 3 } },
+        { -5,           { 0, 0, 0, 0 } },
+    };
+    size_t i;
+    int k;
+
+    for (i = 0; i < sizeof cases / sizeof cases[0]; i++) {
+        int digits[4];
+
+        ui_clock_digits(cases[i].seconds, digits);
+        for (k = 0; k < 4; k++)
+            CHECK_INT(digits[k], cases[i].digits[k]);
+    }
+}
+
 /* The time left: other digits and a minus sign, in the main window and the
  * shaded bar; with no length known, the time played as before. */
 static void test_remaining_time(const Skin *skin)
@@ -530,6 +556,7 @@ int main(int argc, char **argv)
 
     skin_init_default(&skin);
     test_hit_testing(&skin);
+    test_clock_digits();
     test_remaining_time(&skin);
     for (i = 0; i < sizeof scales / sizeof scales[0]; i++)
         render_all(&skin, scales[i], "builtin");

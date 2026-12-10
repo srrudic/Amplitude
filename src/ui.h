@@ -149,6 +149,10 @@ void  ui_draw(uint32_t *framebuffer, int scale, const Skin *skin, const UiModel 
  * contents are lost or the skin or the colours have changed. */
 void  ui_update(uint32_t *framebuffer, int scale, const Skin *skin, const UiModel *model, int *top, int *bottom);
 void  ui_invalidate(void);
+/* The four digits of a clock showing `seconds`: minutes and seconds, or
+ * from 100 minutes on (an audiobook, a long mix), hours and minutes, as
+ * Winamp showed them. */
+void  ui_clock_digits(int seconds, int digits[4]);
 int   ui_hit(const Skin *skin, int shade, int x, int y);
 /* Maps an x coordinate to 0..1 along the UI_SEEK, UI_SHADE_SEEK, UI_VOLUME or
  * UI_BALANCE slider. */

@@ -192,7 +192,10 @@ static void draw_times(Canvas *c, const Skin *skin, const PlModel *m)
     gfx_reset_clip(c);
 
     if (m->position >= 0) {
-        snprintf(text, sizeof text, "%02d:%02d", m->position / 60 % 100, m->position % 60);
+        int d[4];
+
+        ui_clock_digits(m->position, d);
+        snprintf(text, sizeof text, "%d%d:%d%d", d[0], d[1], d[2], d[3]);
         gfx_utext(c, &font_small, RIGHT_X + 66, pl_h - 15, text, skin->pl_normal);
     }
 }
