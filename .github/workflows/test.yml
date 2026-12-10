@@ -62,9 +62,10 @@ jobs:
           if-no-files-found: error
 
   # The end-to-end test drives real windows, so it gets a virtual display
-  # and a window manager.
+  # and a window manager. The same fixed Ubuntu as the build: a newly
+  # switched ubuntu-latest can fail for reasons of its own.
   gui:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
 
