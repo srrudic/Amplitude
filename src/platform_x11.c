@@ -735,6 +735,14 @@ static int translate_key(XKeyEvent *xkey)
     case XK_KP_Enter: return PK_ENTER;
     case XK_Delete: return PK_DELETE;
     case XK_BackSpace: return PK_BACKSPACE;
+    case XK_Home:
+    case XK_KP_Home: return PK_HOME;
+    case XK_End:
+    case XK_KP_End: return PK_END;
+    case XK_Prior:
+    case XK_KP_Prior: return PK_PAGE_UP;
+    case XK_Next:
+    case XK_KP_Next: return PK_PAGE_DOWN;
     }
     if (sym >= XK_a && sym <= XK_z)
         return (int)(sym - XK_a) + 'A';

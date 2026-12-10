@@ -1866,7 +1866,18 @@ static void jump_input(const PlatEvent *ev)
         break;
     case PK_UP:
     case PK_DOWN:
-        jump_selected += ev->key == PK_UP ? -1 : 1;
+    case PK_PAGE_UP:
+    case PK_PAGE_DOWN:
+    case PK_HOME:
+    case PK_END:
+        switch (ev->key) {
+        case PK_UP:        jump_selected--; break;
+        case PK_DOWN:      jump_selected++; break;
+        case PK_PAGE_UP:   jump_selected -= JUMP_ROWS - 1; break;
+        case PK_PAGE_DOWN: jump_selected += JUMP_ROWS - 1; break;
+        case PK_HOME:      jump_selected = 0; break;
+        default:           jump_selected = jump_count - 1; break;
+        }
         jump_selected = jump_selected >= jump_count ? jump_count - 1 : jump_selected;
         jump_selected = jump_selected < 0 ? 0 : jump_selected;
         jump_scroll_to_selection();
@@ -2623,6 +2634,16 @@ static void handle_key(int win, int key, int mods)
                 select_track(pl_cursor + (key == PK_UP ? -1 : 1));
             }
             return;
+        case PK_HOME:      select_track(0); return;
+        case PK_END:       select_track(playlist_count() - 1); return;
+        case PK_PAGE_UP:
+        case PK_PAGE_DOWN: {
+            /* A window's worth, less one row that stays in sight. */
+            int page = pl_visible_rows() > 1 ? pl_visible_rows() - 1 : 1;
+
+            select_track(pl_cursor + (key == PK_PAGE_UP ? -page : page));
+            return;
+        }
         case PK_ENTER:  play_track(pl_cursor); return;
         case PK_DELETE: remove_selected(0); return;
         case 'Q':       queue_selected(); return;

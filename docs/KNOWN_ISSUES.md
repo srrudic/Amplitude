@@ -21,7 +21,7 @@ and pushed to `main` on its own.
 - [x] Minor bugs: stale queued track, Previous not wrapping, stale jump
       matches, slow rejection of damaged Vorbis files
 - [x] Remaining time: a click on the time switches, and it is remembered
-- [ ] Playlist keys: Home, End, Page Up, Page Down
+- [x] Playlist keys: Home, End, Page Up, Page Down
 - [ ] Stations reconnect by themselves after a drop, a few times
 - [ ] Lost sound device: go on with the system's default
 - [ ] Files over 2 GB on Windows
@@ -172,8 +172,8 @@ All fixed (in `src/main.c` unless said otherwise):
 
 ## Features for after the RC
 
-- Home, End, Page Up and Page Down in the playlist (the platform layers do not
-  report those keys yet; see `src/platform.h`).
+- Home, End, Page Up and Page Down in the playlist. Done (and in jump to
+  file): `PK_HOME` and the others in `src/platform.h` and both platform layers.
 - Clicking the time to show remaining time. Done: `UI_TIME`, the
   `time_remaining` setting, tested by `test_remaining_time()`.
 - Reconnecting a station automatically after the network drops (now

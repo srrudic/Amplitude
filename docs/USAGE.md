@@ -90,7 +90,8 @@ display shows its value ("Volume: 75%", "Balance: 20% left", "Seek: 1:23 /
 step from the arrow keys or the mouse wheel shows the volume there for a
 second.
 
-In the playlist window: Up/Down move the selection, Enter plays it, Delete
+In the playlist window: Up/Down move the selection (Page Up/Down a window's
+worth, Home/End to the first and last track), Enter plays it, Delete
 removes the selected tracks, a double click plays a track and the mouse
 wheel scrolls. Ctrl+click toggles a track, Shift+click selects a range and
 Ctrl+A selects everything. Drag the bottom right corner to resize.
@@ -173,7 +174,8 @@ stop, next, open), the length of the selected tracks over the length of the
 whole list, and the position in the current track.
 
 Jump to file opens a search box over the playlist: type any words from a
-title (case and accents do not matter), move with Up/Down, and press Enter to play the
+title (case and accents do not matter), move with Up/Down (and Page Up/Down,
+Home/End), and press Enter to play the
 highlighted track or Esc to cancel.
 
 Click the visualiser to switch between spectrum analyser, oscilloscope and

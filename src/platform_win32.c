@@ -204,6 +204,10 @@ static int translate_key(WPARAM vk)
     case VK_RETURN: return PK_ENTER;
     case VK_DELETE: return PK_DELETE;
     case VK_BACK:   return PK_BACKSPACE;
+    case VK_HOME:   return PK_HOME;
+    case VK_END:    return PK_END;
+    case VK_PRIOR:  return PK_PAGE_UP;
+    case VK_NEXT:   return PK_PAGE_DOWN;
     }
     if ((vk >= 'A' && vk <= 'Z') || (vk >= '0' && vk <= '9'))
         return (int)vk;

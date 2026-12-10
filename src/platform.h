@@ -38,6 +38,10 @@ enum {
     PK_ENTER,
     PK_DELETE,
     PK_BACKSPACE,
+    PK_HOME,
+    PK_END,
+    PK_PAGE_UP,
+    PK_PAGE_DOWN,
     /* The media keys of a keyboard, Bluetooth headphones and the like, and
      * the desktop's media controls. They reach the main window whichever
      * program has the keyboard. */
