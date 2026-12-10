@@ -23,7 +23,7 @@ Recommends:     (zenity or kdialog)
 
 %description
 Amplitude is a lightweight audio player for your own files, with a tiny
-executable and memory footprint. It plays MP3, FLAC, WAV, Ogg Vorbis,
+executable and memory footprint. It plays MP3, MP2, FLAC, WAV, AIFF, Ogg Vorbis,
 Opus, AAC and Apple Lossless (M4A) and tracker modules (MOD, XM, S3M, IT), and loads
 classic .wsz skins.
 

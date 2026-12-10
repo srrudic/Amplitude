@@ -3,6 +3,7 @@
  *
  *     build/test/test_codecs tests/media
  */
+#include "audio.h"
 #include "codec.h"
 #include "test.h"
 
@@ -789,6 +790,75 @@ static void check_damaged_headers(const char *media)
     }
 }
 
+/* MP2 and AIFF, which miniaudio decodes: named after what is in them, and
+ * played whole. The MP2 is silence (no bits allocated to any band), the
+ * AIFF a short ramp, both written here. */
+static void check_mp2_aiff(void)
+{
+    const char *path;
+    int rate, channels, i;
+    double length;
+    Bytes b;
+
+    printf("  MP2, AIFF\n");
+    /* 100 frames of MPEG-1 Layer II, 128 kbit/s, 44.1 kHz, mono: 417 bytes
+     * and 1152 samples each. */
+    memset(&b, 0, sizeof b);
+    for (i = 0; i < 100; i++) {
+        static unsigned char frame[417] = { 0xFF, 0xFD, 0x80, 0xC4 };
+
+        bytes_add(&b, frame, sizeof frame);
+    }
+    path = test_path("silence.mp2");
+    bytes_save(&b, path);
+    CHECK_STR(codec_format_name(path), "MP2");
+    CHECK(audio_probe(path, &rate, &channels, &length));
+    CHECK_INT(rate, 44100);
+    CHECK_INT(channels, 1);
+    CHECK(length > 2.6 && length < 2.62);       /* 115200 samples */
+
+    /* AIFF: big-endian chunks, the rate as an 80-bit float; 4410 stereo
+     * frames of 16 bits. */
+    memset(&b, 0, sizeof b);
+    bytes_str(&b, "FORM");
+    bytes_be32(&b, 4 + 8 + 18 + 8 + 8 + 4410 * 4);
+    bytes_str(&b, "AIFFCOMM");
+    bytes_be32(&b, 18);
+    bytes_u8(&b, 0); bytes_u8(&b, 2);                   /* channels */
+    bytes_be32(&b, 4410);                               /* frames */
+    bytes_u8(&b, 0); bytes_u8(&b, 16);                  /* bits */
+    {
+        static const unsigned char rate44100[10] = { 0x40, 0x0E, 0xAC, 0x44 };
+
+        bytes_add(&b, rate44100, sizeof rate44100);
+    }
+    bytes_str(&b, "SSND");
+    bytes_be32(&b, 8 + 4410 * 4);
+    bytes_be32(&b, 0);
+    bytes_be32(&b, 0);
+    for (i = 0; i < 4410 * 2; i++) {
+        bytes_u8(&b, (unsigned)(i & 0xFF));
+        bytes_u8(&b, 0);
+    }
+    path = test_path("ramp.aiff");
+    bytes_save(&b, path);
+    CHECK_STR(codec_format_name(path), "AIFF");
+    CHECK(audio_probe(path, &rate, &channels, &length));
+    CHECK_INT(rate, 44100);
+    CHECK_INT(channels, 2);
+    CHECK(length > 0.099 && length < 0.101);
+
+    /* The other MPEG layers are told apart by their headers. */
+    {
+        static const unsigned char layer1[16] = { 0xFF, 0xFF, 0x90 }, layer3[16] = { 0xFF, 0xFB, 0x90 };
+
+        test_write(test_path("one.mpa"), layer1, sizeof layer1);
+        CHECK_STR(codec_format_name(test_path("one.mpa")), "MP1");
+        test_write(test_path("three.mpa"), layer3, sizeof layer3);
+        CHECK_STR(codec_format_name(test_path("three.mpa")), "MP3");
+    }
+}
+
 int main(int argc, char **argv)
 {
     char path[512];
@@ -816,6 +886,7 @@ int main(int argc, char **argv)
     check_alac_encoded(media, "sfx-alac24.m4a", 1);
     check_alac_damage();
     check_damaged_headers(media);
+    check_mp2_aiff();
 
     mod = test_path("generated.mod");
     test_write_mod(mod, "Generated");

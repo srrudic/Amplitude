@@ -20,7 +20,7 @@
       size, and also loads classic .wsz skins.
     </p>
     <p>
-      It plays MP3, FLAC, WAV, Ogg Vorbis, Opus, AAC and Apple Lossless (M4A) and tracker modules
+      It plays MP3, MP2, FLAC, WAV, AIFF, Ogg Vorbis, Opus, AAC and Apple Lossless (M4A) and tracker modules
       (MOD, XM, S3M, IT) without gaps between tracks, and needs nothing
       beyond the system's own libraries.
     </p>

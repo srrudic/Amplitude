@@ -12,6 +12,8 @@ amplitude (0.2.11) unstable; urgency=medium
   * Files over 2 GB play on Windows.
   * Settings, playlist and presets are saved so that a crash or a full
     disk cannot leave them empty.
+  * AIFF and MP2 files are added with folders and offered by the open
+    dialog and the installer.
   * Playlists with file:// entries (VLC, Rhythmbox) load.
   * Fixed: a damaged or malicious Ogg Vorbis comment header could write
     past the end of a buffer; the time display started over at 100

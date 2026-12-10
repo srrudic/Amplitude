@@ -24,7 +24,7 @@ More about the player: https://amplitude.cr.rs
 
 ## About
 
-Written in C99. Plays MP3, FLAC, WAV, Ogg Vorbis, Opus, AAC (M4A/MP4 and raw
+Written in C99. Plays MP3, MP2, FLAC, WAV, AIFF, Ogg Vorbis, Opus, AAC (M4A/MP4 and raw
 ADTS), Apple Lossless (ALAC, in M4A) and tracker modules (MOD, XM, S3M, IT). All decoders are compiled in;
 there are no runtime dependencies beyond the system's own libraries.
 

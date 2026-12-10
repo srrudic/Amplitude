@@ -26,7 +26,7 @@ original look. The constraints below explain most design decisions.
 
 Working and tested on Linux:
 
-- Playback of MP3, FLAC, WAV, Ogg Vorbis, Opus, AAC (MP4/M4A and ADTS),
+- Playback of MP3, MP2, FLAC, WAV, AIFF, Ogg Vorbis, Opus, AAC (MP4/M4A and ADTS),
   Apple Lossless (ALAC in MP4/M4A), MOD/XM/S3M/IT, with gapless track changes
 - Internet radio (Shoutcast and Icecast stations, with the song playing)
   and HLS streams; files on web servers
@@ -129,7 +129,7 @@ tree.
 
 | Library | Version | Used for |
 |---|---|---|
-| miniaudio | 0.11.22 | audio output; WAV, FLAC, MP3 decoding |
+| miniaudio | 0.11.22 | audio output; WAV, AIFF, FLAC, MP3 and MP2 decoding |
 | stb_vorbis | (miniaudio's copy) | Ogg Vorbis |
 | libogg, libopus, opusfile | 1.3.5, 1.5.2, 0.12 | Opus |
 | libfaad2 | 2.11.1 | AAC |

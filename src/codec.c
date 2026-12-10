@@ -72,6 +72,8 @@ const char *codec_format_name(const char *path)
         return "FLAC";
     if (memcmp(head, "RIFF", 4) == 0 && memcmp(head + 8, "WAVE", 4) == 0)
         return "WAV";
+    if (memcmp(head, "FORM", 4) == 0 && (memcmp(head + 8, "AIFF", 4) == 0 || memcmp(head + 8, "AIFC", 4) == 0))
+        return "AIFF";
     if (memcmp(head + 4, "ftyp", 4) == 0)
         return codec_is_alac(path) ? "MPEG-4 audio (Apple Lossless)" : "MPEG-4 audio (AAC)";
     if (path_has_extension(path, ".aac"))
@@ -84,9 +86,15 @@ const char *codec_format_name(const char *path)
         return "Module (S3M)";
     if (path_has_extension(path, ".it"))
         return "Module (IT)";
-    /* MP3: an ID3 tag, or straight away a frame header (11 bits set). */
-    if (memcmp(head, "ID3", 3) == 0 || (head[0] == 0xFF && (head[1] & 0xE0) == 0xE0))
-        return "MP3";
+    /* MPEG audio: straight away a frame header (11 bits set), or an ID3 tag. */
+    if (head[0] == 0xFF && (head[1] & 0xE0) == 0xE0) {
+        /* The layer is in the header: 3 is MP3, 2 MP2, 1 MP1. */
+        int layer = 4 - ((head[1] >> 1) & 3);
+
+        return layer == 2 ? "MP2" : layer == 1 ? "MP1" : "MP3";
+    }
+    if (memcmp(head, "ID3", 3) == 0)
+        return path_has_extension(path, ".mp2") || path_has_extension(path, ".mpa") ? "MP2" : "MP3";
     return "Unknown";
 }
 
