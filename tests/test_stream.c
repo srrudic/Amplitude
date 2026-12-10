@@ -104,6 +104,42 @@ static void check_station(const char *path)
     stream_close(s);
 }
 
+/* A station that drops is called again: the audio goes on, with no
+ * metadata in it from a block that was cut off; one that cannot be reached
+ * again ends after a few tries. A file of known length is not called again
+ * (test_file: it ends). */
+static void test_reconnect(void)
+{
+    static unsigned char got[300000];
+    Stream *s = stream_open(address("/flaky"));
+    size_t n, i;
+    int waited;
+
+    CHECK_INT(settle(s), STREAM_OPEN);
+    n = stream_read_wait(s, got, sizeof got, 15000);
+    CHECK_INT((int)n, (int)sizeof got);
+    CHECK(stream_reconnects(s) >= 3);
+    CHECK_INT(stream_state(s), STREAM_OPEN);
+    for (i = 0; i + 11 < n && memcmp(got + i, "StreamTitle", 11) != 0; i++)
+        ;
+    CHECK(i + 11 >= n);
+    CHECK_STR(stream_name(s), "Test Radio");
+    stream_close(s);
+
+    s = stream_open(address("/dies"));
+    CHECK_INT(settle(s), STREAM_OPEN);
+    for (waited = 0; stream_state(s) == STREAM_OPEN && waited < 20000; waited += 50) {
+        while (stream_read(s, got, sizeof got))     /* the player taking the audio */
+            ;
+        plat_sleep_ms(50);
+    }
+    CHECK_INT(stream_state(s), STREAM_ENDED);
+    CHECK_INT(stream_reconnects(s), 0);
+    CHECK(waited >= 5000);              /* the pauses between the tries: 7.5 s in all */
+    printf("  reconnect: a dead station given up after %d ms\n", waited);
+    stream_close(s);
+}
+
 /* HTTP Live Streaming: the segments' audio arrives as one stream. */
 static void test_hls(void)
 {
@@ -305,6 +341,17 @@ static void test_playback(void)
     CHECK(audio_position() < 5.0);
     CHECK_INT(audio_queue_next(address("/radio")), 0);
 
+    /* Across a few drops of the connection the station plays on. */
+    CHECK(audio_open(address("/flaky")));
+    audio_play();
+    for (waited = 0; waited < 12000 && !audio_take_failed() && !audio_take_finished(); waited += 20) {
+        audio_update();
+        plat_sleep_ms(20);
+    }
+    printf("  dropping station: position %.2f s after %d ms\n", audio_position(), waited);
+    CHECK_INT(audio_state(), AUDIO_PLAYING);
+    CHECK(audio_position() > 8.0);
+
     /* An address that leads nowhere fails a moment after opening, not at it. */
     CHECK(audio_open(address("/nothing-here")));
     audio_play();
@@ -372,6 +419,7 @@ int main(int argc, char **argv)
         check_station("/old");              /* the old "ICY 200 OK" status line */
         check_station("/redirect");
         check_station("/station.pls");
+        test_reconnect();
         test_hls();
         test_refusals();
         test_playback();

@@ -121,7 +121,11 @@ offers. The playlist shows the station's name once it has connected, and
 the title display shows the song the station says it is playing. While a
 stream connects or refills its buffer the display says "Buffering...".
 A stream has no length and cannot be wound; pausing keeps a few seconds
-buffered, and Stop followed by Play connects afresh. Stations sending MP3,
+buffered, and Stop followed by Play connects afresh. When the connection
+to an MP3 or AAC station drops, the player calls it again by itself, up to
+four times over about eight seconds, while it plays out what it has and
+then shows "Buffering..."; only then does it give up and move on. (An Ogg
+station, or a file on a web server, ends there as before.) Stations sending MP3,
 AAC (including AAC+), Ogg Vorbis or Opus work, as do HLS streams (addresses
 ending in `.m3u8`) and MP3, FLAC, WAV and Ogg files on a web server. Not
 supported: encrypted HLS streams, FLAC in Ogg, `.m4a` files on the web, and

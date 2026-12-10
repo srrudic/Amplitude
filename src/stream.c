@@ -43,9 +43,17 @@
 #define MAX_REDIRECTS   5
 #define META_MAX        (255 * 16)
 #define STREAM_ERROR_MAX 128
+/* A station that drops is called again after these pauses (ms), and given
+ * up when none of the calls works. A connection that brought this much
+ * audio counts as having worked, and the count starts over. */
+static const int reconnect_ms[] = { 500, 1000, 2000, 4000 };
+#define RECONNECT_GOOD  (64 * 1024)
 
 struct Stream {
     char url[1024];
+    char origin[1024];          /* the address it was opened with */
+    int live;                   /* a station rather than a file: no length was given */
+    volatile int reconnects;    /* times it was called again after a drop */
     volatile int lock;          /* guards conn, title */
     PlatConn *conn;
     volatile int state;
@@ -536,29 +544,33 @@ enum { FOUND_NOTHING, FOUND_AUDIO, FOUND_HLS };
  * notes what the server said. For an ordinary stream the connection is
  * left open at the first byte of audio (some of which may already be in
  * `extra`); for HLS the playlist is left in s->hls_playlist. */
-static int connect_to_audio(Stream *s, unsigned char *extra, size_t *extra_len)
+static int connect_to_audio(Stream *s, unsigned char *extra, size_t *extra_len, int again)
 {
-    char *headers = malloc(HEADER_MAX), url[sizeof s->url], value[1024];
+    char *headers = malloc(HEADER_MAX), url[sizeof s->url], value[1024], type[sizeof s->content_type];
     int hops, found = FOUND_NOTHING;
 
     if (!headers)
         return FOUND_NOTHING;
-    snprintf(url, sizeof url, "%s", s->url);
+    /* Called again, it starts from where the user's address led and leaves
+     * what the player may be reading (type, name, address) as it was. */
+    snprintf(url, sizeof url, "%s", again ? s->origin : s->url);
     for (hops = 0; hops <= MAX_REDIRECTS && !s->quit; hops++) {
         int is_playlist;
 
         if (!open_url(s, url, headers, extra, extra_len))
             break;
-        s->content_type[0] = '\0';
+        type[0] = '\0';
         if (header_value(headers, "content-type:", value, sizeof value)) {
             size_t i;
 
-            for (i = 0; value[i] && value[i] != ';' && value[i] != ' ' && i + 1 < sizeof s->content_type; i++)
-                s->content_type[i] = value[i] >= 'A' && value[i] <= 'Z' ? (char)(value[i] + 32) : value[i];
-            s->content_type[i] = '\0';
+            for (i = 0; value[i] && value[i] != ';' && value[i] != ' ' && i + 1 < sizeof type; i++)
+                type[i] = value[i] >= 'A' && value[i] <= 'Z' ? (char)(value[i] + 32) : value[i];
+            type[i] = '\0';
         }
-        is_playlist = strstr(s->content_type, "mpegurl") || strstr(s->content_type, "scpls") ||
-                      (!strstr(s->content_type, "audio/mpeg") &&
+        if (!again)
+            memcpy(s->content_type, type, sizeof type);
+        is_playlist = strstr(type, "mpegurl") || strstr(type, "scpls") ||
+                      (!strstr(type, "audio/mpeg") &&
                        (path_has_extension(url, ".m3u") || path_has_extension(url, ".pls") ||
                         path_has_extension(url, ".m3u8")));
         if (is_playlist) {
@@ -569,6 +581,10 @@ static int connect_to_audio(Stream *s, unsigned char *extra, size_t *extra_len)
             drop_conn(s);
             if (!body) {
                 set_error(s, "the station's playlist could not be read");
+                break;
+            }
+            if (strstr(body, "#EXT-X-") && again) {
+                free(body);             /* not what it was: not taken up again */
                 break;
             }
             if (strstr(body, "#EXT-X-")) {
@@ -588,16 +604,25 @@ static int connect_to_audio(Stream *s, unsigned char *extra, size_t *extra_len)
             continue;
         }
 
-        if (header_value(headers, "icy-name:", value, sizeof value))
-            text_to_utf8(s->name, sizeof s->name, (const unsigned char *)value, strlen(value), TEXT_UTF8);
-        if (header_value(headers, "icy-br:", value, sizeof value))
-            s->bitrate = atoi(value);
+        if (again && strcmp(type, s->content_type) != 0) {
+            drop_conn(s);       /* another kind of audio: the decoder could not go on with it */
+            break;
+        }
+        /* The metadata blocks count from the start of each connection. */
+        s->meta_interval = 0;
         if (header_value(headers, "icy-metaint:", value, sizeof value) && atoi(value) > 0) {
             s->meta_interval = s->until_meta = atoi(value);
             s->meta_left = -1;
         }
-        snprintf(s->url, sizeof s->url, "%s", url);     /* where it really is */
+        s->live = !header_value(headers, "content-length:", value, sizeof value);
         found = FOUND_AUDIO;
+        if (again)
+            break;
+        if (header_value(headers, "icy-name:", value, sizeof value))
+            text_to_utf8(s->name, sizeof s->name, (const unsigned char *)value, strlen(value), TEXT_UTF8);
+        if (header_value(headers, "icy-br:", value, sizeof value))
+            s->bitrate = atoi(value);
+        snprintf(s->url, sizeof s->url, "%s", url);     /* where it really is */
         break;
     }
     free(headers);
@@ -1164,12 +1189,22 @@ static void hls_run(Stream *s)
     free(playlist);
 }
 
+/* Can the audio go on from a new connection? Only for a station, and only
+ * for MP3 and AAC (ADTS), whose decoders find the next frame in whatever
+ * comes; an Ogg stream would start with headers the decoder does not
+ * expect in the middle. */
+static int can_reconnect(const Stream *s)
+{
+    return s->live && (strstr(s->content_type, "mpeg") || strstr(s->content_type, "mp3") ||
+                       strstr(s->content_type, "aac"));
+}
+
 static void reader(void *arg)
 {
     Stream *s = arg;
     unsigned char *chunk = malloc(HEADER_MAX);
     size_t have = 0;
-    int got, found = chunk ? connect_to_audio(s, chunk, &have) : FOUND_NOTHING;
+    int got, found = chunk ? connect_to_audio(s, chunk, &have, 0) : FOUND_NOTHING;
 
     if (found == FOUND_HLS) {
         hls_run(s);
@@ -1177,11 +1212,37 @@ static void reader(void *arg)
             set_error(s, "no supported audio in the stream");
         s->state = s->hls_open ? STREAM_ENDED : STREAM_FAILED;
     } else if (found == FOUND_AUDIO && feed(s, chunk, have)) {
+        int tries = 0;
+
         s->state = STREAM_OPEN;
-        while (!s->quit) {
-            got = plat_net_recv(s->conn, chunk, HEADER_MAX);
-            if (got <= 0 || !feed(s, chunk, (size_t)got))
+        for (;;) {
+            size_t brought = have;
+
+            while (!s->quit) {
+                got = plat_net_recv(s->conn, chunk, HEADER_MAX);
+                if (got <= 0 || !feed(s, chunk, (size_t)got))
+                    break;
+                brought += (size_t)got;
+            }
+            drop_conn(s);
+            /* A station that drops (a lost network, a server restarting)
+             * is called again while the player plays out the buffer and
+             * then waits, "buffering". */
+            if (s->quit || !can_reconnect(s))
                 break;
+            if (brought >= RECONNECT_GOOD)
+                tries = 0;
+            found = FOUND_NOTHING;
+            while (found != FOUND_AUDIO && tries < ARRAY_LEN(reconnect_ms) && !s->quit) {
+                hls_wait(s, reconnect_ms[tries++]);
+                have = 0;
+                found = s->quit ? FOUND_NOTHING : connect_to_audio(s, chunk, &have, 1);
+                if (found != FOUND_AUDIO)
+                    drop_conn(s);
+            }
+            if (found != FOUND_AUDIO || !feed(s, chunk, have))
+                break;
+            s->reconnects++;
         }
         s->state = STREAM_ENDED;
     } else {
@@ -1222,6 +1283,7 @@ Stream *stream_open(const char *url)
         return NULL;
     s->ring = malloc(RING_SIZE);
     snprintf(s->url, sizeof s->url, "%s", url);
+    snprintf(s->origin, sizeof s->origin, "%s", url);
     if (!s->ring || !plat_thread_start(reader, s)) {
         free(s->ring);
         free(s);
@@ -1238,6 +1300,11 @@ void stream_close(Stream *s)
         plat_net_abort(s->conn);    /* wakes the thread if it is waiting for data */
     unlock(s);
     s->released = 1;                /* nothing may touch the stream after this */
+}
+
+int stream_reconnects(const Stream *s)
+{
+    return s->reconnects;
 }
 
 int stream_state(const Stream *s)

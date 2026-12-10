@@ -22,7 +22,7 @@ and pushed to `main` on its own.
       matches, slow rejection of damaged Vorbis files
 - [x] Remaining time: a click on the time switches, and it is remembered
 - [x] Playlist keys: Home, End, Page Up, Page Down
-- [ ] Stations reconnect by themselves after a drop, a few times
+- [x] Stations reconnect by themselves after a drop, a few times
 - [ ] Lost sound device: go on with the system's default
 - [ ] Files over 2 GB on Windows
 - [ ] Tracks opened in the background, not on the main thread (the
@@ -176,8 +176,10 @@ All fixed (in `src/main.c` unless said otherwise):
   file): `PK_HOME` and the others in `src/platform.h` and both platform layers.
 - Clicking the time to show remaining time. Done: `UI_TIME`, the
   `time_remaining` setting, tested by `test_remaining_time()`.
-- Reconnecting a station automatically after the network drops (now
-  playback moves on to the next track, or stops).
+- Reconnecting a station automatically after the network drops. Done in the
+  stream thread (`reader()` in `src/stream.c`): MP3 and AAC stations without a
+  length, four tries; tested by `test_reconnect()` and the dropping-station
+  playback check in `tests/test_stream.c`.
 - Optionally, resuming at the saved position after a restart.
 
 ## Release process

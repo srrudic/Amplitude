@@ -35,6 +35,10 @@ size_t  stream_read_wait(Stream *stream, void *out, size_t size, int timeout_ms)
 /* Why, valid once the state is STREAM_FAILED: a few words for the user,
  * such as "the server answered 404". */
 const char *stream_error(const Stream *stream);
+/* How many times a station that dropped was connected to again. While
+ * that is being tried the state stays STREAM_OPEN; when it cannot be, the
+ * stream ends. */
+int     stream_reconnects(const Stream *stream);
 
 /* What the server said about itself, valid once the state is STREAM_OPEN:
  * the content type in lower case ("audio/mpeg"), the station's name and

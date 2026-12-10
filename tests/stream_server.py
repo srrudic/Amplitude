@@ -23,6 +23,8 @@ With the directory of test media given as well:
     /hls/vod.m3u8  a finished recording: three segments, each the MP3 file
     /hls/key.m3u8  an encrypted stream (which the player refuses)
     /old           the same behind an old Shoutcast "ICY 200 OK" status line
+    /flaky         the station, but every connection drops after 70,500 bytes
+    /dies          the same once; after that the address answers 404
     /redirect      a redirect to /radio
     /station.pls   a station playlist naming /radio
     /hls.m3u8      an HTTP Live Streaming playlist whose segments do not exist
@@ -207,13 +209,15 @@ def hls_reply(conn, path):
     else:
         conn.sendall(b"HTTP/1.0 404 Not Found\r\n\r\n")
 INTERVAL = 1000
+DIED = []        # /dies has been played once
 TITLES = ["Artist - First Song", "Ärtist - Sëcond Song"]
 
 
-def radio_body(conn, DATA=DATA, position=0):
-    """Audio for ever, a metadata block after every INTERVAL bytes."""
+def radio_body(conn, DATA=DATA, position=0, limit=None):
+    """Audio for ever (or until `limit` bytes), a metadata block after every INTERVAL bytes."""
     block = 0
-    while True:
+    sent = 0
+    while limit is None or sent < limit:
         chunk = bytearray()
         while len(chunk) < INTERVAL:
             take = min(INTERVAL - len(chunk), len(DATA) - position)
@@ -226,7 +230,11 @@ def radio_body(conn, DATA=DATA, position=0):
         elif block == 3:
             text = ("StreamTitle='%s';StreamUrl='';" % TITLES[1]).encode("latin-1")
         text += b"\0" * (-len(text) % 16)
+        if limit is not None and sent + len(chunk) > limit:
+            conn.sendall(bytes(chunk[:limit - sent]))     # cut off in the middle of a block
+            return
         conn.sendall(bytes(chunk) + bytes([len(text) // 16]) + text)
+        sent += len(chunk)
         block += 1
         time.sleep(0.002)
 
@@ -250,6 +258,12 @@ def serve(conn):
             conn.sendall(status + b"\r\nContent-Type: audio/mpeg\r\nicy-name: Test Radio\r\nicy-br: 128\r\n"
                          b"icy-metaint: %d\r\n\r\n" % INTERVAL)
             radio_body(conn)
+        elif path in ("/flaky", "/dies") and wants_meta and (path == "/flaky" or not DIED):
+            if path == "/dies":
+                DIED.append(1)
+            conn.sendall(b"HTTP/1.0 200 OK\r\nContent-Type: audio/mpeg\r\nicy-name: Test Radio\r\n"
+                         b"icy-metaint: %d\r\n\r\n" % INTERVAL)
+            radio_body(conn, limit=70500)
         elif path == "/radio.aac" and AAC:
             conn.sendall(b"HTTP/1.0 200 OK\r\nContent-Type: audio/aacp\r\nicy-name: Test Radio AAC\r\n"
                          b"icy-br: 64\r\nicy-metaint: %d\r\n\r\n" % INTERVAL)
