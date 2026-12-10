@@ -2909,6 +2909,14 @@ broken_android_meta_hack:
                 MALLOC(unsigned int*, tr->entry_size, (uint64_t)tr->sample_count*4);
                 for (i = 0; i < tr->sample_count; i++)
                 {
+                    /* Changed for Amplitude: a count beyond what the box holds ends
+                     * where the box does, as for ctts below (entries that need no
+                     * bytes of their own, of one size for all, go on). */
+                    if (payload_bytes == 0 && (box_name == BOX_stsz ? !sample_size : !((sample_size & 0xFF) == 4 && (i & 1))))
+                    {
+                        tr->sample_count = i;
+                        break;
+                    }
                     if (box_name == BOX_stsz)
                     {
                        tr->entry_size[i] = (sample_size?sample_size:READ(4));
@@ -2946,6 +2954,11 @@ broken_android_meta_hack:
             MALLOC(MP4D_sample_to_chunk_t*, tr->sample_to_chunk, tr->sample_to_chunk_count*sizeof(tr->sample_to_chunk[0]));
             for (i = 0; i < tr->sample_to_chunk_count; i++)
             {
+                if (payload_bytes == 0)
+                {
+                    tr->sample_to_chunk_count = i;      /* Changed for Amplitude, as for stsz */
+                    break;
+                }
                 tr->sample_to_chunk[i].first_chunk = READ(4);
                 tr->sample_to_chunk[i].samples_per_chunk = READ(4);
                 SKIP(4);    // sample_description_index
@@ -2977,8 +2990,13 @@ broken_android_meta_hack:
 
                 for (i = 0; i < count; i++)
                 {
-                    unsigned sc = READ(4);
-                    int d =  READ(4);
+                    unsigned sc;
+                    int d;
+
+                    if (payload_bytes == 0)
+                        break;      /* Changed for Amplitude, as for stsz */
+                    sc = READ(4);
+                    d =  READ(4);
                     uint64_t new_k = (uint64_t)k + sc; // avoid 32-bit wraparound below
                     TRACE(("sample %8d count %8d duration %8d\n", i, sc, d));
 #if MP4D_TIMESTAMPS_SUPPORTED
@@ -3073,6 +3091,11 @@ broken_android_meta_hack:
             MALLOC(MP4D_file_offset_t*, tr->chunk_offset, tr->chunk_count*sizeof(MP4D_file_offset_t));
             for (i = 0; i < tr->chunk_count; i++)
             {
+                if (payload_bytes == 0)
+                {
+                    tr->chunk_count = i;        /* Changed for Amplitude, as for stsz */
+                    break;
+                }
                 tr->chunk_offset[i] = READ(4);
                 if (box_name == BOX_co64)
                 {

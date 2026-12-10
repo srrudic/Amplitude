@@ -28,7 +28,7 @@ and pushed to `main` on its own.
 - [x] Tracks opened in the background, not on the main thread (the
       Windows 95 points: open at full speed, the newest choice wins, quitting
       does not wait for a slow open)
-- [ ] Docs, checklist rows for what is new, a last fuzzing run
+- [x] Docs, checklist rows for what is new, a last fuzzing run (below)
 
 Not changed, by decision: starting the player with files replaces the
 playlist, as in Winamp (now documented). Resuming at the saved position
@@ -191,13 +191,39 @@ All fixed (in `src/main.c` unless said otherwise):
   playback check in `tests/test_stream.c`.
 - Optionally, resuming at the saved position after a restart.
 
+## The last fuzzing run (10 December 2026, after everything above)
+
+About 157,000 damaged inputs in 15 minutes, built from `tests/media` and
+small M3U, PLS, CUE, EQF and `amplitude.ini` seeds, with the code of
+0.2.11. No crash or sanitizer error. The 22 cases it reported were the
+address checker's warnings about the very large allocations it refuses,
+which the player survives.
+
+Two damaged M4A files took about a second to be turned down, the windows
+not frozen (opening is in the background now) but the CPU busy for
+nothing; several seconds on an old PC. The count of a sample table
+("stts", "stsc", "stco") claimed millions of entries that the box did not
+hold, and each was read as zeros past its end. These loops now end where
+the box does, as the composition offset loop ("ctts") already did; the
+change is part of `third_party/minimp4-eof.patch` and is tested at the
+largest counts minimp4 allows in `check_damaged_headers()` in
+`tests/test_codecs.c` (the old code takes 3 to 8 times as long as the
+limit there).
+
+Skins were not fuzzed again: their code has not changed since the
+first round.
+
 ## Release process
 
-- `docs/testing-checklist.xlsx` is blank for every system.
+- `docs/testing-checklist.xlsx` is blank for every system; it has rows for
+  everything new in 0.2.11.
 - `docs/DEVELOPMENT.md` §12 still lists two things for "before a public release":
   testing on real Windows XP and 98, and a trademark check on the name.
-- Not covered by the review: the Windows builds (no cross-compiler on that
-  machine) and `make test-gui` (it needs a display of its own).
+- Not run yet: `make test-gui` (it needs a display of its own) and anything
+  on real Windows. Windows code that only the test round will check: the
+  safe saving (replacing a file; Windows 9x has no MoveFileEx), seeking in
+  files over 2 GB on Windows 95's crtdll.dll, the new keys, and recovering
+  from a lost sound device with WASAPI, DirectSound and WinMM.
 
 ## Reproducing the fuzzing
 

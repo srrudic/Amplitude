@@ -734,6 +734,29 @@ static void check_damaged_headers(const char *media)
             codec.close(codec.state);
         CHECK(seconds_now() - start < 3.0);
     }
+
+    /* The other tables (version and flags, then the count) claiming as
+     * many entries as minimp4 lets them have memory for (256 MB). Past the
+     * end of the box each entry was read as zeros: half a second here,
+     * several on an old PC, found by fuzzing. They now end where the box
+     * does, in a few milliseconds. */
+    {
+        static const struct { const char *name; unsigned long count; } tables[] = {
+            { "stts", 0x4000000 },      /* 4 bytes an entry */
+            { "stsc", 0x1500000 },      /* 12 */
+            { "stco", 0x2000000 },      /* 8 */
+        };
+        size_t i;
+
+        for (i = 0; i < sizeof tables / sizeof tables[0]; i++) {
+            if (!write_altered(media, "sfx-aac.mp4", tables[i].name, 4, 8, tables[i].count, 1, path))
+                continue;
+            start = seconds_now();
+            if (codec_open(path, &codec))
+                codec.close(codec.state);
+            CHECK(seconds_now() - start < 0.15);
+        }
+    }
 }
 
 int main(int argc, char **argv)
