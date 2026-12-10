@@ -34,11 +34,11 @@ not run on Windows. Each one has a row in `docs/testing-checklist.xlsx`.
 
 ## Tests
 
-- `make test-gui` needs an X display with a window manager, as in CI
-  (Xvfb and openbox). Without a window manager, the checks for focus,
-  minimising and always-on-top fail. A separate display is enough, for
-  example `Xwayland :99 -geometry 1920x1080` with openbox on it; the test
-  only sends events to the player it starts.
+- `make test-gui` runs on the normal desktop (KDE, GNOME and others; CI
+  uses Xvfb with openbox). It needs a window manager: on a bare X server
+  without one, the checks for focus, minimising and always-on-top fail. It
+  only sends events to the player it starts, but it moves the keyboard
+  focus while it checks focus, so do not type during the run.
 - The main window taking the keyboard at start-up was a race with the
   window manager, seen once in CI. The fix (asking again once every
   window is on the screen) held in 88 runs with openbox paused during
