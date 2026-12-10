@@ -819,7 +819,6 @@ Known limitations:
 
 Before a public release:
 
-- Run and fix the Windows build on real XP and 98 systems.
 - Check the name "Amplitude" for trademark conflicts.
 
 ## 13. Recipes
