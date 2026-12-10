@@ -1,0 +1,11 @@
+--- minimp4.h
++++ minimp4.h
+@@ -2564,6 +2564,8 @@ static uint32_t read_payload(MP4D_demux_t *mp4, unsigned nb, boxsize_t *payload_
+         *eof_flag = 1;
+         nb = (int)*payload_bytes;
+     }
++    if (!nb)
++        return 0;   /* Changed for Amplitude: the box is used up, and minimp4_read would read a byte past it */
+     *payload_bytes -= nb;
+ 
+     return minimp4_read(mp4, nb, eof_flag);

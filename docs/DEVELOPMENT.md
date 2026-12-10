@@ -141,11 +141,17 @@ tree.
 | Apple's ALAC decoder | pinned commit | Apple Lossless: its entropy decoder and predictor only |
 | libxmp-lite | 4.6.0 | tracker modules |
 
-`fetch.sh` also patches four things: it writes `ogg/config_types.h`
+`fetch.sh` also patches six things: it writes `ogg/config_types.h`
 (normally produced by configure), removes a `dllexport` from libfaad's
 header, applies `alac-denshift.patch` (Apple's predictor computed
-`1 << -1`, undefined, on every frame of its first-order mode) and applies
-`miniaudio-winmm.patch`. Without that patch, WinMM
+`1 << -1`, undefined, on every frame of its first-order mode),
+`stb_vorbis-comments.patch` (when a damaged comment header made an
+allocation fail, stb_vorbis freed pointers it had never set, and the
+player crashed), `minimp4-eof.patch` (a false count in a damaged MP4 had
+minimp4 read past the end of a box a byte at a time, millions of times,
+freezing the player for minutes) and `miniaudio-winmm.patch`.
+`check_damaged_headers()` in `tests/test_codecs.c` covers the two
+damaged-file patches. Without the WinMM patch, WinMM
 playback (Windows 95 without DirectX) loses a "buffer done" signal now and
 then, each time leaving one buffer fewer queued, until it stutters; pausing
 could then hang. An update of miniaudio must keep or replace it.

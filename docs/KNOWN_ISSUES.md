@@ -7,9 +7,11 @@ formats, `.wsz` skins (also drawn), M3U/PLS, CUE, EQF and `amplitude.ini`.
 The project's own parsers held up. Both blockers are in bundled third-party
 code.
 
-Status: **nothing below is fixed yet.**
+Status: **both blockers are fixed** (patches, tests and the Makefile
+change described under "How they were landed"). Everything from "Worth
+fixing" on is still open.
 
-## Blockers: fix before the RC
+## Blockers (fixed)
 
 ### 1. A damaged Ogg Vorbis file crashes the player
 
@@ -66,25 +68,33 @@ Fix (tested: 0.4 s instead of minutes; `sfx-aac.mp4`, `sfx-alac.m4a` and
      *payload_bytes -= nb;
 ```
 
-### How to land both
+### How they were landed
 
-- `third_party/fetch.sh` re-downloads pristine copies, so add each fix as a
-  patch file (`stb_vorbis-comments.patch`, `minimp4-eof.patch`) and apply it
-  in `fetch.sh` right after the `curl` lines for `stb_vorbis.c` and
-  `minimp4.h`, as `alac-denshift.patch` is applied. Mention them in the
-  patch paragraph of `docs/DEVELOPMENT.md` §3.
-- Regression tests in `tests/test_codecs.c`, made at run time from the
-  files in `tests/media` (no new binary files):
-  - Vorbis: copy `sfx-vorbis.ogg`, find the comment header (`\x03vorbis`),
-    and set the comment count to 2 with a huge length (`0xFFFFFFF0`) for the
-    second comment. `codec_open` must return 0 without crashing; the test
-    build's address checker catches the bad free. Run that test with
-    `ASAN_OPTIONS=allocator_may_return_null=1`, or ASan aborts on the
-    allocation size first. Or compare `comment_list_length` handling directly.
-  - MP4: copy `sfx-aac.mp4`, find `stsz`, set sample_size to 0 and
-    sample_count to `0x03FFFFFF` (just under minimp4's 256 MB allocation
-    limit). `codec_open` must return 0 within a second or two (time it with
-    `plat_ticks_ms`).
+- The fixes are applied to the tree and kept as
+  `third_party/stb_vorbis-comments.patch` and `third_party/minimp4-eof.patch`,
+  which `fetch.sh` applies after downloading the two files. They are listed
+  in `docs/DEVELOPMENT.md` §3.
+- `check_damaged_headers()` in `tests/test_codecs.c` makes the damaged files
+  at run time from `tests/media`, so there are no new binary files:
+  - `sfx-vorbis.ogg` claiming 100 comments: the second comment's length is
+    read past the packet and cannot be allocated, and the 98 entries after
+    it were never set. Old code: the address checker stops on the bad free.
+    (Claiming only 2 does not show the bug: the failed allocation writes
+    NULL into the last entry, so nothing unset is freed.)
+  - `sfx-vorbis.ogg` claiming `0x7FFFFFFF` comments: the list itself cannot be
+    allocated. Old code: NULL dereference.
+  - `sfx-aac.mp4` with `stsz` claiming 4,194,304 samples: `codec_open` must
+    return within 3 s. Old code: about 36 s under the test build (about 13 s
+    in a release build); fixed: well under a second.
+  - The test program sets `allocator_may_return_null=1` through
+    `__asan_default_options()`, so a huge `malloc` returns NULL as it does
+    in a release build instead of aborting the test.
+- Makefile: `minimp4.o` did not depend on `minimp4.h`, where all of
+  minimp4's code is, so an existing build kept the old code after the
+  header changed. The template now lists the header. (Clean builds, such
+  as the release workflow's, were not affected.)
+- All three cases fail with the old libraries and pass with the fixes;
+  `make test` passes.
 
 ## Worth fixing
 

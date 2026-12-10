@@ -6,7 +6,18 @@
 #include "codec.h"
 #include "test.h"
 
+#include <time.h>
+
 #include "../third_party/miniaudio.h"
+
+/* A damaged file can ask for gigabytes, which a real malloc() refuses with
+ * NULL; the address checker would end the test instead. The libraries'
+ * handling of that NULL is what check_damaged_headers() tests. */
+const char *__asan_default_options(void);
+const char *__asan_default_options(void)
+{
+    return "allocator_may_return_null=1";
+}
 
 /* Opens a file, decodes all of it, seeks back and forth, and compares what
  * came out with what is expected. `frames` is the exact length where it is
@@ -635,6 +646,88 @@ static void check_alac_damage(void)
 #undef NEXT
 }
 
+/* A copy of a sample file with a 32-bit field changed, `offset` bytes after
+ * the first occurrence of `marker`; little endian (Ogg) or big (MP4). */
+static int write_altered(const char *media, const char *file, const char *marker, size_t marker_len,
+                         size_t offset, unsigned long value, int big_endian, const char *out)
+{
+    static unsigned char data[65536];
+    char path[512];
+    unsigned char *at;
+    size_t size;
+    FILE *f;
+
+    snprintf(path, sizeof path, "%s/%s", media, file);
+    f = fopen(path, "rb");
+    size = f ? fread(data, 1, sizeof data, f) : 0;
+    if (f)
+        fclose(f);
+    at = size ? memmem(data, size, marker, marker_len) : NULL;
+    CHECK(at != NULL && at + offset + 4 <= data + size);
+    if (!at || at + offset + 4 > data + size)
+        return 0;
+    at += offset;
+    if (big_endian) {
+        put32(at, value);
+    } else {
+        at[0] = (unsigned char)value;
+        at[1] = (unsigned char)(value >> 8);
+        at[2] = (unsigned char)(value >> 16);
+        at[3] = (unsigned char)(value >> 24);
+    }
+    test_write(out, data, size);
+    return 1;
+}
+
+static double seconds_now(void)
+{
+    struct timespec t;
+
+    clock_gettime(CLOCK_MONOTONIC, &t);
+    return (double)t.tv_sec + (double)t.tv_nsec / 1e9;
+}
+
+/* Header fields of damaged files that once crashed or froze the player
+ * (see the patches in third_party/). Each file must be turned down, and
+ * quickly. */
+static void check_damaged_headers(const char *media)
+{
+    /* In the Vorbis comment header ("\3vorbis", the vendor's name, then the
+     * number of comments), sfx-vorbis.ogg has 12 bytes of vendor
+     * ("Lavf61.1.100") and one comment. */
+    static const char comments[] = "\3vorbis";
+    const size_t count_at = 7 + 4 + 12;
+    const char *path = test_path("damaged.ogg");
+    double start;
+    Codec codec;
+
+    printf("  damaged headers\n");
+    memset(&codec, 0, sizeof codec);
+
+    /* A hundred comments: the second one's length is read past the end of
+     * the packet, comes out huge, and its memory cannot be had. Freeing
+     * what was allocated must not touch the 98 entries after it, which
+     * were never set (the address checker fills new memory with garbage,
+     * so freeing one of them stops the test). */
+    if (write_altered(media, "sfx-vorbis.ogg", comments, 7, count_at, 100, 0, path))
+        CHECK(!codec_open(path, &codec));
+    /* So many comments that not even the list of them can be allocated. */
+    if (write_altered(media, "sfx-vorbis.ogg", comments, 7, count_at, 0x7FFFFFFF, 0, path))
+        CHECK(!codec_open(path, &codec));
+
+    /* An MP4 whose sample size table ("stsz": version and flags, a size
+     * for all samples, the count) claims four million samples of their own
+     * size, with ten there. It used to be read a byte at a time past the
+     * end of the box, a system call each: about 13 s, the player frozen. */
+    path = test_path("damaged.mp4");
+    if (write_altered(media, "sfx-aac.mp4", "stsz", 4, 12, 0x400000, 1, path)) {
+        start = seconds_now();
+        if (codec_open(path, &codec))
+            codec.close(codec.state);
+        CHECK(seconds_now() - start < 3.0);
+    }
+}
+
 int main(int argc, char **argv)
 {
     char path[512];
@@ -661,6 +754,7 @@ int main(int argc, char **argv)
     check_alac_encoded(media, "sfx-alac.m4a", 0);
     check_alac_encoded(media, "sfx-alac24.m4a", 1);
     check_alac_damage();
+    check_damaged_headers(media);
 
     mod = test_path("generated.mod");
     test_write_mod(mod, "Generated");

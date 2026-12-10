@@ -106,6 +106,9 @@ $(1)/tp/alac/%.o: $$(TP)/alac/%.c
 $(1)/tp/%.o: $$(TP)/%.c
 	@mkdir -p $$(@D)
 	$(2) $$(TP_CFLAGS) $$(STB_FLAGS) -c -o $$@ $$<
+
+# minimp4.c only includes the header, where all of minimp4's code is.
+$(1)/tp/minimp4.o: $$(TP)/minimp4.h
 endef
 
 objects = $(patsubst %.c,$(1)/%.o,$(COMMON_SRC) $(2)) $(patsubst %.c,$(1)/tp/%.o,$(TP_SRC))

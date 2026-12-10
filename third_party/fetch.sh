@@ -33,7 +33,12 @@ curl -fsSL -o miniaudio.h "https://raw.githubusercontent.com/mackron/miniaudio/$
 # WinMM playback (Windows 95 without DirectX) lost buffers and stuttered.
 patch -s -p0 < miniaudio-winmm.patch
 curl -fsSL -o stb_vorbis.c "https://raw.githubusercontent.com/mackron/miniaudio/$MINIAUDIO/extras/stb_vorbis.c"
+# A damaged comment header made it free pointers that were never set.
+patch -s -p0 < stb_vorbis-comments.patch
 curl -fsSL -o minimp4.h "https://raw.githubusercontent.com/lieff/minimp4/$MINIMP4/minimp4.h"
+# A false count in a damaged file made it read past the end of a box a byte
+# at a time, millions of times: minutes with the player frozen.
+patch -s -p0 < minimp4-eof.patch
 
 # minimp4 is header-only; this gives it a translation unit of its own.
 printf '#define MINIMP4_IMPLEMENTATION\n#include "minimp4.h"\n' > minimp4.c
