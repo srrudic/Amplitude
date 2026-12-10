@@ -131,6 +131,8 @@ static char jump_query[QUERY_MAX];
 static int *jump_matches;           /* playlist indices of the matching tracks */
 static int jump_count, jump_selected, jump_scroll;
 static int jump_skip_text;          /* the key that opened the window also types a letter */
+static unsigned jump_order;         /* playlist_order_revision() the matches were found at */
+static const char *jump_chosen;     /* path of the highlighted track: only compared, never read */
 
 /* Open location */
 static char url_text[1024];         /* the address being typed */
@@ -775,8 +777,16 @@ static void update_queue(void)
  * again once the playlist has settled. */
 static void forget_queued(void)
 {
-    if (queued_index >= 0 && audio_queue_next(NULL) >= 0)
-        queued_index = -1;
+    if (queued_index < 0)
+        return;
+    /* If playback has moved on to it already, that is noted now, while
+     * its number still holds, rather than in the next frame. */
+    if (audio_queue_next(NULL) < 0) {
+        if (audio_take_advanced() && playlist_get(queued_index))
+            track_started(queued_index);
+        audio_queue_next(NULL);
+    }
+    queued_index = -1;
 }
 
 /* Call when the track at `index` leaves the list: takes it out of the play
@@ -1672,14 +1682,32 @@ static void jump_update(void)
     int query_len = fold_text(jump_query, query, QUERY_MAX), count = playlist_count(), i;
     int *grown = realloc(jump_matches, sizeof *grown * (count ? count : 1));
 
+    jump_selected = jump_scroll = jump_count = 0;
+    jump_order = playlist_order_revision();
     if (!grown)
         return;
     jump_matches = grown;
-    jump_count = 0;
     for (i = 0; i < count; i++)
         if (jump_matches_title(query, query_len, playlist_get(i)->title))
             jump_matches[jump_count++] = i;
-    jump_selected = jump_scroll = 0;
+}
+
+/* Once a frame while the window is open: when tracks were added, removed,
+ * moved or renamed, the matches are found again (the numbers in them would
+ * point at other tracks), and the highlight stays on the same track. */
+static void jump_follow_playlist(void)
+{
+    int i;
+
+    if (jump_order == playlist_order_revision()) {
+        jump_chosen = jump_selected >= 0 && jump_selected < jump_count ? playlist_get(jump_matches[jump_selected])->path : NULL;
+        return;
+    }
+    jump_update();
+    for (i = 0; i < jump_count; i++)
+        if (jump_chosen && playlist_get(jump_matches[i])->path == jump_chosen)
+            jump_selected = i;
+    jump_scroll_to_selection();
 }
 
 static void open_jump(void)
@@ -1698,6 +1726,7 @@ static void open_jump(void)
 
 static void jump_play_selected(void)
 {
+    jump_follow_playlist();
     if (jump_selected >= 0 && jump_selected < jump_count)
         play_track(jump_matches[jump_selected]);
     set_window_visible(WIN_JUMP, 0);
@@ -1707,6 +1736,7 @@ static void jump_play_selected(void)
  * leaves the window open, so that several can be queued in a row. */
 static void jump_enqueue_selected(void)
 {
+    jump_follow_playlist();
     if (jump_selected >= 0 && jump_selected < jump_count) {
         playlist_queue_toggle(jump_matches[jump_selected]);
         queue_dirty = 1;
@@ -2185,7 +2215,11 @@ static void do_action(int element)
                 audio_play();
             going_back = 0;
         } else {
-            play_track(track_index > 0 ? track_index - 1 : 0);
+            /* From the first track, round to the last if the list repeats
+             * (in either repeat mode: Previous moves through the list). */
+            int count = playlist_count();
+
+            play_track(track_index > 0 ? track_index - 1 : repeat && count ? count - 1 : 0);
         }
         break;
     case UI_NEXT:
@@ -3507,6 +3541,8 @@ int main(int argc, char **argv)
         cd_names_news();
         if (queue_dirty)
             update_queue();
+        if (wins[WIN_JUMP].visible)
+            jump_follow_playlist();
         drag_scroll();
 
         render();

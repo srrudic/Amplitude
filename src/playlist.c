@@ -13,13 +13,18 @@
 
 static Track *tracks;
 static int count, capacity;
-static unsigned revision;
+static unsigned revision, order_revision;
 static int queue_length;
 static int unread, unread_from;     /* tracks with tags_unread, and where to look for one */
 
 unsigned playlist_revision(void)
 {
     return revision;
+}
+
+unsigned playlist_order_revision(void)
+{
+    return order_revision;
 }
 
 int playlist_count(void)
@@ -112,6 +117,7 @@ static int add_track(const char *path, const char *known_title, int length)
     tracks[count] = track;
     unread += track.tags_unread;
     revision++;
+    order_revision++;
     return count++;
 }
 
@@ -161,6 +167,7 @@ void playlist_remove(int index)
     memmove(&tracks[index], &tracks[index + 1], sizeof *tracks * (count - index - 1));
     count--;
     revision++;
+    order_revision++;
 }
 
 void playlist_set_length(int index, int seconds)
@@ -183,6 +190,7 @@ void playlist_set_title(int index, const char *title)
     free(tracks[index].title);
     tracks[index].title = copy;
     revision++;
+    order_revision++;
 }
 
 void playlist_select(int index, int selected)
@@ -284,6 +292,7 @@ static int apply_order(const int *order, int follow)
     }
     memcpy(tracks, moved, sizeof *tracks * count);
     revision++;
+    order_revision++;
     free(moved);
     return result;
 }

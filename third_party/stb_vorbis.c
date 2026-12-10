@@ -3650,10 +3650,15 @@ static int start_decoder(vorb *f)
    if (!vorbis_validate(header))                    return error(f, VORBIS_invalid_setup);
    //file vendor
    len = get32_packet(f);
+   /* Changed for Amplitude: lengths and bytes beyond the end of the packet are an error. A damaged
+    * file could otherwise send these loops through billions of reads (a length read there is < 0). */
+   if (len < 0)                                     return error(f, VORBIS_invalid_setup);
    f->vendor = (char*)setup_malloc(f, sizeof(char) * (len+1));
    if (f->vendor == NULL)                           return error(f, VORBIS_outofmem);
    for(i=0; i < len; ++i) {
-      f->vendor[i] = get8_packet(f);
+      int c = get8_packet(f);
+      if (c == EOP)                                 { f->vendor[i] = (char)'\0'; return error(f, VORBIS_invalid_setup); }
+      f->vendor[i] = (char)c;
    }
    f->vendor[len] = (char)'\0';
    //user comments
@@ -3669,11 +3674,14 @@ static int start_decoder(vorb *f)
 
    for(i=0; i < f->comment_list_length; ++i) {
       len = get32_packet(f);
+      if (len < 0)                                  { f->comment_list_length = i; return error(f, VORBIS_invalid_setup); }
       f->comment_list[i] = (char*)setup_malloc(f, sizeof(char) * (len+1));
       if (f->comment_list[i] == NULL)               { f->comment_list_length = i; return error(f, VORBIS_outofmem); }
 
       for(j=0; j < len; ++j) {
-         f->comment_list[i][j] = get8_packet(f);
+         int c = get8_packet(f);
+         if (c == EOP)                              { f->comment_list[i][j] = (char)'\0'; f->comment_list_length = i+1; return error(f, VORBIS_invalid_setup); }
+         f->comment_list[i][j] = (char)c;
       }
       f->comment_list[i][len] = (char)'\0';
    }

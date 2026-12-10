@@ -16,6 +16,9 @@ int          playlist_count(void);
 /* A number that changes whenever anything a list view shows does: tracks
  * added, removed or moved, a selection, a length that became known. */
 unsigned     playlist_revision(void);
+/* One that changes only when tracks are added, removed, moved or renamed:
+ * when numbers kept from the list, or what they match, may be out of date. */
+unsigned     playlist_order_revision(void);
 const Track *playlist_get(int index);
 /* Returns the new track's index, or -1 on failure. */
 int          playlist_add(const char *path);

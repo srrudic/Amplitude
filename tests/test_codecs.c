@@ -714,6 +714,14 @@ static void check_damaged_headers(const char *media)
     /* So many comments that not even the list of them can be allocated. */
     if (write_altered(media, "sfx-vorbis.ogg", comments, 7, count_at, 0x7FFFFFFF, 0, path))
         CHECK(!codec_open(path, &codec));
+    /* A comment of 512 MB in a packet of a few hundred bytes. Its bytes
+     * used to be "read" past the end, one call each: seconds, the player
+     * frozen. */
+    if (write_altered(media, "sfx-vorbis.ogg", comments, 7, count_at + 4, 0x20000000, 0, path)) {
+        start = seconds_now();
+        CHECK(!codec_open(path, &codec));
+        CHECK(seconds_now() - start < 1.0);
+    }
 
     /* An MP4 whose sample size table ("stsz": version and flags, a size
      * for all samples, the count) claims four million samples of their own

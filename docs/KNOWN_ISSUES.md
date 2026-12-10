@@ -18,7 +18,7 @@ and pushed to `main` on its own.
 - [x] Atomic saves
 - [x] Shuffle the Winamp way: each track once in a random order; with
       repeat off it stops after the last, with repeat on a new order starts
-- [ ] Minor bugs: stale queued track, Previous not wrapping, stale jump
+- [x] Minor bugs: stale queued track, Previous not wrapping, stale jump
       matches, slow rejection of damaged Vorbis files
 - [ ] Remaining time: a click on the time switches, and it is remembered
 - [ ] Playlist keys: Home, End, Page Up, Page Down
@@ -149,14 +149,24 @@ Fix (tested: 0.4 s instead of minutes; `sfx-aac.mp4`, `sfx-alac.m4a` and
 
 ## Minor
 
-- `queued_index` is not renumbered by `reorder()` or `remove_track()`
-  (`src/main.c`). When a sort or a removal falls in the same frame as a
-  gapless change of track, `track_started(queued_index)` marks the wrong row as
-  playing.
-- Previous at the first track does not wrap to the last when the whole list
-  repeats (`do_action`, `UI_PREV`).
-- Jump to file does not refresh its matches when tracks are removed while it
-  is open, so Enter can play the wrong track.
+All fixed (in `src/main.c` unless said otherwise):
+
+- `queued_index` was not renumbered by `reorder()` or `remove_track()`. When
+  a sort or a removal fell in the same frame as a gapless change of track,
+  `track_started(queued_index)` marked the wrong row as playing. Now
+  `forget_queued()` notes such a hand-over at once, before any numbers
+  change, and always clears `queued_index`.
+- Previous at the first track did not wrap to the last when the list
+  repeats (`do_action`, `UI_PREV`). Now it does, as Next wraps.
+- Jump to file did not refresh its matches when tracks were removed while it
+  was open, so Enter could play the wrong track. Now
+  `jump_follow_playlist()` finds them again when
+  `playlist_order_revision()` (new) changes, keeping the highlight on the
+  same track.
+- Some damaged Ogg Vorbis files took 5 to 10 seconds to be rejected, and
+  some were even accepted: stb_vorbis read lengths and bytes past the end
+  of the comment packet. `third_party/stb_vorbis-comments.patch` now stops
+  there too; tested in `check_damaged_headers()`.
 - Starting the player with files replaces the remembered playlist, which is
   then overwritten on exit. Kept, as in Winamp; now said in `docs/USAGE.md`.
 

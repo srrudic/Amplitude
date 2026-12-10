@@ -33,7 +33,8 @@ curl -fsSL -o miniaudio.h "https://raw.githubusercontent.com/mackron/miniaudio/$
 # WinMM playback (Windows 95 without DirectX) lost buffers and stuttered.
 patch -s -p0 < miniaudio-winmm.patch
 curl -fsSL -o stb_vorbis.c "https://raw.githubusercontent.com/mackron/miniaudio/$MINIAUDIO/extras/stb_vorbis.c"
-# A damaged comment header made it free pointers that were never set.
+# A damaged comment header made it free pointers that were never set, or
+# read past the end of the packet for seconds.
 patch -s -p0 < stb_vorbis-comments.patch
 curl -fsSL -o minimp4.h "https://raw.githubusercontent.com/lieff/minimp4/$MINIMP4/minimp4.h"
 # A false count in a damaged file made it read past the end of a box a byte
