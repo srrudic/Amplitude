@@ -250,7 +250,9 @@ def serve(conn):
         path = request.split(b" ")[1].decode()
         wants_meta = b"icy-metadata: 1" in request.lower()
         base = "http://127.0.0.1:%d" % PORT
-        if path == "/file.mp3":
+        # The second is the address of a file named "My Song.mp3" as it must
+        # be sent: with the space encoded.
+        if path in ("/file.mp3", "/My%20Song.mp3"):
             conn.sendall(b"HTTP/1.0 200 OK\r\nContent-Type: audio/mpeg\r\nContent-Length: %d\r\n\r\n" % len(DATA))
             conn.sendall(DATA)
         elif path in ("/radio", "/old") and wants_meta:

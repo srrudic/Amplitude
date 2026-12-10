@@ -61,5 +61,10 @@ char   *stream_fetch(const char *url, size_t max, size_t *size);
  * returns 0 if it is not one. */
 int     stream_parse_url(const char *url, int *secure, char *host, size_t host_size, int *port,
                          char *path, size_t path_size);
+/* The address as it can go into a request: after the host, spaces, control
+ * characters, bytes outside ASCII and the few others an address may not
+ * hold are %-encoded (a '%' already there is kept). Returns 0 if it does
+ * not fit in `size`. */
+int     stream_encode_url(const char *url, char *out, size_t size);
 
 #endif

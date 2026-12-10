@@ -57,6 +57,25 @@ static void test_addresses(void)
     CHECK(!stream_parse_url("http://host:0/", &secure, host, sizeof host, &port_out, path, sizeof path));
     CHECK(!stream_parse_url("http://user:pw@host/", &secure, host, sizeof host, &port_out, path, sizeof path));
     CHECK(!stream_parse_url("/home/me/song.mp3", &secure, host, sizeof host, &port_out, path, sizeof path));
+
+    /* Addresses typed or copied with spaces and letters outside ASCII, and
+     * a redirect with a line break in it, go out %-encoded; the host and
+     * anything already encoded are left alone. */
+    {
+        char out[128];
+
+        CHECK(stream_encode_url("http://example.org/My Music/Đorđe – 01.mp3?a=b c", out, sizeof out));
+        CHECK_STR(out, "http://example.org/My%20Music/%C4%90or%C4%91e%20%E2%80%93%2001.mp3?a=b%20c");
+        CHECK(stream_encode_url("https://h:8000/a%20b/x.mp3", out, sizeof out));
+        CHECK_STR(out, "https://h:8000/a%20b/x.mp3");
+        CHECK(stream_encode_url("http://h/x\r\nX-Evil: 1", out, sizeof out));
+        CHECK_STR(out, "http://h/x%0D%0AX-Evil:%201");
+        CHECK(stream_encode_url("http://h/<\"{|}\\^`>", out, sizeof out));
+        CHECK_STR(out, "http://h/%3C%22%7B%7C%7D%5C%5E%60%3E");
+        CHECK(!stream_encode_url("http://h/a b", out, 12));
+        CHECK(stream_encode_url("http://h/a b", out, 15));
+        CHECK_STR(out, "http://h/a%20b");
+    }
 }
 
 /* A file on a web server arrives whole and unchanged. */
@@ -74,6 +93,16 @@ static void test_file(void)
     CHECK_INT(stream_state(s), STREAM_ENDED);
     CHECK_STR(stream_content_type(s), "audio/mpeg");
     CHECK_STR(stream_name(s), "");
+    free(got);
+    stream_close(s);
+
+    /* A name with a space in it: the request has it as %20 (the server
+     * knows the file by no other name). */
+    s = stream_open(address("/My Song.mp3"));
+    CHECK(s != NULL);
+    CHECK(settle(s) != STREAM_FAILED);
+    got = malloc(file_size + 16);
+    CHECK_INT((int)stream_read_wait(s, got, file_size + 16, 3000), (int)file_size);
     free(got);
     stream_close(s);
 }

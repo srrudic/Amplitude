@@ -48,6 +48,7 @@
  * audio counts as having worked, and the count starts over. */
 static const int reconnect_ms[] = { 500, 1000, 2000, 4000 };
 #define RECONNECT_GOOD  (64 * 1024)
+#define ENCODED_MAX     (3 * 1024)      /* an address of 1024 bytes, every byte %-encoded */
 
 struct Stream {
     char url[1024];
@@ -142,6 +143,39 @@ int stream_parse_url(const char *url, int *secure, char *host, size_t host_size,
     snprintf(path, path_size, "%s%s", *end == '/' ? "" : "/", end);
     len = strcspn(path, "#");
     path[len] = '\0';
+    return 1;
+}
+
+int stream_encode_url(const char *url, char *out, size_t size)
+{
+    static const char hex[] = "0123456789ABCDEF";
+    const char *p = strstr(url, "://");
+    size_t n = 0;
+    int in_host = p != NULL;
+
+    p = p ? p + 3 : url;
+    if ((size_t)(p - url) >= size)
+        return 0;
+    memcpy(out, url, (size_t)(p - url));
+    n = (size_t)(p - url);
+    for (; *p; p++) {
+        unsigned char ch = (unsigned char)*p;
+
+        if (ch == '/' || ch == '?' || ch == '#')
+            in_host = 0;
+        if (!in_host && (ch <= 0x20 || ch >= 0x7F || strchr("\"<>\\^`{|}", ch))) {
+            if (n + 3 >= size)
+                return 0;
+            out[n++] = '%';
+            out[n++] = hex[ch >> 4];
+            out[n++] = hex[ch & 15];
+        } else {
+            if (n + 1 >= size)
+                return 0;
+            out[n++] = (char)ch;
+        }
+    }
+    out[n] = '\0';
     return 1;
 }
 
@@ -356,7 +390,8 @@ static int request(Stream *s, const char *url, char *headers, unsigned char *ext
 {
     static const char ours[] = "User-Agent: Amplitude/" AMPLITUDE_VERSION " ( https://amplitude.cr.rs )\r\n"
                                "Icy-MetaData: 1\r\nAccept: */*\r\n";
-    char host[256], path[1024], text[1600], why[STREAM_ERROR_MAX - 8] = "could not connect";
+    char host[256], path[ENCODED_MAX], text[ENCODED_MAX + 600], why[STREAM_ERROR_MAX - 8] = "could not connect";
+    char encoded[ENCODED_MAX];
     int secure, port, len = 0, got;
     PlatConn *conn;
     char *end;
@@ -364,6 +399,14 @@ static int request(Stream *s, const char *url, char *headers, unsigned char *ext
     *extra_len = 0;
     s->error[0] = '\0';
     drop_conn(s);       /* of an earlier request */
+    /* Spaces and letters outside ASCII are not allowed in a request (strict
+     * servers answer 400), and a line break in an address from a redirect
+     * would start a header of its own: they are sent %-encoded. */
+    if (!stream_encode_url(url, encoded, sizeof encoded)) {
+        set_error(s, "the web address is too long");
+        return 0;
+    }
+    url = encoded;
     if (!stream_parse_url(url, &secure, host, sizeof host, &port, path, sizeof path)) {
         set_error(s, "not a usable web address");
         return 0;
