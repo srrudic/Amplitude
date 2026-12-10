@@ -3665,6 +3665,10 @@ int main(int argc, char **argv)
      * not been read yet that takes time too. The windows get their picture
      * first, and keep_alive() looks after them while the list is read. */
     first_frame();
+    /* Asked once more now that every window is on the screen: a window
+     * manager gives the keyboard to each window it shows, and it may have
+     * shown the playlist after the request above. */
+    plat_window_focus(wins[WIN_MAIN].plat);
 
     /* Without files (or when only enqueueing) the last playlist comes back,
      * paused at the track that was current. */

@@ -245,6 +245,9 @@ export XDG_CONFIG_HOME="$WORK/config-burst"
 INI="$XDG_CONFIG_HOME/amplitude/amplitude.ini"
 M3U="$XDG_CONFIG_HOME/amplitude/amplitude.m3u8"
 start --scale 1 "$WORK/queue/1 first.wav"
+# The start-up's own file counts as a start (MULTI_OPEN_MS, 1 s from when
+# the player is up, not from when it was launched): wait well past it.
+sleep 1.5
 "$PLAYER" "$WORK/queue/2 second.wav"; "$PLAYER" "$WORK/queue/3 third.wav"; "$PLAYER" "$WORK/music/Album A/01 alpha.wav"
 sleep 0.5
 quit
