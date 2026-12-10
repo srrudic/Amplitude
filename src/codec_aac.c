@@ -26,8 +26,8 @@ typedef struct {
     unsigned track, sample, sample_count, timescale;
 
     /* ADTS */
-    long data_start;            /* first frame, after any ID3v2 tag */
-    long next_frame;            /* file offset of the next frame */
+    int64_t data_start;         /* first frame, after any ID3v2 tag */
+    int64_t next_frame;         /* file offset of the next frame */
     unsigned frame_samples;     /* output frames per AAC frame: 1024, or 2048 with SBR */
 
     /* Gapless (MP4), in output frames: where in the decoded stream the
@@ -50,7 +50,7 @@ static int mp4_read(int64_t offset, void *buffer, size_t size, void *token)
 {
     FILE *f = token;
 
-    return fseek(f, (long)offset, SEEK_SET) != 0 || fread(buffer, 1, size, f) != size;
+    return plat_fseek(f, (int64_t)offset, SEEK_SET) != 0 || fread(buffer, 1, size, f) != size;
 }
 
 static int reserve_frame(Aac *a, size_t size)
@@ -68,11 +68,11 @@ static int reserve_frame(Aac *a, size_t size)
 }
 
 /* Returns the length of the ADTS frame at `offset` (0 if there is none). */
-static size_t adts_frame_size(FILE *f, long offset, unsigned char header[ADTS_HEADER_SIZE])
+static size_t adts_frame_size(FILE *f, int64_t offset, unsigned char header[ADTS_HEADER_SIZE])
 {
     size_t size;
 
-    if (fseek(f, offset, SEEK_SET) != 0 || fread(header, 1, ADTS_HEADER_SIZE, f) != ADTS_HEADER_SIZE)
+    if (plat_fseek(f, offset, SEEK_SET) != 0 || fread(header, 1, ADTS_HEADER_SIZE, f) != ADTS_HEADER_SIZE)
         return 0;
     if (header[0] != 0xFF || (header[1] & 0xF6) != 0xF0)
         return 0;
@@ -136,22 +136,22 @@ static size_t next_frame(Aac *a)
     if (a->feed)
         return next_stream_frame(a);
     if (a->is_mp4) {
-        long offset;
+        int64_t offset;
 
         if (a->sample >= a->sample_count)
             return 0;
-        offset = (long)MP4D_frame_offset(&a->mp4, a->track, a->sample++, &bytes, &timestamp, &duration);
-        if (!bytes || !reserve_frame(a, bytes) || fseek(a->file, offset, SEEK_SET) != 0 ||
+        offset = (int64_t)MP4D_frame_offset(&a->mp4, a->track, a->sample++, &bytes, &timestamp, &duration);
+        if (!bytes || !reserve_frame(a, bytes) || plat_fseek(a->file, offset, SEEK_SET) != 0 ||
             fread(a->frame, 1, bytes, a->file) != bytes)
             return 0;
         return bytes;
     }
 
     size = adts_frame_size(a->file, a->next_frame, header);
-    if (!size || !reserve_frame(a, size) || fseek(a->file, a->next_frame, SEEK_SET) != 0 ||
+    if (!size || !reserve_frame(a, size) || plat_fseek(a->file, a->next_frame, SEEK_SET) != 0 ||
         fread(a->frame, 1, size, a->file) != size)
         return 0;
-    a->next_frame += (long)size;
+    a->next_frame += (int64_t)size;
     return size;
 }
 
@@ -257,14 +257,14 @@ static int aac_seek(void *state, uint64_t frame)
         a->left = a->length > frame ? a->length - frame : 0;
     } else {
         uint64_t index = frame / a->frame_samples, i;
-        long offset = a->data_start;
+        int64_t offset = a->data_start;
 
         for (i = 0; i < index; i++) {
             size_t size = adts_frame_size(a->file, offset, header);
 
             if (!size)
                 break;
-            offset += (long)size;
+            offset += (int64_t)size;
         }
         a->next_frame = offset;
         NeAACDecPostSeekReset(a->decoder, (long)index);
@@ -295,7 +295,7 @@ static void aac_close(void *state)
  * drops by itself, and to last as long as the track says. */
 
 typedef struct {
-    long body, end;     /* file offsets: after the box's header, and after the box */
+    int64_t body, end;  /* file offsets: after the box's header, and after the box */
 } Box;
 
 static unsigned long be32(const unsigned char *p)
@@ -303,36 +303,43 @@ static unsigned long be32(const unsigned char *p)
     return (unsigned long)p[0] << 24 | (unsigned long)p[1] << 16 | (unsigned long)p[2] << 8 | p[3];
 }
 
-static int read_at(FILE *f, long offset, void *buffer, size_t size)
+static int read_at(FILE *f, int64_t offset, void *buffer, size_t size)
 {
-    return fseek(f, offset, SEEK_SET) == 0 && fread(buffer, 1, size, f) == size;
+    return plat_fseek(f, offset, SEEK_SET) == 0 && fread(buffer, 1, size, f) == size;
 }
 
 /* Finds a box of the given type among those from `from` to `to`. */
-static int find_box(FILE *f, long from, long to, const char *type, Box *box)
+static int find_box(FILE *f, int64_t from, int64_t to, const char *type, Box *box)
 {
-    unsigned char header[8];
+    unsigned char header[16];
 
-    while (to - from >= 8 && read_at(f, from, header, sizeof header)) {
-        unsigned long size = be32(header);
+    while (to - from >= 8 && read_at(f, from, header, 8)) {
+        uint64_t size = be32(header);
+        int head = 8;
 
-        if (size == 0)
-            size = (unsigned long)(to - from);      /* to the end */
-        if (size < 8 || size > (unsigned long)(to - from))
-            return 0;       /* 64-bit sizes are only for boxes bigger than this needs */
+        if (size == 1) {        /* a 64-bit size follows: the audio of a file over 4 GB */
+            if (to - from < 16 || !read_at(f, from + 8, header + 8, 8))
+                return 0;
+            size = (uint64_t)be32(header + 8) << 32 | be32(header + 12);
+            head = 16;
+        } else if (size == 0) {
+            size = (uint64_t)(to - from);           /* to the end */
+        }
+        if (size < (uint64_t)head || size > (uint64_t)(to - from))
+            return 0;
         if (memcmp(header + 4, type, 4) == 0) {
-            box->body = from + 8;
-            box->end = from + (long)size;
+            box->body = from + head;
+            box->end = from + (int64_t)size;
             return 1;
         }
-        from += (long)size;
+        from += (int64_t)size;
     }
     return 0;
 }
 
 /* Fills in a->start and a->length, which hold the defaults, from the file
  * if it says. */
-static void mp4_gapless(Aac *a, long file_size)
+static void mp4_gapless(Aac *a, int64_t file_size)
 {
     unsigned char d[24];
     unsigned long movie_scale = 0, i, entries;
@@ -354,7 +361,7 @@ static void mp4_gapless(Aac *a, long file_size)
     if (i > a->track && movie_scale && find_box(a->file, trak.body, trak.end, "edts", &box) &&
         find_box(a->file, box.body, box.end, "elst", &elst) && read_at(a->file, elst.body, d, 8)) {
         int wide = d[0] == 1;
-        long at = elst.body + 8;
+        int64_t at = elst.body + 8;
 
         for (entries = be32(d + 4); entries > 0; entries--, at += wide ? 20 : 12) {
             uint64_t duration, media_time;
@@ -386,7 +393,7 @@ static void mp4_gapless(Aac *a, long file_size)
         if (!find_box(a->file, item.body, item.end, "name", &name) || name.end - name.body != 12 ||
             !read_at(a->file, name.body + 4, d, 8) || memcmp(d, "iTunSMPB", 8) != 0 ||
             !find_box(a->file, item.body, item.end, "data", &data) || data.end - data.body <= 8 ||
-            data.end - data.body - 8 >= (long)sizeof text || !read_at(a->file, data.body + 8, text, (size_t)(data.end - data.body - 8)))
+            data.end - data.body - 8 >= (int64_t)sizeof text || !read_at(a->file, data.body + 8, text, (size_t)(data.end - data.body - 8)))
             continue;
         text[data.end - data.body - 8] = '\0';
         strtoul(text, &p, 16);
@@ -401,7 +408,7 @@ static void mp4_gapless(Aac *a, long file_size)
     }
 }
 
-static int open_mp4(Aac *a, long file_size, uint64_t *length)
+static int open_mp4(Aac *a, int64_t file_size, uint64_t *length)
 {
     unsigned long rate;
     unsigned char channels;
@@ -435,7 +442,7 @@ static int open_adts(Aac *a, uint64_t *frame_count)
     unsigned long rate;
     unsigned char channels;
     size_t size;
-    long offset;
+    int64_t offset;
 
     /* Skip an ID3v2 tag if present. */
     if (fseek(a->file, 0, SEEK_SET) == 0 && fread(header, 1, 10, a->file) == 10 &&
@@ -444,7 +451,7 @@ static int open_adts(Aac *a, uint64_t *frame_count)
                               (long)(header[8] & 0x7F) << 7 | (long)(header[9] & 0x7F));
 
     size = adts_frame_size(a->file, a->data_start, header);
-    if (!size || !reserve_frame(a, size) || fseek(a->file, a->data_start, SEEK_SET) != 0 ||
+    if (!size || !reserve_frame(a, size) || plat_fseek(a->file, a->data_start, SEEK_SET) != 0 ||
         fread(a->frame, 1, size, a->file) != size)
         return 0;
     if (NeAACDecInit(a->decoder, a->frame, (unsigned long)size, &rate, &channels) < 0)
@@ -452,7 +459,7 @@ static int open_adts(Aac *a, uint64_t *frame_count)
     a->next_frame = a->data_start;
 
     /* Count the frames to learn the length. */
-    for (offset = a->data_start; (size = adts_frame_size(a->file, offset, header)) != 0; offset += (long)size)
+    for (offset = a->data_start; (size = adts_frame_size(a->file, offset, header)) != 0; offset += (int64_t)size)
         (*frame_count)++;
     return 1;
 }
@@ -508,7 +515,7 @@ int codec_open_aac(const char *path, Codec *codec)
     Aac *a = calloc(1, sizeof *a);
     unsigned char head[8];
     uint64_t length = 0;
-    long file_size;
+    int64_t file_size;
     int ok;
 
     if (!a)
@@ -516,7 +523,7 @@ int codec_open_aac(const char *path, Codec *codec)
     a->file = plat_fopen(path, "rb");
     a->decoder = NeAACDecOpen();
     if (!a->file || !a->decoder || fread(head, 1, sizeof head, a->file) != sizeof head ||
-        fseek(a->file, 0, SEEK_END) != 0 || (file_size = ftell(a->file)) <= 0) {
+        plat_fseek(a->file, 0, SEEK_END) != 0 || (file_size = plat_ftell(a->file)) <= 0) {
         aac_close(a);
         return 0;
     }

@@ -24,7 +24,7 @@ and pushed to `main` on its own.
 - [x] Playlist keys: Home, End, Page Up, Page Down
 - [x] Stations reconnect by themselves after a drop, a few times
 - [x] Lost sound device: go on with the system's default
-- [ ] Files over 2 GB on Windows
+- [x] Files over 2 GB on Windows
 - [ ] Tracks opened in the background, not on the main thread (the
       Windows 95 points: open at full speed, the newest choice wins, quitting
       does not wait for a slow open)
@@ -130,11 +130,18 @@ Fix (tested: 0.4 s instead of minutes; `sfx-aac.mp4`, `sfx-alac.m4a` and
   Windows calls that 95 may lack are looked up at run time. Tested by
   `test_save_is_atomic()` in `tests/test_data.c`. The Windows side is not
   compiled or tested yet.
-- **Files over 2 GB on Windows.** Offsets go through `fseek`/`ftell` with a
-  32-bit `long`: `vfs_seek`, `vfs_tell` and `vfs_info` in `src/audio.c`,
-  `mp4_read` in `src/codec_aac.c`, `file_size` in `src/main.c`. Big WAV/FLAC
-  files cannot be opened or wound. (`crtdll.dll` has no `_fseeki64`, so the
-  32-bit build needs a different route.)
+- **Files over 2 GB on Windows. Fixed.** Offsets went through `fseek`/`ftell`
+  with a 32-bit `long` (also in the 64-bit Windows build). Now
+  `plat_fseek()`/`plat_ftell()` take 64-bit offsets: `fseeko` on Linux,
+  MinGW's `fseeko64` with msvcrt (built on `fsetpos`, which XP has), and
+  for `crtdll.dll` the file's handle moved with `SetFilePointer` and the
+  stream's buffer emptied. Used by the file layer in `src/audio.c`, the
+  AAC, ALAC and Opus codecs, `src/tags.c` and the file size in File info;
+  MP4 boxes with 64-bit sizes are now followed. Tested on Linux by
+  `test_mp4_over_4gb()` (a sparse 5 GB file). **Not tested on Windows**:
+  belongs in the test round (checklist). Left out: Ogg Vorbis over 2 GB
+  (stb_vorbis keeps 32-bit offsets itself) and CD images and skins, which
+  are never that big.
 - **Sound device lost during playback. Fixed:** `device_notification()` and
   `check_device()` in `src/audio.c` reopen the device (or the default) and
   play on; tested in `test_devices()` with `audio_test_lose_device()`. Was:

@@ -267,13 +267,13 @@ static int next_frame(Alac *a)
 
     while (a->sample < a->sample_count && bad < MAX_BAD_FRAMES) {
         unsigned bytes, timestamp, duration;
-        long offset = (long)MP4D_frame_offset(&a->mp4, a->track, a->sample++, &bytes, &timestamp, &duration);
+        int64_t offset = (int64_t)MP4D_frame_offset(&a->mp4, a->track, a->sample++, &bytes, &timestamp, &duration);
 
         unsigned char *packet = bytes && bytes <= a->packet_max ? realloc(a->packet, bytes + PAD) : NULL;
 
         if (packet) {
             a->packet = packet;
-            if (fseek(a->file, offset, SEEK_SET) == 0 && fread(packet, 1, bytes, a->file) == bytes &&
+            if (plat_fseek(a->file, offset, SEEK_SET) == 0 && fread(packet, 1, bytes, a->file) == bytes &&
                 decode_packet(a, bytes))
                 return 1;
         }
@@ -367,39 +367,46 @@ static unsigned long be32(const unsigned char *p)
     return (unsigned long)p[0] << 24 | (unsigned long)p[1] << 16 | (unsigned long)p[2] << 8 | p[3];
 }
 
-static int read_at(FILE *f, long offset, void *buffer, size_t size)
+static int read_at(FILE *f, int64_t offset, void *buffer, size_t size)
 {
-    return fseek(f, offset, SEEK_SET) == 0 && fread(buffer, 1, size, f) == size;
+    return plat_fseek(f, offset, SEEK_SET) == 0 && fread(buffer, 1, size, f) == size;
 }
 
 /* Finds a box of the given type among those from `from` to `to`: where its
  * body starts, and where the box ends. */
-static int find_box(FILE *f, long from, long to, const char *type, long *body, long *end)
+static int find_box(FILE *f, int64_t from, int64_t to, const char *type, int64_t *body, int64_t *end)
 {
-    unsigned char header[8];
+    unsigned char header[16];
 
-    while (to - from >= 8 && read_at(f, from, header, sizeof header)) {
-        unsigned long size = be32(header);
+    while (to - from >= 8 && read_at(f, from, header, 8)) {
+        uint64_t size = be32(header);
+        int head = 8;
 
-        if (size == 0)
-            size = (unsigned long)(to - from);
-        if (size < 8 || size > (unsigned long)(to - from))
+        if (size == 1) {        /* a 64-bit size follows: the audio of a file over 4 GB */
+            if (to - from < 16 || !read_at(f, from + 8, header + 8, 8))
+                return 0;
+            size = (uint64_t)be32(header + 8) << 32 | be32(header + 12);
+            head = 16;
+        } else if (size == 0) {
+            size = (uint64_t)(to - from);
+        }
+        if (size < (uint64_t)head || size > (uint64_t)(to - from))
             return 0;
         if (memcmp(header + 4, type, 4) == 0) {
-            *body = from + 8;
-            *end = from + (long)size;
+            *body = from + head;
+            *end = from + (int64_t)size;
             return 1;
         }
-        from += (long)size;
+        from += (int64_t)size;
     }
     return 0;
 }
 
 /* The first track whose sample description is ALAC: its index among the
  * tracks and its 24-byte ALACSpecificConfig. */
-static int find_alac(FILE *f, long file_size, unsigned *track, unsigned char config[24])
+static int find_alac(FILE *f, int64_t file_size, unsigned *track, unsigned char config[24])
 {
-    long moov, moov_end, trak_end, pos, body, end;
+    int64_t moov, moov_end, trak_end, pos, body, end;
     unsigned index;
 
     if (!find_box(f, 0, file_size, "moov", &moov, &moov_end))
@@ -412,7 +419,7 @@ static int find_alac(FILE *f, long file_size, unsigned *track, unsigned char con
             end - body >= 16 && read_at(f, body + 8, entry, sizeof entry) && memcmp(entry + 4, "alac", 4) == 0) {
             /* The sample entry: 8 bytes of header, 28 of audio sample
              * entry, then its own 'alac' box: version/flags, config. */
-            long entry_end = body + 8 + (long)be32(entry);
+            int64_t entry_end = body + 8 + (int64_t)be32(entry);
 
             if (entry_end > end)
                 return 0;
@@ -431,7 +438,7 @@ static int mp4_read(int64_t offset, void *buffer, size_t size, void *token)
 {
     FILE *f = token;
 
-    return fseek(f, (long)offset, SEEK_SET) != 0 || fread(buffer, 1, size, f) != size;
+    return plat_fseek(f, offset, SEEK_SET) != 0 || fread(buffer, 1, size, f) != size;
 }
 
 int codec_is_alac(const char *path)
@@ -439,12 +446,12 @@ int codec_is_alac(const char *path)
     FILE *f = plat_fopen(path, "rb");
     unsigned char config[24];
     unsigned track;
-    long size;
+    int64_t size;
     int found;
 
     if (!f)
         return 0;
-    found = fseek(f, 0, SEEK_END) == 0 && (size = ftell(f)) > 0 && find_alac(f, size, &track, config);
+    found = plat_fseek(f, 0, SEEK_END) == 0 && (size = plat_ftell(f)) > 0 && find_alac(f, size, &track, config);
     fclose(f);
     return found;
 }
@@ -453,14 +460,14 @@ int codec_open_alac(const char *path, Codec *codec)
 {
     Alac *a = calloc(1, sizeof *a);
     unsigned char config[24];
-    long file_size;
+    int64_t file_size;
     const MP4D_track_t *track;
     size_t frame;
 
     if (!a)
         return 0;
     a->file = plat_fopen(path, "rb");
-    if (!a->file || fseek(a->file, 0, SEEK_END) != 0 || (file_size = ftell(a->file)) <= 0 ||
+    if (!a->file || plat_fseek(a->file, 0, SEEK_END) != 0 || (file_size = plat_ftell(a->file)) <= 0 ||
         !find_alac(a->file, file_size, &a->track, config) || !MP4D_open(&a->mp4, mp4_read, a->file, file_size)) {
         if (a->file)
             fclose(a->file);

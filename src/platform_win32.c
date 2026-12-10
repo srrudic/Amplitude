@@ -21,6 +21,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <wchar.h>
+#include <io.h>
 
 #define CLASS_NAME "AmplitudeWindow"
 #define MAIN_TITLE "Amplitude"
@@ -1124,6 +1125,75 @@ int plat_replace_file(const char *from, const char *to)
     DeleteFileA(ansi_to);
     return MoveFileA(ansi_from, ansi_to) != 0;
 }
+
+#ifdef __CRTDLL__
+/* crtdll.dll has nothing for offsets past 2 GB. Within that range its own
+ * fseek() and ftell() serve; past it, the file's Windows handle is moved,
+ * and the stream's buffer emptied so that the next read starts there. (Its
+ * FILE has the layout every Microsoft C library had before the UCRT.) */
+static int64_t handle_position(FILE *f)
+{
+    LONG high = 0;
+    DWORD low = SetFilePointer((HANDLE)_get_osfhandle(_fileno(f)), 0, &high, FILE_CURRENT);
+
+    if (low == INVALID_SET_FILE_POINTER && GetLastError() != NO_ERROR)
+        return -1;
+    return (int64_t)(((uint64_t)(DWORD)high << 32) | low);
+}
+
+int plat_fseek(FILE *f, int64_t offset, int whence)
+{
+    HANDLE handle = (HANDLE)_get_osfhandle(_fileno(f));
+    int64_t target = offset;
+    LONG high;
+    DWORD low;
+
+    if (whence == SEEK_SET && offset >= 0 && offset <= 0x7FFFFFFF)
+        return fseek(f, (long)offset, SEEK_SET);
+    if (whence == SEEK_CUR) {
+        int64_t at = plat_ftell(f);
+
+        if (at < 0)
+            return -1;
+        target = at + offset;
+    } else if (whence == SEEK_END) {
+        DWORD size_high = 0, size_low = GetFileSize(handle, &size_high);
+
+        if (size_low == INVALID_FILE_SIZE && GetLastError() != NO_ERROR)
+            return -1;
+        target = (int64_t)(((uint64_t)size_high << 32) | size_low) + offset;
+    }
+    if (target < 0)
+        return -1;
+    if (target <= 0x7FFFFFFF)
+        return fseek(f, (long)target, SEEK_SET);
+    fflush(f);
+    f->_cnt = 0;
+    f->_ptr = f->_base;
+    clearerr(f);
+    high = (LONG)(target >> 32);
+    low = SetFilePointer(handle, (LONG)(DWORD)target, &high, FILE_BEGIN);
+    return low == INVALID_SET_FILE_POINTER && GetLastError() != NO_ERROR ? -1 : 0;
+}
+
+int64_t plat_ftell(FILE *f)
+{
+    int64_t at = handle_position(f);
+
+    /* What the stream has read ahead and not yet handed out is not "read". */
+    return at < 0 ? -1 : at - (f->_cnt > 0 ? f->_cnt : 0);
+}
+#else
+int plat_fseek(FILE *f, int64_t offset, int whence)
+{
+    return fseeko64(f, offset, whence);
+}
+
+int64_t plat_ftell(FILE *f)
+{
+    return ftello64(f);
+}
+#endif
 
 int plat_remove_file(const char *path)
 {

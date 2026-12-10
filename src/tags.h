@@ -4,6 +4,7 @@
 #define TAGS_H
 
 #include <stddef.h>
+#include <stdint.h>
 
 enum { TEXT_LATIN1, TEXT_UTF8, TEXT_UTF16, TEXT_UTF16BE };
 
@@ -40,6 +41,6 @@ float replaygain_factor(const ReplayGain *rg, int mode);
  * (ID3, APE, FLAC metadata blocks, Ogg header pages, everything in an MP4
  * but its audio), where pictures can add megabytes. For the bitrate.
  * -1 if the file cannot be read. */
-long tags_audio_bytes(const char *path);
+int64_t tags_audio_bytes(const char *path);
 
 #endif

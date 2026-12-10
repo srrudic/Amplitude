@@ -528,14 +528,14 @@ static void update_drag(const PlatEvent *ev)
 
 /* --- Playback --------------------------------------------------------------- */
 
-static long file_size(const char *path)
+static int64_t file_size(const char *path)
 {
     FILE *f = plat_fopen(path, "rb");
-    long size = 0;
+    int64_t size = 0;
 
     if (f) {
-        if (fseek(f, 0, SEEK_END) == 0)
-            size = ftell(f);
+        if (plat_fseek(f, 0, SEEK_END) == 0)
+            size = plat_ftell(f);
         fclose(f);
     }
     return size < 0 ? 0 : size;
@@ -2136,7 +2136,7 @@ static void show_info(int index)
     const Track *track = playlist_get(index);
     int rate = 0, channels = 0, known, kbps = 0, is_cd, is_url;
     double length;
-    long size;
+    int64_t size;
     char genre[64];
 
     if (!track)
@@ -2194,9 +2194,9 @@ static void show_info(int index)
     else
         info_add("Channels", 1, "Unknown");
     if (size >= 1024 * 1024)
-        info_add("File size", 1, "%.1f MB (%ld bytes)", size / (1024.0 * 1024.0), size);
+        info_add("File size", 1, "%.1f MB (%.0f bytes)", (double)size / (1024.0 * 1024.0), (double)size);
     else if (size >= 0)
-        info_add("File size", 1, "%.1f KB (%ld bytes)", size / 1024.0, size);
+        info_add("File size", 1, "%.1f KB (%.0f bytes)", (double)size / 1024.0, (double)size);
     if (!is_cd && !is_url) {
         tags_read_genre(track->path, genre, sizeof genre);
         if (genre[0])

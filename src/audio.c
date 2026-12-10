@@ -494,13 +494,13 @@ static ma_result vfs_read(ma_vfs *vfs, ma_vfs_file file, void *dst, size_t size,
 static ma_result vfs_seek(ma_vfs *vfs, ma_vfs_file file, ma_int64 offset, ma_seek_origin origin)
 {
     (void)vfs;
-    return fseek(file, (long)offset, origin == ma_seek_origin_start ? SEEK_SET :
-                                     origin == ma_seek_origin_end ? SEEK_END : SEEK_CUR) == 0 ? MA_SUCCESS : MA_ERROR;
+    return plat_fseek(file, offset, origin == ma_seek_origin_start ? SEEK_SET :
+                                    origin == ma_seek_origin_end ? SEEK_END : SEEK_CUR) == 0 ? MA_SUCCESS : MA_ERROR;
 }
 
 static ma_result vfs_tell(ma_vfs *vfs, ma_vfs_file file, ma_int64 *cursor)
 {
-    long pos = ftell(file);
+    int64_t pos = plat_ftell(file);
 
     (void)vfs;
     *cursor = pos;
@@ -509,13 +509,13 @@ static ma_result vfs_tell(ma_vfs *vfs, ma_vfs_file file, ma_int64 *cursor)
 
 static ma_result vfs_info(ma_vfs *vfs, ma_vfs_file file, ma_file_info *info)
 {
-    long pos = ftell(file), size;
+    int64_t pos = plat_ftell(file), size;
 
     (void)vfs;
-    if (pos < 0 || fseek(file, 0, SEEK_END) != 0)
+    if (pos < 0 || plat_fseek(file, 0, SEEK_END) != 0)
         return MA_ERROR;
-    size = ftell(file);
-    fseek(file, pos, SEEK_SET);
+    size = plat_ftell(file);
+    plat_fseek(file, pos, SEEK_SET);
     info->sizeInBytes = (ma_uint64)(size < 0 ? 0 : size);
     return MA_SUCCESS;
 }

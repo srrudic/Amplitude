@@ -241,6 +241,10 @@ FILE *plat_fopen(const char *path, const char *mode);
  * contents are on the disk). Returns 1 on success. */
 int  plat_replace_file(const char *from, const char *to);
 int  plat_remove_file(const char *path);
+/* fseek() and ftell() for files over 2 GB: on Windows a long has 32 bits
+ * even in the 64-bit build. Only for files opened for reading. */
+int     plat_fseek(FILE *f, int64_t offset, int whence);
+int64_t plat_ftell(FILE *f);
 /* Replaces argc/argv with the command line as UTF-8. The strings stay valid
  * for the life of the program. */
 void plat_args(int *argc, char ***argv);

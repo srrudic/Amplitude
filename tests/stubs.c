@@ -20,6 +20,16 @@ int plat_remove_file(const char *path)
     return remove(path) == 0;
 }
 
+int plat_fseek(FILE *f, int64_t offset, int whence)
+{
+    return fseeko(f, (off_t)offset, whence);
+}
+
+int64_t plat_ftell(FILE *f)
+{
+    return (int64_t)ftello(f);
+}
+
 uint32_t plat_ticks_ms(void)
 {
     struct timespec t;

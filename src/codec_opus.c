@@ -15,12 +15,12 @@ static int file_read(void *stream, unsigned char *ptr, int bytes)
 
 static int file_seek(void *stream, opus_int64 offset, int whence)
 {
-    return fseek(stream, (long)offset, whence);
+    return plat_fseek(stream, offset, whence);
 }
 
 static opus_int64 file_tell(void *stream)
 {
-    return ftell(stream);
+    return plat_ftell(stream);
 }
 
 static int file_close(void *stream)

@@ -1353,6 +1353,16 @@ int plat_remove_file(const char *path)
     return unlink(path) == 0;
 }
 
+int plat_fseek(FILE *f, int64_t offset, int whence)
+{
+    return fseeko(f, (off_t)offset, whence);
+}
+
+int64_t plat_ftell(FILE *f)
+{
+    return (int64_t)ftello(f);
+}
+
 void plat_args(int *argc, char ***argv)
 {
     (void)argc;

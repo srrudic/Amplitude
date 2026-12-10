@@ -124,9 +124,9 @@ static unsigned long syncsafe32(const unsigned char *p)
            (unsigned long)(p[2] & 0x7F) << 7 | (p[3] & 0x7F);
 }
 
-static int read_at(FILE *f, long offset, void *buffer, size_t size)
+static int read_at(FILE *f, int64_t offset, void *buffer, size_t size)
 {
-    return fseek(f, offset, SEEK_SET) == 0 && fread(buffer, 1, size, f) == size;
+    return plat_fseek(f, offset, SEEK_SET) == 0 && fread(buffer, 1, size, f) == size;
 }
 
 /* --- ReplayGain -------------------------------------------------------------- */
@@ -282,7 +282,7 @@ static void id3v1_read(FILE *f, Tags *tags)
 {
     unsigned char tag[128];
 
-    if (fseek(f, -128, SEEK_END) != 0 || fread(tag, 1, 128, f) != 128 || memcmp(tag, "TAG", 3) != 0)
+    if (plat_fseek(f, -128, SEEK_END) != 0 || fread(tag, 1, 128, f) != 128 || memcmp(tag, "TAG", 3) != 0)
         return;
     /* Only fills what the newer tag formats left empty. */
     if (!tags->title[0] && !tags->artist[0]) {
@@ -301,23 +301,23 @@ static void id3v1_read(FILE *f, Tags *tags)
 static void ape_read(FILE *f, ReplayGain *rg)
 {
     unsigned char footer[32], item[8 + 32];
-    long size, footer_pos, pos;
+    int64_t size, footer_pos, pos;
     unsigned long count, i;
     int tail;
 
-    if (fseek(f, 0, SEEK_END) != 0 || (size = ftell(f)) < 32)
+    if (plat_fseek(f, 0, SEEK_END) != 0 || (size = plat_ftell(f)) < 32)
         return;
     for (tail = 0; tail <= 128; tail += 128) {
         footer_pos = size - tail - 32;
         if (footer_pos >= 0 && read_at(f, footer_pos, footer, 32) && memcmp(footer, "APETAGEX", 8) == 0)
             break;
     }
-    if (tail > 128 || le32(footer + 12) < 32 || le32(footer + 12) > (unsigned long)footer_pos + 32)
+    if (tail > 128 || le32(footer + 12) < 32 || le32(footer + 12) > (uint64_t)footer_pos + 32)
         return;
-    pos = footer_pos + 32 - (long)le32(footer + 12);
+    pos = footer_pos + 32 - (int64_t)le32(footer + 12);
     count = le32(footer + 16);
     for (i = 0; i < count && pos + 8 < footer_pos; i++) {
-        size_t got = footer_pos - pos < (long)sizeof item ? (size_t)(footer_pos - pos) : sizeof item;
+        size_t got = footer_pos - pos < (int64_t)sizeof item ? (size_t)(footer_pos - pos) : sizeof item;
         unsigned long value_size;
         unsigned char *nul;
         char value[32];
@@ -325,14 +325,14 @@ static void ape_read(FILE *f, ReplayGain *rg)
         if (!read_at(f, pos, item, got) || !(nul = memchr(item + 8, 0, got - 8)))
             return;     /* damaged, or a key longer than any of ours */
         value_size = le32(item);
-        pos += (long)(nul + 1 - item);
-        if (value_size > (unsigned long)(footer_pos - pos))
+        pos += (int64_t)(nul + 1 - item);
+        if (value_size > (uint64_t)(footer_pos - pos))
             return;
         if (value_size < sizeof value && read_at(f, pos, value, value_size)) {
             value[value_size] = '\0';
             replaygain_item(rg, (const char *)item + 8, value);
         }
-        pos += (long)value_size;
+        pos += (int64_t)value_size;
     }
 }
 
@@ -453,37 +453,37 @@ static void ogg_read(FILE *f, Tags *tags)
 
 /* Finds a child atom of the given type inside [start, end). On success the
  * range is narrowed to that atom's body. */
-static int mp4_find(FILE *f, long *start, long *end, const char *type)
+static int mp4_find(FILE *f, int64_t *start, int64_t *end, const char *type)
 {
     unsigned char header[16];
-    long pos = *start;
+    int64_t pos = *start;
 
     while (pos + 8 <= *end && read_at(f, pos, header, 8)) {
-        unsigned long size = be32(header);
-        long body = pos + 8;
+        uint64_t size = be32(header);
+        int64_t body = pos + 8;
 
         if (size == 1) {            /* 64-bit size */
-            if (!read_at(f, pos + 8, header + 8, 8) || be32(header + 8) != 0)
+            if (!read_at(f, pos + 8, header + 8, 8))
                 return 0;
-            size = be32(header + 12);
+            size = (uint64_t)be32(header + 8) << 32 | be32(header + 12);
             body += 8;
         } else if (size == 0) {     /* extends to the end */
-            size = (unsigned long)(*end - pos);
+            size = (uint64_t)(*end - pos);
         }
-        if (size < (unsigned long)(body - pos) || size > (unsigned long)(*end - pos))
+        if (size < (uint64_t)(body - pos) || size > (uint64_t)(*end - pos))
             return 0;
         if (memcmp(header + 4, type, 4) == 0) {
             *start = body;
-            *end = pos + (long)size;
+            *end = pos + (int64_t)size;
             return 1;
         }
-        pos += (long)size;
+        pos += (int64_t)size;
     }
     return 0;
 }
 
 /* The text in an item's "data" atom: 4 bytes type, 4 bytes locale, then UTF-8. */
-static void mp4_data(FILE *f, long start, long end, char *out, size_t out_size)
+static void mp4_data(FILE *f, int64_t start, int64_t end, char *out, size_t out_size)
 {
     unsigned char text[MAX_TEXT];
     size_t len;
@@ -497,7 +497,7 @@ static void mp4_data(FILE *f, long start, long end, char *out, size_t out_size)
         text_to_utf8(out, out_size, text, len, TEXT_UTF8);
 }
 
-static void mp4_text(FILE *f, long start, long end, const char *type, char *out, size_t out_size)
+static void mp4_text(FILE *f, int64_t start, int64_t end, const char *type, char *out, size_t out_size)
 {
     if (mp4_find(f, &start, &end, type))
         mp4_data(f, start, end, out, out_size);
@@ -505,9 +505,9 @@ static void mp4_text(FILE *f, long start, long end, const char *type, char *out,
 
 static void mp4_read(FILE *f, Tags *tags)
 {
-    long start = 0, end;
+    int64_t start = 0, end;
 
-    if (fseek(f, 0, SEEK_END) != 0 || (end = ftell(f)) <= 0)
+    if (plat_fseek(f, 0, SEEK_END) != 0 || (end = plat_ftell(f)) <= 0)
         return;
     if (!mp4_find(f, &start, &end, "moov") || !mp4_find(f, &start, &end, "udta") ||
         !mp4_find(f, &start, &end, "meta"))
@@ -521,7 +521,7 @@ static void mp4_read(FILE *f, Tags *tags)
     /* ReplayGain is in free-form "----" items, each a "mean", a "name"
      * (both with a version/flags word first) and a "data". */
     while (tags->rg) {
-        long item = start, item_end = end, name, name_end;
+        int64_t item = start, item_end = end, name, name_end;
         char key[32], value[32];
 
         if (!mp4_find(f, &item, &item_end, "----"))
@@ -530,7 +530,7 @@ static void mp4_read(FILE *f, Tags *tags)
         name = item;
         name_end = item_end;
         if (!mp4_find(f, &name, &name_end, "name") || name_end - name <= 4 ||
-            name_end - name - 4 >= (long)sizeof key || !read_at(f, name + 4, key, (size_t)(name_end - name - 4)))
+            name_end - name - 4 >= (int64_t)sizeof key || !read_at(f, name + 4, key, (size_t)(name_end - name - 4)))
             continue;
         key[name_end - name - 4] = '\0';
         value[0] = '\0';
@@ -625,12 +625,12 @@ static long ogg_header_bytes(FILE *f)
 
 /* MP4: the "mdat" boxes are the audio; the rest (cover art in "moov"
  * among it) is not. */
-static long mp4_audio_bytes(FILE *f, long file_end)
+static int64_t mp4_audio_bytes(FILE *f, int64_t file_end)
 {
-    long pos = 0, total = 0;
+    int64_t pos = 0, total = 0;
 
     for (;;) {
-        long start = pos, end = file_end;
+        int64_t start = pos, end = file_end;
 
         if (!mp4_find(f, &start, &end, "mdat"))
             return total;
@@ -639,17 +639,17 @@ static long mp4_audio_bytes(FILE *f, long file_end)
     }
 }
 
-long tags_audio_bytes(const char *path)
+int64_t tags_audio_bytes(const char *path)
 {
     unsigned char magic[8], tail[32];
     Tags none;
     char unused[4];
     FILE *f = plat_fopen(path, "rb");
-    long size, start;
+    int64_t size, start;
 
     if (!f)
         return -1;
-    if (fseek(f, 0, SEEK_END) != 0 || (size = ftell(f)) < 0) {
+    if (plat_fseek(f, 0, SEEK_END) != 0 || (size = plat_ftell(f)) < 0) {
         fclose(f);
         return -1;
     }
@@ -668,7 +668,7 @@ long tags_audio_bytes(const char *path)
     if (size - start >= 128 && read_at(f, size - 128, tail, 3) && memcmp(tail, "TAG", 3) == 0)
         size -= 128;
     if (size - start >= 32 && read_at(f, size - 32, tail, 32) && memcmp(tail, "APETAGEX", 8) == 0)
-        size -= (long)le32(tail + 12) + (tail[23] & 0x80 ? 32 : 0);
+        size -= (int64_t)le32(tail + 12) + (tail[23] & 0x80 ? 32 : 0);
     if (memcmp(magic, "fLaC", 4) == 0)
         start += flac_metadata_bytes(f, start);
     else if (memcmp(magic, "OggS", 4) == 0)

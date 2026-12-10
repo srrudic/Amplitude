@@ -311,6 +311,53 @@ static void test_mp4(void)
     CHECK_STR(genre, "Pop");
 }
 
+/* A file over 4 GB: its audio box has a 64-bit size, and the tags come
+ * after it, past where a 32-bit offset can reach. (Sparse: the audio takes
+ * no room on the disk.) */
+static void test_mp4_over_4gb(void)
+{
+    const uint64_t audio = 5ull << 30;          /* 5 GB */
+    Bytes ilst = { NULL, 0, 0 }, meta = { NULL, 0, 0 }, udta = { NULL, 0, 0 }, moov = { NULL, 0, 0 };
+    Bytes head = { NULL, 0, 0 }, body = { NULL, 0, 0 }, tail = { NULL, 0, 0 };
+    const char *path = test_path("big.m4a");
+    FILE *f;
+
+    mp4_item(&ilst, "\xA9nam", "Far Away");
+    bytes_be32(&meta, 0);
+    atom(&meta, "ilst", &ilst);
+    atom(&udta, "meta", &meta);
+    atom(&moov, "udta", &udta);
+    atom(&tail, "moov", &moov);
+
+    bytes_str(&body, "M4A ");
+    bytes_be32(&body, 0);
+    atom(&head, "ftyp", &body);
+    bytes_be32(&head, 1);                       /* the size is in the next 8 bytes */
+    bytes_str(&head, "mdat");
+    bytes_be32(&head, (unsigned long)((audio + 16) >> 32));
+    bytes_be32(&head, (unsigned long)((audio + 16) & 0xFFFFFFFF));
+
+    f = fopen(path, "wb");
+    CHECK(f != NULL);
+    if (f) {
+        fwrite(head.data, 1, head.size, f);
+        CHECK(fseeko(f, (off_t)(head.size + audio), SEEK_SET) == 0);
+        fwrite(tail.data, 1, tail.size, f);
+        fclose(f);
+        CHECK(read_tags(path));
+        CHECK_STR(title, "Far Away");
+        CHECK(tags_audio_bytes(path) == (int64_t)audio);
+    }
+    remove(path);
+    free(ilst.data);
+    free(meta.data);
+    free(udta.data);
+    free(moov.data);
+    free(head.data);
+    free(body.data);
+    free(tail.data);
+}
+
 /* --- ReplayGain --------------------------------------------------------------- */
 
 static void mp4_freeform(Bytes *ilst, const char *name, const char *text)
@@ -672,6 +719,7 @@ int main(int argc, char **argv)
     test_id3();
     test_vorbis_comments();
     test_mp4();
+    test_mp4_over_4gb();
     test_replaygain();
     test_replaygain_factor();
     test_module_and_text();
