@@ -6,13 +6,20 @@
 static char artist[256], title[256], genre[64];
 
 static ReplayGain rg;
+static TagInfo info;
 
+/* Reads a file's tags every way there is; `info` must agree with the
+ * others on what they share. */
 static int read_tags(const char *path)
 {
     int found = tags_read(path, artist, sizeof artist, title, sizeof title);
 
     tags_read_genre(path, genre, sizeof genre);
     tags_read_replaygain(path, &rg);
+    tags_read_info(path, &info);
+    CHECK_STR(info.title, title);
+    CHECK_STR(info.artist, artist);
+    CHECK_STR(info.genre, genre);
     return found;
 }
 
@@ -85,39 +92,72 @@ static void test_id3(void)
     id3_frame(&frames, 3, "TIT2", utf16_title, sizeof utf16_title);
     id3_frame(&frames, 3, "TPE1", "\0Bj\xF6rk", 6);                 /* Latin-1 */
     id3_frame(&frames, 3, "TCON", "\0Techno", 7);
+    id3_frame(&frames, 3, "TALB", "\0Homogenic", 10);
+    id3_frame(&frames, 3, "TYER", "\0" "1997", 5);
+    id3_frame(&frames, 3, "TRCK", "\0" "3/10", 5);
+    /* Comments: one a program left (with a description), then the user's
+     * (none), in UTF-16 with byte order marks on both parts. */
+    id3_frame(&frames, 3, "COMM", "\0engiTunNORM\0 0000 1234", 24);
+    {
+        static const unsigned char comment[] = { 1, 'e', 'n', 'g', 0xFF, 0xFE, 0, 0, 0xFF, 0xFE, 'H', 0, 'i', 0, '!', 0 };
+
+        id3_frame(&frames, 3, "COMM", comment, sizeof comment);
+    }
     path = test_path("v23.mp3");
     id3_save(path, 3, &frames, NULL);
     CHECK(read_tags(path));
     CHECK_STR(title, "Čaj – “Žaba”");
     CHECK_STR(artist, "Björk");
     CHECK_STR(genre, "Techno");
+    CHECK_STR(info.album, "Homogenic");
+    CHECK_STR(info.year, "1997");
+    CHECK_STR(info.track, "3/10");
+    CHECK_STR(info.comment, "Hi!");
 
     /* v2.4: syncsafe frame sizes, UTF-8 and UTF-16BE, trailing NUL. */
     id3_frame(&frames, 4, "TPE1", utf16be_artist, sizeof utf16be_artist);
     id3_frame(&frames, 4, "TIT2", "\3Se\xC3\xB1orita\0", 12);
+    id3_frame(&frames, 4, "TDRC", "\3" "2019-06-21", 11);
+    id3_frame(&frames, 4, "COMM", "\3eng\0Una nota", 13);
     path = test_path("v24.mp3");
     id3_save(path, 4, &frames, NULL);
     CHECK(read_tags(path));
     CHECK_STR(artist, "Кино");
     CHECK_STR(title, "Señorita");
     CHECK_STR(genre, "");
+    CHECK_STR(info.year, "2019-06-21");
+    CHECK_STR(info.comment, "Una nota");
+    CHECK_STR(info.album, "");
+    CHECK_STR(info.track, "");
 
     /* v2.2: three-letter frame ids and three-byte sizes. */
     id3_frame(&frames, 2, "TT2", "\0  Old Style  ", 14);
     id3_frame(&frames, 2, "TP1", "\0Someone", 8);
     id3_frame(&frames, 2, "TCO", "\0(17)", 5);
+    id3_frame(&frames, 2, "TAL", "\0Older", 6);
+    id3_frame(&frames, 2, "TYE", "\0" "1999", 5);
+    id3_frame(&frames, 2, "TRK", "\0" "7", 2);
+    id3_frame(&frames, 2, "COM", "\0eng\0Two-two", 12);
     path = test_path("v22.mp3");
     id3_save(path, 2, &frames, NULL);
     CHECK(read_tags(path));
     CHECK_STR(title, "Old Style");        /* blanks trimmed */
     CHECK_STR(artist, "Someone");
     CHECK_STR(genre, "(17)");
+    CHECK_STR(info.album, "Older");
+    CHECK_STR(info.year, "1999");
+    CHECK_STR(info.track, "7");
+    CHECK_STR(info.comment, "Two-two");
 
     /* v1 only, with a numbered genre. */
     memset(v1, 0, sizeof v1);
     memcpy(v1, "TAG", 3);
     memcpy(v1 + 3, "Thirty Char Title", 17);
     memcpy(v1 + 33, "V1 Artist                     ", 30);
+    memcpy(v1 + 63, "V1 Album", 8);
+    memcpy(v1 + 93, "1985", 4);
+    memcpy(v1 + 97, "A comment of 28 characters.!", 28);
+    v1[126] = 12;           /* ID3v1.1: a track number after a zero byte */
     v1[127] = 32;
     path = test_path("v1.mp3");
     id3_save(path, 0, &frames, v1);
@@ -125,6 +165,10 @@ static void test_id3(void)
     CHECK_STR(title, "Thirty Char Title");
     CHECK_STR(artist, "V1 Artist");
     CHECK_STR(genre, "(32)");
+    CHECK_STR(info.album, "V1 Album");
+    CHECK_STR(info.year, "1985");
+    CHECK_STR(info.comment, "A comment of 28 characters.!");
+    CHECK_STR(info.track, "12");
 
     /* v2 wins over v1, but v1 still supplies a genre v2 lacks. */
     id3_frame(&frames, 3, "TIT2", "\0From v2", 8);
@@ -134,11 +178,14 @@ static void test_id3(void)
     CHECK_STR(title, "From v2");
     CHECK_STR(artist, "");
     CHECK_STR(genre, "(32)");
+    CHECK_STR(info.album, "V1 Album");
 
     path = test_path("none.mp3");
     id3_save(path, 0, &frames, NULL);
     CHECK(!read_tags(path));
+    CHECK(!tags_read_info(path, &info));
     CHECK(!read_tags(test_path("does-not-exist.mp3")));
+    CHECK(!tags_read_info(test_path("does-not-exist.mp3"), &info));
     CHECK_STR(title, "");
 }
 
@@ -195,12 +242,14 @@ static void ogg_packet(Bytes *out, const Bytes *packet, int first)
 static void test_vorbis_comments(void)
 {
     static const char *const entries[] = {
-        "ALBUM=Takk", "artist=Sigur R\xC3\xB3s", "TITLE=Hopp\xC3\xADpolla", "TITLE=second is ignored", "Genre=Post-Rock" };
+        "ALBUM=Takk", "artist=Sigur R\xC3\xB3s", "TITLE=Hopp\xC3\xADpolla", "TITLE=second is ignored", "Genre=Post-Rock",
+        "TRACKTOTAL=11", "tracknumber=2", "DATE=2005", "COMMENT=Recorded at Sundlaugin" };
+    const int count = (int)(sizeof entries / sizeof entries[0]);
     Bytes b = { NULL, 0, 0 }, packet = { NULL, 0, 0 }, head = { NULL, 0, 0 };
     const char *path;
 
     /* FLAC: stream info block, then the comment block marked as last. */
-    vorbis_comments(&packet, entries, 5, 0);
+    vorbis_comments(&packet, entries, count, 0);
     bytes_str(&b, "fLaC");
     bytes_be32(&b, 34);
     bytes_add(&b, NULL, 34);
@@ -212,6 +261,10 @@ static void test_vorbis_comments(void)
     CHECK_STR(artist, "Sigur Rós");
     CHECK_STR(title, "Hoppípolla");
     CHECK_STR(genre, "Post-Rock");
+    CHECK_STR(info.album, "Takk");
+    CHECK_STR(info.track, "2/11");        /* the count came first */
+    CHECK_STR(info.year, "2005");
+    CHECK_STR(info.comment, "Recorded at Sundlaugin");
     free(packet.data);
     memset(&packet, 0, sizeof packet);
 
@@ -220,7 +273,7 @@ static void test_vorbis_comments(void)
     bytes_add(&head, NULL, 23);
     ogg_packet(&b, &head, 1);
     bytes_str(&packet, "\x03vorbis");
-    vorbis_comments(&packet, entries, 5, 150000);
+    vorbis_comments(&packet, entries, count, 150000);
     ogg_packet(&b, &packet, 0);
     path = test_path("a.ogg");
     bytes_save(&b, path);
@@ -237,13 +290,14 @@ static void test_vorbis_comments(void)
     bytes_add(&head, NULL, 11);
     ogg_packet(&b, &head, 1);
     bytes_str(&packet, "OpusTags");
-    vorbis_comments(&packet, entries, 5, 0);
+    vorbis_comments(&packet, entries, count, 0);
     ogg_packet(&b, &packet, 0);
     path = test_path("a.opus");
     bytes_save(&b, path);
     CHECK(read_tags(path));
     CHECK_STR(title, "Hoppípolla");
     CHECK_STR(genre, "Post-Rock");
+    CHECK_STR(info.album, "Takk");
     free(packet.data);
     free(head.data);
 }
@@ -280,6 +334,19 @@ static void test_mp4(void)
     mp4_item(&ilst, "\xA9nam", "D\xC3\xA9j\xC3\xA0 Vu");
     mp4_item(&ilst, "\xA9" "ART", "Beyonc\xC3\xA9");
     mp4_item(&ilst, "\xA9gen", "Pop");
+    mp4_item(&ilst, "\xA9" "day", "2003-06-24T07:00:00Z");
+    mp4_item(&ilst, "\xA9" "cmt", "Bonus");
+    {
+        /* The track number: binary, 3 of 15. */
+        static const unsigned char number[] = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 0, 15, 0, 0 };
+        Bytes data = { NULL, 0, 0 }, item = { NULL, 0, 0 };
+
+        bytes_add(&data, number, sizeof number);
+        atom(&item, "data", &data);
+        atom(&ilst, "trkn", &item);
+        free(data.data);
+        free(item.data);
+    }
     bytes_be32(&meta, 0);                       /* version and flags */
     bytes_add(&body, NULL, 25);
     atom(&meta, "hdlr", &body);
@@ -309,6 +376,10 @@ static void test_mp4(void)
     CHECK_STR(title, "Déjà Vu");
     CHECK_STR(artist, "Beyoncé");
     CHECK_STR(genre, "Pop");
+    CHECK_STR(info.album, "Album");
+    CHECK_STR(info.year, "2003-06-24T07:00:00Z");
+    CHECK_STR(info.comment, "Bonus");
+    CHECK_STR(info.track, "3/15");
 }
 
 /* A file over 4 GB: its audio box has a 64-bit size, and the tags come

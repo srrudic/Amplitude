@@ -16,6 +16,8 @@
  *   dclick W x y             left double click
  *   rclick W x y sx sy       right click; sx, sy is the screen position reported
  *   drag W x y dx dy         left-button drag by (dx, dy)
+ *   nearleft W gap           drag W by its title bar until its left edge is
+ *                            `gap` pixels right of the usable area's left edge
  *   hold W x y dx dy ms      the same, held still at the end for ms before release
  *   killclient W             the X server drops the player's connection
  *   menu x y                 click inside the open popup menu
@@ -31,6 +33,7 @@
  *   hidden W
  *   below A B                B sits directly under A, left edges aligned
  *   moved W dx dy            position relative to the last "mark W"
+ *   atleft W                 its left edge is on the usable area's left edge
  *   mark W
  *   popup yes|no             a popup menu is / is not open
  *   above W yes|no           the window manager keeps W above others / does not
@@ -175,6 +178,24 @@ static void geometry(Window w, int *x, int *y, int *width, int *height, int *vis
     *width = attrs.width;
     *height = attrs.height;
     *visible = attrs.map_state == IsViewable;
+}
+
+/* The left edge of the usable area, as the window manager publishes it
+ * (clear of panels), or of the screen. */
+static int work_left(void)
+{
+    Atom type;
+    int format, left = 0;
+    unsigned long count = 0, after;
+    unsigned char *data = NULL;
+
+    if (XGetWindowProperty(dpy, DefaultRootWindow(dpy), XInternAtom(dpy, "_NET_WORKAREA", False), 0, 4, False,
+                           XA_CARDINAL, &type, &format, &count, &after, &data) == Success &&
+        data && format == 32 && count >= 4 && ((long *)data)[2] > 0)
+        left = (int)((long *)data)[0];
+    if (data)
+        XFree(data);
+    return left;
 }
 
 static void check(int ok, const char *what)
@@ -412,6 +433,29 @@ int main(int argc, char **argv)
             XMapRaised(dpy, window(ARG(1)));
             XSync(dpy, False);
             pause_ms(500);
+            i += 1;
+        } else if (!strcmp(cmd, "nearleft")) {
+            Window win;
+            int dx;
+
+            NEED(2);
+            win = window(ARG(1));
+            geometry(win, &x, &y, &w, &h, &visible);
+            dx = work_left() + ARG(2) - x;
+            send_button(win, ButtonPress, 100, 5, 1000, 1000, 1, 0);
+            send_motion(win, 100 + dx / 2, 5, 1000 + dx / 2, 1000);
+            send_motion(win, 100 + dx, 5, 1000 + dx, 1000);
+            send_button(win, ButtonRelease, 100 + dx, 5, 1000 + dx, 1000, 1, 0);
+            pause_ms(300);
+            i += 2;
+        } else if (!strcmp(cmd, "atleft")) {
+            char what[96];
+            int left = work_left();
+
+            NEED(1);
+            geometry(window(ARG(1)), &x, &y, &w, &h, &visible);
+            snprintf(what, sizeof what, "window %d is at the left edge (x %d, edge %d)", ARG(1), x, left);
+            check(visible && x == left, what);
             i += 1;
         } else if (!strcmp(cmd, "onscreen")) {
             char what[96];

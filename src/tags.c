@@ -106,6 +106,7 @@ typedef struct {
     size_t artist_size, title_size;
     char genre[64];
     ReplayGain *rg;         /* also wanted, or NULL */
+    TagInfo *more;          /* album, year, track, comment also wanted, or NULL */
 } Tags;
 
 static unsigned long be32(const unsigned char *p)
@@ -225,6 +226,49 @@ static void id3_txxx(const unsigned char *body, size_t len, int encoding, Replay
     }
 }
 
+/* Where an ID3v2 frame other than title, artist and genre goes in `more`,
+ * if anywhere. TDRC is ID3v2.4's date, TYER v2.3's year. */
+static char *id3_more_field(TagInfo *more, const unsigned char *id, int version, size_t *size)
+{
+    static const char *const ids[2][4] = {
+        { "TAL", "TYE", "TRK", "COM" },     /* ID3v2.2 */
+        { "TALB", "TYER", "TRCK", "COMM" },
+    };
+    const char *const *names = ids[version == 2 ? 0 : 1];
+    size_t len = version == 2 ? 3 : 4;
+
+    if (!memcmp(id, names[0], len) && !more->album[0])
+        return *size = sizeof more->album, more->album;
+    if ((!memcmp(id, names[1], len) || (version == 4 && !memcmp(id, "TDRC", 4))) && !more->year[0])
+        return *size = sizeof more->year, more->year;
+    if (!memcmp(id, names[2], len) && !more->track[0])
+        return *size = sizeof more->track, more->track;
+    if (!memcmp(id, names[3], len) && !more->comment[0])
+        return *size = sizeof more->comment, more->comment;
+    return NULL;
+}
+
+/* A comment frame: encoding, language (3 bytes), a description ended by a
+ * NUL (two in UTF-16), then the text. Only one without a description is the
+ * user's own; others are notes programs leave (iTunNORM and the like). */
+static void id3_comment(const unsigned char *body, size_t len, char *out, size_t out_size)
+{
+    static const int encodings[4] = { TEXT_LATIN1, TEXT_UTF16, TEXT_UTF16BE, TEXT_UTF8 };
+    int encoding = body[0], wide = encoding == 1 || encoding == 2;
+    size_t pos = 4;
+
+    if (len < 4)
+        return;
+    /* An empty description is just its terminator; a UTF-16 one may also
+     * have a byte order mark before it. */
+    if (wide && len >= 6 && ((body[4] == 0xFF && body[5] == 0xFE) || (body[4] == 0xFE && body[5] == 0xFF)))
+        pos += 2;
+    if (len < pos + (wide ? 2 : 1) || body[pos] || (wide && body[pos + 1]))
+        return;
+    pos += wide ? 2 : 1;
+    text_to_utf8(out, out_size, body + pos, len - pos, encodings[encoding]);
+}
+
 /* Returns the total size of an ID3v2 tag at the start of the file (0 if none). */
 static long id3v2_read(FILE *f, Tags *tags)
 {
@@ -258,12 +302,20 @@ static long id3v2_read(FILE *f, Tags *tags)
             break;
         int is_genre = memcmp(header, version == 2 ? "TCO" : "TCON", (size_t)id_len) == 0;
         int is_txxx = tags->rg && memcmp(header, version == 2 ? "TXX" : "TXXX", (size_t)id_len) == 0;
+        char *more = NULL;
+        size_t more_size = 0;
 
-        if ((is_title || is_artist || is_genre || is_txxx) && size > 1) {
+        if (tags->more)
+            more = id3_more_field(tags->more, header, version, &more_size);
+        if ((is_title || is_artist || is_genre || is_txxx || more) && size > 1) {
             size_t len = size > MAX_TEXT ? MAX_TEXT : size;
 
             if (fread(text, 1, len, f) == len && text[0] < 4) {
-                if (is_txxx)
+                if (more && more == tags->more->comment)
+                    id3_comment(text, len, more, more_size);
+                else if (more)
+                    text_to_utf8(more, more_size, text + 1, len - 1, encodings[text[0]]);
+                else if (is_txxx)
                     id3_txxx(text + 1, len - 1, encodings[text[0]], tags->rg);
                 else if (is_genre)
                     text_to_utf8(tags->genre, sizeof tags->genre, text + 1, len - 1, encodings[text[0]]);
@@ -291,6 +343,20 @@ static void id3v1_read(FILE *f, Tags *tags)
     }
     if (!tags->genre[0] && tag[127] != 255)
         snprintf(tags->genre, sizeof tags->genre, "(%d)", tag[127]);     /* numbered genre */
+    if (tags->more) {
+        TagInfo *more = tags->more;
+        /* ID3v1.1: a zero byte, then the track number, at the end of the comment. */
+        int v11 = tag[125] == 0 && tag[126] != 0;
+
+        if (!more->album[0])
+            text_to_utf8(more->album, sizeof more->album, tag + 63, 30, TEXT_LATIN1);
+        if (!more->year[0])
+            text_to_utf8(more->year, sizeof more->year, tag + 93, 4, TEXT_LATIN1);
+        if (!more->comment[0])
+            text_to_utf8(more->comment, sizeof more->comment, tag + 97, v11 ? 28 : 30, TEXT_LATIN1);
+        if (!more->track[0] && v11)
+            snprintf(more->track, sizeof more->track, "%d", tag[126]);
+    }
 }
 
 /* --- APEv2 ------------------------------------------------------------------ */
@@ -350,6 +416,51 @@ static int key_matches(const unsigned char *entry, size_t len, const char *key)
     return 1;
 }
 
+/* An album, date, track number or comment for `more`, where it is still
+ * empty. Returns 1 if the entry was one of those. */
+static int vorbis_more(const unsigned char *entry, size_t len, TagInfo *more)
+{
+    static const struct { const char *key; size_t offset, size; } keys[] = {
+        { "ALBUM", offsetof(TagInfo, album), sizeof ((TagInfo *)0)->album },
+        { "DATE", offsetof(TagInfo, year), sizeof ((TagInfo *)0)->year },
+        { "YEAR", offsetof(TagInfo, year), sizeof ((TagInfo *)0)->year },
+        { "TRACKNUMBER", offsetof(TagInfo, track), sizeof ((TagInfo *)0)->track },
+        { "COMMENT", offsetof(TagInfo, comment), sizeof ((TagInfo *)0)->comment },
+        { "DESCRIPTION", offsetof(TagInfo, comment), sizeof ((TagInfo *)0)->comment },
+    };
+    size_t i, key_len;
+
+    for (i = 0; i < sizeof keys / sizeof keys[0]; i++) {
+        char *out = (char *)more + keys[i].offset;
+
+        if (!key_matches(entry, len, keys[i].key))
+            continue;
+        key_len = strlen(keys[i].key) + 1;
+        if (out == more->track && out[0] == '/') {
+            /* The count came first: the number goes in front of it. */
+            char number[8], total[sizeof more->track];
+
+            text_to_utf8(number, sizeof number, entry + key_len, len - key_len, TEXT_UTF8);
+            snprintf(total, sizeof total, "%s", out);
+            snprintf(out, keys[i].size, "%s%s", number, total);
+        } else if (!out[0]) {
+            text_to_utf8(out, keys[i].size, entry + key_len, len - key_len, TEXT_UTF8);
+        }
+        return 1;
+    }
+    /* The number of tracks, in an entry of its own: "3" becomes "3/12". */
+    if (key_matches(entry, len, "TRACKTOTAL") || key_matches(entry, len, "TOTALTRACKS")) {
+        char total[8];
+        size_t at = key_matches(entry, len, "TRACKTOTAL") ? 11 : 12;
+
+        text_to_utf8(total, sizeof total, entry + at, len - at, TEXT_UTF8);
+        if (total[0] && !strchr(more->track, '/') && strlen(more->track) + 1 + strlen(total) < sizeof more->track)
+            snprintf(more->track + strlen(more->track), sizeof more->track - strlen(more->track), "/%s", total);
+        return 1;
+    }
+    return 0;
+}
+
 /* `data` may be a truncated block; everything is bounds-checked. */
 static void vorbis_comments_read(const unsigned char *data, size_t size, Tags *tags)
 {
@@ -376,6 +487,8 @@ static void vorbis_comments_read(const unsigned char *data, size_t size, Tags *t
             text_to_utf8(tags->artist, tags->artist_size, data + pos + 7, len - 7, TEXT_UTF8);
         else if (key_matches(data + pos, len, "GENRE") && !tags->genre[0])
             text_to_utf8(tags->genre, sizeof tags->genre, data + pos + 6, len - 6, TEXT_UTF8);
+        else if (tags->more && vorbis_more(data + pos, len, tags->more))
+            ;
         else if (tags->rg && len < 64) {
             char entry[64], *eq;
 
@@ -518,6 +631,28 @@ static void mp4_read(FILE *f, Tags *tags)
     mp4_text(f, start, end, "\xA9nam", tags->title, tags->title_size);
     mp4_text(f, start, end, "\xA9" "ART", tags->artist, tags->artist_size);
     mp4_text(f, start, end, "\xA9gen", tags->genre, sizeof tags->genre);
+    if (tags->more) {
+        TagInfo *more = tags->more;
+        int64_t at = start, at_end = end;
+
+        mp4_text(f, start, end, "\xA9" "alb", more->album, sizeof more->album);
+        mp4_text(f, start, end, "\xA9" "day", more->year, sizeof more->year);
+        mp4_text(f, start, end, "\xA9" "cmt", more->comment, sizeof more->comment);
+        /* The track number is binary: in "data" after its 8 bytes of type
+         * and locale, 2 bytes of padding, the number, the count (16-bit). */
+        if (mp4_find(f, &at, &at_end, "trkn") && mp4_find(f, &at, &at_end, "data") && at_end - at >= 14) {
+            unsigned char n[6];
+
+            if (read_at(f, at + 8, n, sizeof n)) {
+                int number = n[2] << 8 | n[3], total = n[4] << 8 | n[5];
+
+                if (number && total)
+                    snprintf(more->track, sizeof more->track, "%d/%d", number, total);
+                else if (number)
+                    snprintf(more->track, sizeof more->track, "%d", number);
+            }
+        }
+    }
     /* ReplayGain is in free-form "----" items, each a "mean", a "name"
      * (both with a version/flags word first) and a "data". */
     while (tags->rg) {
@@ -582,7 +717,7 @@ static void read_all(const char *path, Tags *tags)
         else
             module_read(f, path, tags);
     }
-    if ((!tags->title[0] && !tags->artist[0]) || !tags->genre[0])
+    if ((!tags->title[0] && !tags->artist[0]) || !tags->genre[0] || tags->more)
         id3v1_read(f, tags);
     if (tags->rg)
         ape_read(f, tags->rg);
@@ -679,7 +814,7 @@ int64_t tags_audio_bytes(const char *path)
 
 int tags_read(const char *path, char *artist, size_t artist_size, char *title, size_t title_size)
 {
-    Tags tags = { artist, title, artist_size, title_size, "", NULL };
+    Tags tags = { artist, title, artist_size, title_size, "", NULL, NULL };
 
     read_all(path, &tags);
     return title[0] != '\0';
@@ -688,7 +823,7 @@ int tags_read(const char *path, char *artist, size_t artist_size, char *title, s
 void tags_read_genre(const char *path, char *genre, size_t genre_size)
 {
     char artist[4], title[4];
-    Tags tags = { artist, title, sizeof artist, sizeof title, "", NULL };
+    Tags tags = { artist, title, sizeof artist, sizeof title, "", NULL, NULL };
 
     read_all(path, &tags);
     snprintf(genre, genre_size, "%s", tags.genre);
@@ -697,10 +832,27 @@ void tags_read_genre(const char *path, char *genre, size_t genre_size)
 int tags_read_replaygain(const char *path, ReplayGain *rg)
 {
     char artist[4], title[4];
-    Tags tags = { artist, title, sizeof artist, sizeof title, "", NULL };
+    Tags tags = { artist, title, sizeof artist, sizeof title, "", NULL, NULL };
 
     memset(rg, 0, sizeof *rg);
     tags.rg = rg;
     read_all(path, &tags);
     return rg->has_track || rg->has_album;
+}
+
+int tags_read_info(const char *path, TagInfo *info)
+{
+    Tags tags;
+
+    memset(info, 0, sizeof *info);
+    memset(&tags, 0, sizeof tags);
+    tags.artist = info->artist;
+    tags.artist_size = sizeof info->artist;
+    tags.title = info->title;
+    tags.title_size = sizeof info->title;
+    tags.more = info;
+    read_all(path, &tags);
+    snprintf(info->genre, sizeof info->genre, "%s", tags.genre);
+    return info->title[0] || info->artist[0] || info->album[0] || info->year[0] || info->track[0] ||
+           info->genre[0] || info->comment[0];
 }

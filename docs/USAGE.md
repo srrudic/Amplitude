@@ -229,8 +229,8 @@ goes away while playing (USB or Bluetooth headphones unplugged or out of
 range), playback moves on to the default device; if there is none at all,
 it stops, and Play tries again.
 
-Drag a window by its title bar. Windows snap to each other, and windows
-docked to the main window move along with it.
+Drag a window by its title bar. Windows snap to each other and to the edges
+of the screen, and windows docked to the main window move along with it.
 
 The title bar of the window that has the keyboard is lit; the others are
 shown dimmed, as the skin draws them.

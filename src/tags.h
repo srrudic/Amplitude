@@ -17,6 +17,16 @@ void text_to_utf8(char *out, size_t out_size, const unsigned char *text, size_t 
 /* Fills artist and/or title (each may come back empty). Returns 1 if a
  * title was found. */
 int tags_read(const char *path, char *artist, size_t artist_size, char *title, size_t title_size);
+/* Everything about a track its tags tell, for the file info window. Each
+ * field is UTF-8 and empty when not given. `track` is as written: "3",
+ * or "3/12" with the number of tracks. */
+typedef struct {
+    char title[256], artist[256], album[256], year[32], track[16], genre[64], comment[512];
+} TagInfo;
+
+/* Fills `info` from ID3v2 and ID3v1, Vorbis comments (FLAC, Ogg Vorbis,
+ * Opus), MP4 and module names. Returns 1 if anything was found. */
+int tags_read_info(const char *path, TagInfo *info);
 /* The genre as written in the file: a name, or an old-style number such as
  * "(17)". Empty if there is none. */
 void tags_read_genre(const char *path, char *genre, size_t genre_size);

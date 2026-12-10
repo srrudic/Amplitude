@@ -419,9 +419,10 @@ display area to the screen.
   `track_mouse` applies drags (window move, sliders, resize). On release, if
   the pointer is still on the pressed element, `do_action` runs it. Menu
   commands share `do_action`, so their ids start at 1000.
-- **Docking.** Dragging snaps a window to others within 10 pixels. Dragging
-  the main window moves every window that touches it, directly or through
-  another.
+- **Docking.** Dragging snaps a window to others within 10 pixels, and then
+  the outline of whatever moves to the edges of the monitor's usable area
+  (`plat_screen_rect`). Dragging the main window moves every window that
+  touches it, directly or through another.
 - **Scale changes** (`set_scale`) destroy and recreate all windows at the
   new size and restore the layout from logical offsets.
 - **Menus.** `open_menu` fills `menu_items` for one of several lists (main,
@@ -682,7 +683,7 @@ small tracker module, so most inputs are created by the tests themselves.
 |---|---|
 | `test_gfx` | coordinate mapping at ten scales (no gaps between touching shapes, even line thickness), clipping of every primitive, text widths, whole-factor blits |
 | `test_data` | settings round trip and bad input, saving through a temporary file, playlist operations (moving the selection among them), M3U (plain, extended, Winamp's code page) and PLS, shuffling and shuffle rounds, preset and genre matching, Winamp `.eqf` files |
-| `test_tags` | hand-assembled files for ID3v1, ID3v2.2/2.3/2.4, FLAC, Ogg Vorbis, Opus and MP4; text encodings; ReplayGain in ID3v2, APEv2, Vorbis comments, Opus R128 and MP4, and the factor it gives in each mode; 1500 corrupted and truncated files; the size of the audio with pictures and tags around it; an MP4 over 4 GB (sparse) |
+| `test_tags` | hand-assembled files for ID3v1/1.1, ID3v2.2/2.3/2.4, FLAC, Ogg Vorbis, Opus and MP4; album, year, track number and comment for file info; text encodings; ReplayGain in ID3v2, APEv2, Vorbis comments, Opus R128 and MP4, and the factor it gives in each mode; 1500 corrupted and truncated files; the size of the audio with pictures and tags around it; an MP4 over 4 GB (sparse) |
 | `test_skin` | the ZIP reader and inflate against known deflate streams, BMP decoding in six pixel formats, `viscolor.txt` and `pledit.txt`, damaged archives and bitmaps |
 | `test_render` | draws every window and the menu at nine scales and checks that every pixel is written and none outside the buffer; hit testing of the controls; the time left |
 | `test_codecs` | Opus, Vorbis, AAC (MP4 and ADTS), ALAC and module decoding: format, length, full decode, seeking; rejection of junk; gapless trimming of AAC (edit list, iTunSMPB, seeking) and of Vorbis and Opus; ALAC files assembled bit by bit (16, 20 and 24 bits, mono and stereo, partial last frames, skipped elements, seeking) decoded sample-exact; files from Apple's encoder (mono 16-bit, stereo 24-bit) decoded sample-exact against `sfx.flac`; random compressed frames and damaged files through Apple's code built with the address checker; damaged Ogg and MP4 headers that once crashed or froze the player (`check_damaged_headers`) |

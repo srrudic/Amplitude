@@ -211,6 +211,36 @@ static void render_all(const Skin *skin, int scale, const char *prefix)
     snprintf(name, sizeof name, "%s-jump", prefix);
     finish(px, JUMP_W, JUMP_H, scale, name);
 
+    /* File info with every field a tagged file can have: it all fits. */
+    {
+        static const struct { const char *label, *value; int lines; } fields[] = {
+            { "Title", "Hopp\xC3\xADpolla", 2 }, { "Artist", "Sigur R\xC3\xB3s", 1 }, { "Album", "Takk...", 1 },
+            { "Year", "2005", 1 }, { "Track", "2 of 11", 1 }, { "Genre", "Post-Rock", 1 },
+            { "Comment", "Recorded at Sundlaugin, a former swimming pool near Mosfellsb\xC3\xA6r", 2 },
+            { "Path", "/home/someone/Music/Sigur R\xC3\xB3s/2005 - Takk/02 - Hopp\xC3\xADpolla.flac", 3 },
+            { "Format", "FLAC", 1 }, { "Length", "6:47", 1 }, { "Bitrate", "912 kbit/s (average)", 1 },
+            { "Sample rate", "44100 Hz", 1 }, { "Channels", "Stereo", 1 },
+            { "File size", "44.3 MB (46448128 bytes)", 1 }, { "ReplayGain", "track -6.48 dB, album -7.10 dB", 1 },
+            { "Note", "Looking into the file...", 2 },
+        };
+        static InfoModel info;
+        size_t k;
+
+        memset(&info, 0, sizeof info);
+        for (k = 0; k < sizeof fields / sizeof fields[0]; k++) {
+            info.label[k] = fields[k].label;
+            snprintf(info.value[k], sizeof info.value[k], "%s", fields[k].value);
+            info.lines[k] = fields[k].lines;
+        }
+        info.count = (int)k;
+        info.keep_end[7] = 1;
+        info.separator_after = 6;
+        px = make_buffer(INFO_W, INFO_H, scale);
+        info_draw(px, scale, &info, UI_NONE);
+        snprintf(name, sizeof name, "%s-info", prefix);
+        finish(px, INFO_W, INFO_H, scale, name);
+    }
+
     menu_measure(items, 4, scale, &menu_w, &menu_h);
     CHECK(menu_w >= 100 && menu_h > 30);
     CHECK_INT(menu_item_at(items, 4, menu_w, 10, 5), 0);

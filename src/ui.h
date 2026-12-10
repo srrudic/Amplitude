@@ -259,8 +259,8 @@ int  about_hit(int x, int y);
 /* --- File info window ----------------------------------------------------- */
 
 #define INFO_W         300
-#define INFO_H         172
-#define INFO_FIELDS    12
+#define INFO_H         266
+#define INFO_FIELDS    20
 #define INFO_VALUE_MAX 1024
 
 typedef struct {

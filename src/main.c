@@ -519,6 +519,33 @@ static void update_drag(const PlatEvent *ev)
             y = snap(y + h, oy1, &snapped_y) - h;
         }
     }
+    /* The edges of the screen (the usable part of the monitor it is on,
+     * without the taskbar or panels), for the outline of everything that
+     * moves, where no other window has caught it first. */
+    {
+        int left = x, top = y, right = x + w, bottom = y + h, sx, sy, sw, sh, moved;
+
+        for (i = 0; i < WIN_COUNT; i++) {
+            int ix = x + drag_start_x[i] - drag_start_x[drag_win];
+            int iy = y + drag_start_y[i] - drag_start_y[drag_win];
+
+            if (!drag_group[i] || !wins[i].visible)
+                continue;
+            left = ix < left ? ix : left;
+            top = iy < top ? iy : top;
+            right = ix + to_real(wins[i].w) > right ? ix + to_real(wins[i].w) : right;
+            bottom = iy + to_real(wins[i].h) > bottom ? iy + to_real(wins[i].h) : bottom;
+        }
+        plat_screen_rect((left + right) / 2, (top + bottom) / 2, &sx, &sy, &sw, &sh);
+        moved = snap(left, sx, &snapped_x) - left;
+        if (!moved)
+            moved = snap(right, sx + sw, &snapped_x) - right;
+        x += moved;
+        moved = snap(top, sy, &snapped_y) - top;
+        if (!moved)
+            moved = snap(bottom, sy + sh, &snapped_y) - bottom;
+        y += moved;
+    }
     for (i = 0; i < WIN_COUNT; i++) {
         if (!drag_group[i])
             continue;
@@ -2239,7 +2266,9 @@ static void build_info(int index)
     int rate = 0, channels = 0, known = 0, looking = 0, kbps = 0, is_cd, is_url;
     double length;
     int64_t size;
-    char genre[64];
+    static TagInfo tag;
+    ReplayGain gain;
+    int tagged = 0;
 
     if (!track)
         return;
@@ -2281,8 +2310,30 @@ static void build_info(int index)
         kbps = CD_RATE * 2 * 16 / 1000;
 
     memset(&info_model, 0, sizeof info_model);
-    info_model.separator_after = 1;
-    info_add("Title", 2, "%s", track->title);
+    /* What the tags say, then what the file is. (Read here and now, as the
+     * genre always was: it is the start and end of the file, no more.) */
+    if (!is_cd && !is_url)
+        tagged = tags_read_info(track->path, &tag);
+    info_add("Title", 2, "%s", tagged && tag.title[0] ? tag.title : track->title);
+    if (tagged) {
+        char *slash = strchr(tag.track, '/');
+
+        if (tag.artist[0])
+            info_add("Artist", 1, "%s", tag.artist);
+        if (tag.album[0])
+            info_add("Album", 1, "%s", tag.album);
+        if (tag.year[0])
+            info_add("Year", 1, "%s", tag.year);
+        if (slash && slash[1])
+            info_add("Track", 1, "%.*s of %s", (int)(slash - tag.track), tag.track, slash + 1);
+        else if (tag.track[0])
+            info_add("Track", 1, "%.*s", (int)(slash ? slash - tag.track : (long)strlen(tag.track)), tag.track);
+        if (tag.genre[0])
+            info_add("Genre", 1, "%s", tag.genre);
+        if (tag.comment[0])
+            info_add("Comment", 2, "%s", tag.comment);
+    }
+    info_model.separator_after = info_model.count - 1;
     info_add(is_url ? "Address" : "Path", 3, "%s", track->path);
     info_model.keep_end[info_model.count - 1] = 1;     /* the end of a path names the file */
     if (is_url && index == track_index && track_loaded && audio_stream_name()[0])
@@ -2316,10 +2367,13 @@ static void build_info(int index)
         info_add("File size", 1, "%.1f MB (%.0f bytes)", (double)size / (1024.0 * 1024.0), (double)size);
     else if (size >= 0)
         info_add("File size", 1, "%.1f KB (%.0f bytes)", (double)size / 1024.0, (double)size);
-    if (!is_cd && !is_url) {
-        tags_read_genre(track->path, genre, sizeof genre);
-        if (genre[0])
-            info_add("Genre", 1, "%s", genre);
+    if (!is_cd && !is_url && tags_read_replaygain(track->path, &gain)) {
+        if (gain.has_track && gain.has_album)
+            info_add("ReplayGain", 1, "track %+.2f dB, album %+.2f dB", gain.track_gain, gain.album_gain);
+        else if (gain.has_track)
+            info_add("ReplayGain", 1, "track %+.2f dB", gain.track_gain);
+        else
+            info_add("ReplayGain", 1, "album %+.2f dB", gain.album_gain);
     }
     if (failed_why[0] && strcmp(track->path, failed_path) == 0)
         info_add("Problem", 2, "%s", failed_why);

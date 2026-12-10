@@ -76,6 +76,10 @@ drive key 0 g 0  hidden 1  key 0 e 0  hidden 2
 drive key 0 g 0  size 1 275 116  below 0 1
 drive key 0 e 0  size 2 275 232  below 1 2
 drive mark 0  mark 2  drag 0 100 5 60 40  moved 0 60 40  moved 2 60 40  below 0 1  below 1 2
+# Brought within a few pixels of the screen's left edge, the windows snap to
+# it, docked ones along; a drag further than the snap distance leaves it.
+drive nearleft 0 6  atleft 0  below 0 1  below 1 2
+drive mark 0  drag 0 100 5 40 0  moved 0 40 0  below 0 1
 
 echo "--- playlist: resize, selection, removal"
 drive drag 2 268 225 50 58  size 2 325 290
