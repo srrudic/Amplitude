@@ -232,6 +232,11 @@ int  plat_config_dir(char *out, size_t out_size);
  * files with plat_fopen() and never with fopen(), which on Windows would
  * misread any name outside the system's legacy code page. */
 FILE *plat_fopen(const char *path, const char *mode);
+/* Puts the file `from` in the place of `to`, replacing any file there, as
+ * nearly at once as the system allows (on Linux, after making sure the
+ * contents are on the disk). Returns 1 on success. */
+int  plat_replace_file(const char *from, const char *to);
+int  plat_remove_file(const char *path);
 /* Replaces argc/argv with the command line as UTF-8. The strings stay valid
  * for the life of the program. */
 void plat_args(int *argc, char ***argv);

@@ -1,5 +1,6 @@
 #include "config.h"
 #include "platform.h"
+#include "save.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -97,7 +98,8 @@ int config_load(Config *config, const char *path)
 
 int config_save(const Config *config, const char *path)
 {
-    FILE *f = plat_fopen(path, "w");
+    char temp[1200];
+    FILE *f = save_begin(path, "w", temp, sizeof temp);
     int i;
 
     if (!f)
@@ -117,5 +119,5 @@ int config_save(const Config *config, const char *path)
     fprintf(f, "always_on_top=%d\nmain_shade=%d\neq_shade=%d\npl_shade=%d\n", config->always_on_top,
             config->main_shade, config->eq_shade, config->pl_shade);
     fprintf(f, "replaygain=%d\noutput_device=%s\n", config->replaygain, config->output_device);
-    return fclose(f) == 0;
+    return save_end(f, 1, temp, path);
 }

@@ -1327,6 +1327,24 @@ FILE *plat_fopen(const char *path, const char *mode)
     return fopen(path, mode);
 }
 
+int plat_replace_file(const char *from, const char *to)
+{
+    int fd = open(from, O_RDONLY);
+
+    /* Without this a power cut soon after could leave an empty file in
+     * place of both the old contents and the new. */
+    if (fd >= 0) {
+        fsync(fd);
+        close(fd);
+    }
+    return rename(from, to) == 0;
+}
+
+int plat_remove_file(const char *path)
+{
+    return unlink(path) == 0;
+}
+
 void plat_args(int *argc, char ***argv)
 {
     (void)argc;

@@ -3,6 +3,7 @@
 #include "cd.h"
 
 #include "platform.h"
+#include "save.h"
 #include "tags.h"
 #include "util.h"
 
@@ -657,7 +658,8 @@ static const char *below(const char *dir, size_t dir_len, const char *path)
  * keeps its full path. */
 int playlist_save(const char *path)
 {
-    FILE *f = plat_fopen(path, "w");
+    char temp[4200];
+    FILE *f = save_begin(path, "w", temp, sizeof temp);
     size_t dir_len = (size_t)(path_basename(path) - path);
     int i;
 
@@ -685,5 +687,5 @@ int playlist_save(const char *path)
         }
         fputc('\n', f);
     }
-    return fclose(f) == 0;
+    return save_end(f, 1, temp, path);
 }

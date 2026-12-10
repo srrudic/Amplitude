@@ -1096,6 +1096,47 @@ FILE *plat_fopen(const char *path, const char *mode)
     return fopen(ansi, mode);
 }
 
+int plat_replace_file(const char *from, const char *to)
+{
+    typedef BOOL (WINAPI *MoveExFn)(LPCWSTR, LPCWSTR, DWORD);
+    char ansi_from[MAX_PATH * 2], ansi_to[MAX_PATH * 2];
+
+    /* NT replaces in one step. Looked up at run time: Windows 95 would not
+     * start a program that imports it. */
+    if (unicode_os()) {
+        MoveExFn move_ex = (MoveExFn)(void (*)(void))optional("kernel32.dll", "MoveFileExW");
+        WCHAR wide_from[PATH_CHARS], wide_to[PATH_CHARS];
+
+        if (move_ex) {
+            utf8_to_wide(from, wide_from, PATH_CHARS);
+            utf8_to_wide(to, wide_to, PATH_CHARS);
+            return move_ex(wide_from, wide_to, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) != 0;
+        }
+    }
+    /* Windows 9x has no such call: the old file goes first. A crash in
+     * between leaves the new one under its temporary name, not nothing. */
+    utf8_to_ansi(from, ansi_from, sizeof ansi_from);
+    utf8_to_ansi(to, ansi_to, sizeof ansi_to);
+    DeleteFileA(ansi_to);
+    return MoveFileA(ansi_from, ansi_to) != 0;
+}
+
+int plat_remove_file(const char *path)
+{
+    typedef BOOL (WINAPI *DeleteFn)(LPCWSTR);
+    DeleteFn delete_wide = unicode_os() ? (DeleteFn)(void (*)(void))optional("kernel32.dll", "DeleteFileW") : NULL;
+    char ansi[MAX_PATH * 2];
+
+    if (delete_wide) {
+        WCHAR wide[PATH_CHARS];
+
+        utf8_to_wide(path, wide, PATH_CHARS);
+        return delete_wide(wide) != 0;
+    }
+    utf8_to_ansi(path, ansi, sizeof ansi);
+    return DeleteFileA(ansi) != 0;
+}
+
 static DWORD attributes(const char *path)
 {
     char ansi[MAX_PATH * 2];

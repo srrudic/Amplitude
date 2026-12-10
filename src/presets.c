@@ -1,6 +1,7 @@
 #include "presets.h"
 
 #include "platform.h"
+#include "save.h"
 #include "tags.h"
 #include "util.h"
 
@@ -139,7 +140,8 @@ int eqf_load(const char *path, EqfPreset *out, int max)
 
 int eqf_save(const char *path, const EqfPreset *list, int count)
 {
-    FILE *f = plat_fopen(path, "wb");
+    char temp[1200];
+    FILE *f = save_begin(path, "wb", temp, sizeof temp);
     int ok, n, i;
 
     if (!f)
@@ -155,5 +157,5 @@ int eqf_save(const char *path, const EqfPreset *list, int count)
         block[EQF_NAME_LEN + PRESET_BANDS] = db_to_eqf(list[n].preamp);
         ok = fwrite(block, 1, sizeof block, f) == sizeof block;
     }
-    return fclose(f) == 0 && ok;
+    return save_end(f, ok, temp, path);
 }

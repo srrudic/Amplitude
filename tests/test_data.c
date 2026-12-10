@@ -38,6 +38,34 @@ static void test_config_round_trip(void)
     CHECK_STR(loaded.skin, "/skins/Some Skin = odd.wsz");
 }
 
+static const char *command_in(const char *dir, const char *command);
+
+/* Saving goes through "<name>.tmp": nothing of it is left after a save, and
+ * a save that cannot be written leaves the old file as it was. */
+static void test_save_is_atomic(void)
+{
+    const char *path = test_path("atomic.ini"), *temp = test_path("atomic.ini.tmp");
+    Config config, loaded;
+    FILE *f;
+
+    config_defaults(&config);
+    config.volume = 11;
+    CHECK(config_save(&config, path));
+    f = fopen(temp, "r");
+    CHECK(f == NULL);
+    if (f)
+        fclose(f);
+
+    /* A directory where the temporary file would go: it cannot be made. */
+    CHECK(system(command_in(test_dir, "mkdir atomic.ini.tmp")) == 0);
+    config.volume = 99;
+    CHECK(!config_save(&config, path));
+    config_defaults(&loaded);
+    CHECK(config_load(&loaded, path));
+    CHECK_INT(loaded.volume, 11);
+    CHECK(system(command_in(test_dir, "rmdir atomic.ini.tmp")) == 0);
+}
+
 static void test_config_tolerates_bad_input(void)
 {
     Config config;
@@ -531,6 +559,7 @@ int main(void)
     test_begin("data");
     test_theme();
     test_config_round_trip();
+    test_save_is_atomic();
     test_config_tolerates_bad_input();
     test_move();
     test_playlist();

@@ -10,6 +10,16 @@ FILE *plat_fopen(const char *path, const char *mode)
     return fopen(path, mode);
 }
 
+int plat_replace_file(const char *from, const char *to)
+{
+    return rename(from, to) == 0;
+}
+
+int plat_remove_file(const char *path)
+{
+    return remove(path) == 0;
+}
+
 uint32_t plat_ticks_ms(void)
 {
     struct timespec t;

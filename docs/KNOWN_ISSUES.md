@@ -7,9 +7,32 @@ formats, `.wsz` skins (also drawn), M3U/PLS, CUE, EQF and `amplitude.ini`.
 The project's own parsers held up. Both blockers are in bundled third-party
 code.
 
-Status: **both blockers are fixed** (patches, tests and the Makefile
-change described under "How they were landed"). Everything from "Worth
-fixing" on is still open.
+## Plan: everything before the big test round
+
+Decided on 10 December 2026: rather than a release candidate soon, finish
+everything below first, so that the full test on every system is done
+once, on a version whose core no longer changes. Each item is committed
+and pushed to `main` on its own.
+
+- [x] Blockers: damaged Ogg crash, damaged MP4 freeze (below)
+- [x] Atomic saves
+- [ ] Shuffle the Winamp way: each track once in a random order; with
+      repeat off it stops after the last, with repeat on a new order starts
+- [ ] Minor bugs: stale queued track, Previous not wrapping, stale jump
+      matches, slow rejection of damaged Vorbis files
+- [ ] Remaining time: a click on the time switches, and it is remembered
+- [ ] Playlist keys: Home, End, Page Up, Page Down
+- [ ] Stations reconnect by themselves after a drop, a few times
+- [ ] Lost sound device: go on with the system's default
+- [ ] Files over 2 GB on Windows
+- [ ] Tracks opened in the background, not on the main thread (the
+      Windows 95 points: open at full speed, the newest choice wins, quitting
+      does not wait for a slow open)
+- [ ] Docs, checklist rows for what is new, a last fuzzing run
+
+Not changed, by decision: starting the player with files replaces the
+playlist, as in Winamp (now documented). Resuming at the saved position
+is left out.
 
 ## Blockers (fixed)
 
@@ -98,11 +121,15 @@ Fix (tested: 0.4 s instead of minutes; `sfx-aac.mp4`, `sfx-alac.m4a` and
 
 ## Worth fixing
 
-- **Saves are not atomic.** `playlist_save` (`src/playlist.c`),
-  `config_save` (`src/config.c`) and `eqf_save` (`src/presets.c`) write
-  straight over the old file. A full disk or a power cut during exit can wipe
-  the playlist or the settings. Write to `<name>.tmp` and rename (on
-  Windows 9x, `MoveFileEx` does not exist: delete, then `rename`).
+- **Saves are not atomic. Fixed.** `playlist_save` (`src/playlist.c`),
+  `config_save` (`src/config.c`) and `eqf_save` (`src/presets.c`) wrote
+  straight over the old file. A full disk or a power cut during exit could wipe
+  the playlist or the settings. Now `src/save.h` writes `<name>.tmp` and
+  then `plat_replace_file()` puts it in place: `rename()` after `fsync()`
+  on Linux, `MoveFileExW` on NT, delete then `MoveFileA` on 9x. Both
+  Windows calls that 95 may lack are looked up at run time. Tested by
+  `test_save_is_atomic()` in `tests/test_data.c`. The Windows side is not
+  compiled or tested yet.
 - **Files over 2 GB on Windows.** Offsets go through `fseek`/`ftell` with a
   32-bit `long`: `vfs_seek`, `vfs_tell` and `vfs_info` in `src/audio.c`,
   `mp4_read` in `src/codec_aac.c`, `file_size` in `src/main.c`. Big WAV/FLAC
