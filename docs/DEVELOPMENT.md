@@ -765,9 +765,10 @@ published to GitHub Pages whenever it changes. One-time setup:
    (it matches `website/CNAME`) and, once the certificate has been issued,
    tick "Enforce HTTPS".
 
-**A release**: set `VERSION` and `RELEASE_DATE` in the Makefile, add an
-entry for the version at the top of `packaging/changelog` (the Debian
-changelog; `make deb` refuses to build without one), commit and push. Then
+**A release**: set `VERSION` in the Makefile, add an entry for the version
+at the top of `packaging/changelog` (the Debian changelog; `make deb`
+refuses to build without one), commit and push. The release date in the
+packages' metadata is taken from that entry's sign-off line. Then
 tag the commit with the version number with a "v" in front, and push the tag:
 
     git tag v0.2.9

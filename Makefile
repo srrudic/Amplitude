@@ -28,7 +28,11 @@
 # the tree; tools/genfont.py and tools/genlogo.py recreate them.
 
 VERSION        := 0.2.11
-RELEASE_DATE   := 2026-12-09
+# The date of the newest packaging/changelog entry, as YYYY-MM-DD: read from
+# its sign-off line's text, so the build machine's time zone cannot move it.
+RELEASE_DATE   := $(shell sed -n '/^ -- /{s/.*, *\([0-9]*\) \([A-Z][a-z][a-z]\) \([0-9]*\) .*/\3 \2 \1/p;q;}' packaging/changelog | \
+                    awk '{ m = index("JanFebMarAprMayJunJulAugSepOctNovDec", $$2); \
+                           if (m) printf "%s-%02d-%02d", $$1, (m + 2) / 3, $$3 }')
 DEB_MAINTAINER ?= Srđan Rudić <blaster7th@gmail.com>
 
 COMMON_SRC := main.c config.c tags.c presets.c theme.c playlist.c ui.c ui_eq.c ui_playlist.c ui_jump.c ui_about.c ui_info.c ui_url.c ui_dialog.c ui_menu.c gfx.c font_data.c audio.c stream.c cd.c cdnames.c \
@@ -278,6 +282,7 @@ install: linux
 	        $(SHARE)/icons/hicolor/$${size}x$${size}/apps/amplitude.png; \
 	done
 	install -d -m755 $(SHARE)/metainfo
+	@test -n "$(RELEASE_DATE)" || { echo "packaging/changelog: no date found in the newest entry's ' -- ' line" >&2; exit 1; }
 	sed -e 's/@VERSION@/$(VERSION)/' -e 's/@DATE@/$(RELEASE_DATE)/' packaging/amplitude.metainfo.xml \
 	    > $(SHARE)/metainfo/amplitude.metainfo.xml
 	chmod 644 $(SHARE)/metainfo/amplitude.metainfo.xml
@@ -416,6 +421,7 @@ RPM := build/amplitude-$(VERSION)-1.$(RPM_ARCH).rpm
 rpm: linux | $(RPM_TOOLCHAIN)
 	rm -rf build/rpm
 	mkdir -p build/rpm
+	@test -n "$(RELEASE_DATE)" || { echo "packaging/changelog: no date found in the newest entry's ' -- ' line" >&2; exit 1; }
 	sed -e 's/@VERSION@/$(VERSION)/' -e 's/@DATE@/$(RELEASE_DATE)/' packaging/amplitude.metainfo.xml \
 	    > build/rpm/amplitude.metainfo.xml
 	$(RPMBUILD) -bb --quiet --target $(RPM_ARCH) --define "version $(VERSION)" --define "srcroot $(CURDIR)" \
