@@ -27,7 +27,7 @@
 # Generated files (src/font_data.c, src/icon_data.c, the icons) are kept in
 # the tree; tools/genfont.py and tools/genlogo.py recreate them.
 
-VERSION        := 0.2.11
+VERSION        := 0.2.12
 # The date of the newest packaging/changelog entry, as YYYY-MM-DD: read from
 # its sign-off line's text, so the build machine's time zone cannot move it.
 RELEASE_DATE   := $(shell sed -n '/^ -- /{s/.*, *\([0-9]*\) \([A-Z][a-z][a-z]\) \([0-9]*\) .*/\3 \2 \1/p;q;}' packaging/changelog | \

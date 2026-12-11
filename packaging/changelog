@@ -1,17 +1,5 @@
-amplitude (0.2.11) unstable; urgency=medium
+amplitude (0.2.12) unstable; urgency=medium
 
-  * Tracks are opened in the background: a long MP3, a CD spinning up or a
-    damaged file no longer freezes the windows ("Opening..." shows on a
-    slow machine), and File info looks into files the same way.
-  * Stations reconnect by themselves when the connection drops.
-  * Playback moves to the default device when the sound device goes away
-    (USB or Bluetooth unplugged) instead of freezing.
-  * Shuffle plays every track once; with repeat off it then stops.
-  * A click on the time shows the time left.
-  * Home, End, Page Up and Page Down in the playlist and jump to file.
-  * Files over 2 GB play on Windows.
-  * Settings, playlist and presets are saved so that a crash or a full
-    disk cannot leave them empty.
   * Windows snap to the edges of the screen: of the monitor they are on,
     leaving out the taskbar and panels.
   * A classic skin's clutter bar works as in Winamp: O opens the menu, A
@@ -36,10 +24,6 @@ amplitude (0.2.11) unstable; urgency=medium
     minutes (it now shows hours and minutes from there on); web addresses
     with spaces or accented letters failed on strict servers; a playlist
     line over 2 KB was read as two entries.
-  * Fixed: some damaged Ogg Vorbis files crashed the player, and damaged
-    M4A files could freeze it for minutes; Previous at the first track now
-    goes round to the last when the list repeats; jump to file could play
-    the wrong track after tracks were removed.
   * Fixed: a damaged CUE sheet (track numbers outside 1 to 99) could
     overflow a buffer when the disc's names were looked up; ID3 tags
     written with "unsynchronisation" (older taggers, UTF-16 text) showed
@@ -53,6 +37,27 @@ amplitude (0.2.11) unstable; urgency=medium
     shortcuts did nothing when the first keyboard layout was not Latin.
   * Fixed: CD track names could get mixed up when two discs were added
     at almost the same time.
+
+ -- Srđan Rudić <blaster7th@gmail.com>  Fri, 11 Dec 2026 09:14:26 +0100
+
+amplitude (0.2.11) unstable; urgency=medium
+
+  * Tracks are opened in the background: a long MP3, a CD spinning up or a
+    damaged file no longer freezes the windows ("Opening..." shows on a
+    slow machine), and File info looks into files the same way.
+  * Stations reconnect by themselves when the connection drops.
+  * Playback moves to the default device when the sound device goes away
+    (USB or Bluetooth unplugged) instead of freezing.
+  * Shuffle plays every track once; with repeat off it then stops.
+  * A click on the time shows the time left.
+  * Home, End, Page Up and Page Down in the playlist and jump to file.
+  * Files over 2 GB play on Windows.
+  * Settings, playlist and presets are saved so that a crash or a full
+    disk cannot leave them empty.
+  * Fixed: some damaged Ogg Vorbis files crashed the player, and damaged
+    M4A files could freeze it for minutes; Previous at the first track now
+    goes round to the last when the list repeats; jump to file could play
+    the wrong track after tracks were removed.
 
  -- Srđan Rudić <blaster7th@gmail.com>  Thu, 10 Dec 2026 15:25:20 +0100
 

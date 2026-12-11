@@ -801,8 +801,7 @@ whose addresses have the form
 
 Not implemented:
 
-- Shaped windows
-  (`region.txt`), skin cursors
+- Skin cursors
 - WinAmp's per-song AUTO presets
 - Output is always 44.1 kHz 16-bit stereo
 - WMA, WavPack, Musepack, APE, MIDI
