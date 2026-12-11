@@ -20,6 +20,12 @@ amplitude (0.2.11) unstable; urgency=medium
   * Double size (Ctrl+D, or in the menu); Ctrl+T switches to the time
     left; Alt+3 shows file info.
   * The main window and the equaliser can be dragged by any empty spot.
+  * Winamp's stop keys: Ctrl+V stops after the current track, Shift+V
+    fades out and stops (both in the menu too).
+  * The taskbar shows the track playing, as Winamp's did.
+  * Winamp's playlist keys (L, Shift+L, Insert, Ctrl+N/O/S/I/R,
+    Ctrl+Shift+R, Ctrl+Delete, Ctrl+Shift+1/2/3) and number pad keys.
+  * Skins that shape their windows (region.txt) get those shapes.
   * File info shows the artist, album, year, track number, comment and
     ReplayGain from the tags.
   * AIFF and MP2 files are added with folders and offered by the open

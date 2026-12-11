@@ -42,6 +42,11 @@ enum {
     PK_END,
     PK_PAGE_UP,
     PK_PAGE_DOWN,
+    PK_INSERT,
+    /* The number pad's digits, while Num Lock is on (off, they are the
+     * arrows, Home, End and so on above): PK_NUM0 + the digit. */
+    PK_NUM0,
+    PK_NUM9 = PK_NUM0 + 9,
     /* The media keys of a keyboard, Bluetooth headphones and the like, and
      * the desktop's media controls. They reach the main window whichever
      * program has the keyboard. */
@@ -133,6 +138,12 @@ void plat_window_present_rows(PlatWindow *win, const uint32_t *pixels, int top, 
 void plat_window_get_pos(PlatWindow *win, int *sx, int *sy);
 void plat_window_set_pos(PlatWindow *win, int sx, int sy);
 void plat_window_minimize(PlatWindow *win);
+/* Gives the window a shape: mask holds one byte per real pixel of its
+ * present size, row by row, non-zero where it is to be. NULL makes it a
+ * rectangle again. Clicks outside the shape go to what is behind it. */
+void plat_window_set_shape(PlatWindow *win, const unsigned char *mask);
+/* The name the taskbar and the window switcher show for it (UTF-8). */
+void plat_window_set_title(PlatWindow *win, const char *title);
 /* Keeps the window above those of other programs, or stops doing so. */
 void plat_window_set_above(PlatWindow *win, int above);
 /* Is the window minimised (by the user, the taskbar, or the call above)?

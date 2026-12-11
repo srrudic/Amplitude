@@ -33,6 +33,16 @@ enum {
 #define SKIN_TEXT_COLS  31
 #define SKIN_TEXT_ROWS  3
 
+/* Window shapes, from a classic skin's region.txt: its [Normal],
+ * [WindowShade], [Equalizer] and [EqualizerWS] sections. */
+enum { SKIN_REGION_MAIN, SKIN_REGION_MAIN_SHADE, SKIN_REGION_EQ, SKIN_REGION_EQ_SHADE, SKIN_REGION_COUNT };
+
+typedef struct {
+    int polygons;       /* 0: the window is a plain rectangle */
+    int *counts;        /* the corners of each polygon */
+    int *points;        /* x, y of every corner, polygon after polygon, in the window's own pixels */
+} SkinRegion;
+
 typedef struct {
     /* For a built-in sheet only the size is set and px is NULL. */
     Bitmap sheet[SKIN_SHEET_COUNT];
@@ -45,6 +55,7 @@ typedef struct {
     uint32_t vis[SKIN_VIS_COLORS];      /* visualiser palette (viscolor.txt) */
     /* Playlist colours (pledit.txt) */
     uint32_t pl_normal, pl_current, pl_background, pl_selected;
+    SkinRegion region[SKIN_REGION_COUNT];
 } Skin;
 
 /* Fills *skin with the built-in look. */
@@ -53,6 +64,11 @@ void skin_init_default(Skin *skin);
  * Returns the number of sheets loaded; 0 means the file was unusable. */
 int  skin_load(Skin *skin, const char *path);
 void skin_free(Skin *skin);
+/* The shape a region gives a window that is w x h of its own pixels and
+ * drawn real_w x real_h: mask[real_w * real_h], 1 where the window is (the
+ * polygons together; a pixel is in if its centre is). Returns 0, leaving
+ * the mask alone, if the skin gives the window no shape. */
+int  skin_region_mask(const Skin *skin, int region, int w, int h, int real_w, int real_h, unsigned char *mask);
 
 /* Draws the w*h sprite at (sx, sy) of a sheet to (dx, dy) on the canvas. */
 void skin_blit(Canvas *c, const Skin *skin, int sheet, int sx, int sy, int w, int h, int dx, int dy);

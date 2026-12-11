@@ -24,8 +24,8 @@
 #include <io.h>
 
 #define CLASS_NAME "AmplitudeWindow"
-#define MAIN_TITLE "Amplitude"
 #define INSTANCE_MUTEX   "AmplitudeInstance"
+#define MAIN_PROPERTY    "AmplitudeMain"    /* marks the main window, whose title follows the track */
 #define INSTANCE_WAIT_MS 3000   /* how long to wait for a player that is still starting */
 #define INSTANCE_POLL_MS 50
 #define QUEUE_SIZE 64
@@ -209,7 +209,10 @@ static int translate_key(WPARAM vk)
     case VK_END:    return PK_END;
     case VK_PRIOR:  return PK_PAGE_UP;
     case VK_NEXT:   return PK_PAGE_DOWN;
+    case VK_INSERT: return PK_INSERT;
     }
+    if (vk >= VK_NUMPAD0 && vk <= VK_NUMPAD9)       /* only while Num Lock is on */
+        return PK_NUM0 + (int)(vk - VK_NUMPAD0);
     if ((vk >= 'A' && vk <= 'Z') || (vk >= '0' && vk <= '9'))
         return (int)vk;
     return 0;
@@ -584,6 +587,7 @@ void plat_window_destroy(PlatWindow *win)
     if (win->popup)
         ReleaseCapture();
     smtc_detach(win->hwnd);
+    RemovePropA(win->hwnd, MAIN_PROPERTY);     /* a window's marks go before it does */
     DestroyWindow(win->hwnd);
     /* Events still queued for this window must not outlive it. */
     for (i = queue_head; i != queue_tail; i = (i + 1) % QUEUE_SIZE)
@@ -697,6 +701,61 @@ void plat_window_set_above(PlatWindow *win, int above)
                  SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
 }
 
+void plat_window_set_shape(PlatWindow *win, const unsigned char *mask)
+{
+    HRGN shape = NULL;
+    int y = 0, next, x, from;
+
+    if (mask) {
+        shape = CreateRectRgn(0, 0, 0, 0);
+        /* Rows alike go together, as one band of rectangles. */
+        for (; shape && y < win->rh; y = next) {
+            const unsigned char *row = mask + (size_t)y * win->rw;
+
+            for (next = y + 1; next < win->rh && memcmp(mask + (size_t)next * win->rw, row, (size_t)win->rw) == 0; next++)
+                ;
+            for (x = 0; x < win->rw;) {
+                HRGN part;
+
+                if (!row[x]) {
+                    x++;
+                    continue;
+                }
+                for (from = x; x < win->rw && row[x]; x++)
+                    ;
+                part = CreateRectRgn(from, y, x, next);
+                if (part) {
+                    CombineRgn(shape, shape, part, RGN_OR);
+                    DeleteObject(part);
+                }
+            }
+        }
+    }
+    if (!SetWindowRgn(win->hwnd, shape, TRUE) && shape)
+        DeleteObject(shape);        /* (taken over by the system if it succeeds) */
+}
+
+void plat_window_set_title(PlatWindow *win, const char *title)
+{
+    if (unicode_windows) {
+        typedef BOOL (WINAPI *SetTextFn)(HWND, LPCWSTR);
+        SetTextFn set_wide = (SetTextFn)(void (*)(void))optional("user32.dll", "SetWindowTextW");
+        WCHAR wide[PATH_CHARS];
+
+        if (set_wide) {
+            utf8_to_wide(title, wide, PATH_CHARS);
+            set_wide(win->hwnd, wide);
+            return;
+        }
+    }
+    {
+        char ansi[PATH_CHARS];
+
+        utf8_to_ansi(title, ansi, sizeof ansi);
+        SetWindowTextA(win->hwnd, ansi);
+    }
+}
+
 void plat_window_minimize(PlatWindow *win)
 {
     ShowWindow(win->hwnd, SW_MINIMIZE);
@@ -754,9 +813,21 @@ uint32_t plat_ticks_ms(void)
 
 /* --- Single instance -------------------------------------------------------- */
 
+/* The running player's main window: of our class, and marked as the main
+ * one (by plat_instance_claim). Its title changes with the track. */
+static HWND find_player(void)
+{
+    HWND hwnd = NULL;
+
+    while ((hwnd = FindWindowExA(NULL, hwnd, CLASS_NAME, NULL)) != NULL)
+        if (GetPropA(hwnd, MAIN_PROPERTY))
+            return hwnd;
+    return NULL;
+}
+
 int plat_instance_send(const char *const *paths, int count, int enqueue)
 {
-    HWND running = FindWindowA(CLASS_NAME, MAIN_TITLE);
+    HWND running = find_player();
     COPYDATASTRUCT data;
     size_t size = 1, pos = 0;
     char *buffer;
@@ -772,7 +843,7 @@ int plat_instance_send(const char *const *paths, int count, int enqueue)
         if (instance_mutex && GetLastError() == ERROR_ALREADY_EXISTS) {
             for (waited = 0; !running && waited < INSTANCE_WAIT_MS; waited += INSTANCE_POLL_MS) {
                 Sleep(INSTANCE_POLL_MS);
-                running = FindWindowA(CLASS_NAME, MAIN_TITLE);
+                running = find_player();
             }
         }
     }
@@ -803,11 +874,12 @@ void plat_instance_claim(PlatWindow *main_window)
 {
     int i;
 
-    /* Later instances find the main window by its title, so there is
-     * nothing to claim for that. Being the player is when the media keys
+    /* Later instances find the main window by this mark. Being the
+     * player is also when the media keys
      * become ours. Where Windows has a media overlay (see smtc.h) the
      * player joins it, and the keys reach it from there, as they reach
      * whichever player the overlay shows. */
+    SetPropA(main_window->hwnd, MAIN_PROPERTY, (HANDLE)1);
     if (smtc_attach(main_window->hwnd, WM_MEDIA_BUTTON))
         return;
     /* Elsewhere they are registered as hot keys so that they work

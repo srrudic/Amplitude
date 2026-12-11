@@ -355,6 +355,67 @@ static void test_skin_load(void)
     skin_free(&skin);
 }
 
+static int mask_count(const unsigned char *mask, size_t size)
+{
+    int n = 0;
+
+    while (size--)
+        n += *mask++ != 0;
+    return n;
+}
+
+/* region.txt: window shapes, each a set of polygons in the window's own
+ * pixels; a real pixel is in if its centre is. */
+static void test_regions(void)
+{
+    static const char region[] =
+        "; window shapes\r\n"
+        "[Normal]\r\n"
+        "NumPoints=8\r\n"
+        "PointList=0,1, 275,1, 275,14, 274,14, 274,115, 1,115, 1,14, 0,14\r\n"
+        "\r\n"
+        "[EQUALIZER]\n"                    /* names in any case */
+        "numpoints = 4, 2, 4\n"            /* the middle one, a line, is passed over */
+        "pointlist = 0 0 10 0 10 10 0 10, 50,50, 60,60, 20,0,30,0,30,5,20,5\n"
+        "[Normal]\n"                       /* a second one: the first counts */
+        "NumPoints=4\nPointList=0,0,1,0,1,1,0,1\n"
+        "[WindowShade]\n"
+        "NumPoints=4\nPointList=0,0,10,0,10\n"   /* too few corners: no shape */
+        "[Playlist]\nNumPoints=4\nPointList=0,0,9,0,9,9,0,9\n";
+    const char *path = test_path("region.wsz");
+    static unsigned char mask[550 * 232];
+    ZipWriter writer;
+    Skin skin;
+
+    memset(&writer, 0, sizeof writer);
+    zip_add(&writer, "Region.txt", 0, region, sizeof region - 1, sizeof region - 1);
+    zip_save(&writer, path);
+    skin_init_default(&skin);
+    CHECK(!skin_region_mask(&skin, SKIN_REGION_MAIN, 275, 116, 275, 116, mask));     /* the built-in look: none */
+    skin_load(&skin, path);
+
+    /* The main window: the outline above, with a corner step at the top and
+     * a row and a column cut off at the edges. */
+    CHECK(skin_region_mask(&skin, SKIN_REGION_MAIN, 275, 116, 275, 116, mask));
+    CHECK(!mask[0] && mask[275] && mask[5 * 275] && mask[5 * 275 + 274]);
+    CHECK(!mask[20 * 275] && mask[20 * 275 + 1] && mask[20 * 275 + 273] && !mask[20 * 275 + 274]);
+    CHECK(!mask[115 * 275 + 100]);
+    CHECK_INT(mask_count(mask, 275 * 116), 13 * 275 + 101 * 273);
+    /* Twice the size: four times the pixels, the same shape. */
+    CHECK(skin_region_mask(&skin, SKIN_REGION_MAIN, 275, 116, 550, 232, mask));
+    CHECK_INT(mask_count(mask, 550 * 232), 4 * (13 * 275 + 101 * 273));
+    CHECK(!mask[1] && mask[2 * 550] && !mask[40 * 550 + 1] && mask[40 * 550 + 2]);
+
+    /* The equaliser: two squares; the line between them is no polygon. */
+    CHECK(skin_region_mask(&skin, SKIN_REGION_EQ, 275, 116, 275, 116, mask));
+    CHECK_INT(mask_count(mask, 275 * 116), 100 + 50);
+    CHECK(mask[0] && mask[9 * 275 + 9] && !mask[10] && mask[20] && !mask[5 * 275 + 20]);
+
+    CHECK(!skin_region_mask(&skin, SKIN_REGION_MAIN_SHADE, 275, 14, 275, 14, mask));
+    CHECK(!skin_region_mask(&skin, SKIN_REGION_EQ_SHADE, 275, 14, 275, 14, mask));
+    skin_free(&skin);
+}
+
 static void test_text_cells(void)
 {
     int col, row;
@@ -373,6 +434,7 @@ int main(void)
     test_begin("skin");
     test_zip_and_inflate();
     test_skin_load();
+    test_regions();
     test_text_cells();
     return test_end();
 }

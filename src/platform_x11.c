@@ -514,6 +514,79 @@ void plat_window_set_above(PlatWindow *win, int above)
     XFlush(dpy);
 }
 
+/* The Shape extension, loaded when first needed, as Xinerama is below. */
+void plat_window_set_shape(PlatWindow *win, const unsigned char *mask)
+{
+    enum { SHAPE_BOUNDING = 0, SHAPE_SET = 0, UNSORTED = 0 };
+    static int tried;
+    static void (*combine_rectangles)(Display *, Window, int, int, int, XRectangle *, int, int, int);
+    static void (*combine_mask)(Display *, Window, int, int, int, Pixmap, int);
+    XRectangle *rects = NULL;
+    int count = 0, capacity = 0, y, next, x, from;
+
+    if (!tried) {
+        void *library = dlopen("libXext.so.6", RTLD_NOW);
+
+        tried = 1;
+        if (library) {
+            *(void **)&combine_rectangles = dlsym(library, "XShapeCombineRectangles");
+            *(void **)&combine_mask = dlsym(library, "XShapeCombineMask");
+            if (!combine_rectangles || !combine_mask)
+                combine_rectangles = NULL;
+        }
+    }
+    if (!combine_rectangles)
+        return;
+    if (!mask) {
+        combine_mask(dpy, win->xwin, SHAPE_BOUNDING, 0, 0, None, SHAPE_SET);
+        return;
+    }
+    /* Rows alike go together, as one band of rectangles. */
+    for (y = 0; y < win->rh; y = next) {
+        const unsigned char *row = mask + (size_t)y * win->rw;
+
+        for (next = y + 1; next < win->rh && memcmp(mask + (size_t)next * win->rw, row, (size_t)win->rw) == 0; next++)
+            ;
+        for (x = 0; x < win->rw;) {
+            if (!row[x]) {
+                x++;
+                continue;
+            }
+            for (from = x; x < win->rw && row[x]; x++)
+                ;
+            if (count == capacity) {
+                XRectangle *grown = realloc(rects, sizeof *rects * (size_t)(capacity = capacity ? capacity * 2 : 64));
+
+                if (!grown) {
+                    free(rects);
+                    return;
+                }
+                rects = grown;
+            }
+            rects[count].x = (short)from;
+            rects[count].y = (short)y;
+            rects[count].width = (unsigned short)(x - from);
+            rects[count].height = (unsigned short)(next - y);
+            count++;
+        }
+    }
+    combine_rectangles(dpy, win->xwin, SHAPE_BOUNDING, 0, 0, rects, count, SHAPE_SET, UNSORTED);
+    free(rects);
+}
+
+void plat_window_set_title(PlatWindow *win, const char *title)
+{
+    /* The UTF-8 name that desktops read, and the old one (Latin-1) for
+     * window managers that read only that: the same, if it is ASCII. */
+    const unsigned char *p;
+
+    XChangeProperty(dpy, win->xwin, XInternAtom(dpy, "_NET_WM_NAME", False), XInternAtom(dpy, "UTF8_STRING", False), 8,
+                    PropModeReplace, (const unsigned char *)title, (int)strlen(title));
+    for (p = (const unsigned char *)title; *p && *p < 0x80; p++)
+        ;
+    XStoreName(dpy, win->xwin, *p ? "Amplitude" : title);
+}
+
 void plat_window_minimize(PlatWindow *win)
 {
     XIconifyWindow(dpy, win->xwin, DefaultScreen(dpy));
@@ -738,7 +811,12 @@ void plat_instance_claim(PlatWindow *window)
 
 static int translate_key(XKeyEvent *xkey)
 {
-    KeySym sym = XLookupKeysym(xkey, 0);
+    KeySym sym = XLookupKeysym(xkey, 0), digit = XLookupKeysym(xkey, 1);
+
+    /* A key of the number pad gives its digit as its second sign, with
+     * Num Lock (as a rule the second modifier) on. */
+    if (digit >= XK_KP_0 && digit <= XK_KP_9 && (xkey->state & Mod2Mask))
+        return PK_NUM0 + (int)(digit - XK_KP_0);
 
     switch (sym) {
     case XK_Left:   return PK_LEFT;
@@ -758,6 +836,8 @@ static int translate_key(XKeyEvent *xkey)
     case XK_KP_Prior: return PK_PAGE_UP;
     case XK_Next:
     case XK_KP_Next: return PK_PAGE_DOWN;
+    case XK_Insert:
+    case XK_KP_Insert: return PK_INSERT;
     }
     if (sym >= XK_a && sym <= XK_z)
         return (int)(sym - XK_a) + 'A';

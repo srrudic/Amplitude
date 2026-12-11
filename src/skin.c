@@ -4,6 +4,7 @@
 #include "zip.h"
 
 #include <ctype.h>
+#include <math.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -215,6 +216,10 @@ void skin_free(Skin *skin)
 
     for (i = 0; i < SKIN_SHEET_COUNT; i++)
         free(skin->sheet[i].px);
+    for (i = 0; i < SKIN_REGION_COUNT; i++) {
+        free(skin->region[i].counts);
+        free(skin->region[i].points);
+    }
     memset(skin, 0, sizeof *skin);
     skin_cache_clear();
 }
@@ -506,6 +511,178 @@ static void parse_pledit_color(const char *p, const char *key, uint32_t *out)
     }
 }
 
+/* Reads the numbers of an INI value (up to the end of its line), apart by
+ * commas or spaces, into a new array. Returns how many. */
+static int read_numbers(const char *p, int **out)
+{
+    const char *end = p + strcspn(p, "\r\n");
+    int count = 0;
+
+    *out = malloc(sizeof **out * ((size_t)(end - p) / 2 + 1));     /* every number takes a digit and a gap */
+    if (!*out)
+        return 0;
+    while (p < end) {
+        char *after;
+        long n;
+
+        while (p < end && (*p == ',' || *p == ' ' || *p == '\t'))
+            p++;
+        if (p == end)
+            break;
+        n = strtol(p, &after, 10);
+        if (after == p)
+            break;      /* not a number: the list ends there */
+        (*out)[count++] = (int)(n < -100000 ? -100000 : n > 100000 ? 100000 : n);
+        p = after;
+    }
+    return count;
+}
+
+/* One section of region.txt: NumPoints, the corners of each polygon, and
+ * PointList, all of them in turn ("NumPoints=4,4" makes two). Polygons of
+ * fewer than three corners are passed over; a list that runs out ends it. */
+static void make_region(SkinRegion *region, const char *num_points, const char *point_list)
+{
+    int *counts = NULL, *points = NULL, ncounts, npoints, i, used = 0, kept = 0;
+
+    ncounts = read_numbers(num_points, &counts);
+    npoints = read_numbers(point_list, &points);
+    if (counts && points) {
+        /* The polygons that are kept, and their corners, close up in the
+         * arrays read, which are then the region's own. */
+        for (i = 0; i < ncounts && counts[i] >= 0 && counts[i] <= (npoints - used) / 2; i++) {
+            if (counts[i] >= 3) {
+                memmove(points + kept, points + used, sizeof *points * 2 * (size_t)counts[i]);
+                kept += 2 * counts[i];
+                counts[region->polygons++] = counts[i];
+            }
+            used += 2 * counts[i];
+        }
+    }
+    if (region->polygons) {
+        region->counts = counts;
+        region->points = points;
+    } else {
+        free(counts);
+        free(points);
+    }
+}
+
+/* Do the `len` characters at p spell `word` (in lower case), any case? */
+static int same_word(const char *p, const char *word, size_t len)
+{
+    size_t i;
+
+    for (i = 0; i < len && word[i] && tolower((unsigned char)p[i]) == word[i]; i++)
+        ;
+    return i == len && !word[i];
+}
+
+/* region.txt: an INI file. The first of each section counts, as in Winamp. */
+static void parse_region(Skin *skin, const char *p)
+{
+    static const char *const names[SKIN_REGION_COUNT] = { "normal", "windowshade", "equalizer", "equalizerws" };
+    const char *num_points = NULL, *point_list = NULL;
+    int section = -1, i;
+
+    for (;;) {
+        size_t len;
+
+        while (*p == ' ' || *p == '\t')
+            p++;
+        if (*p == '[' || !*p) {         /* a section ends: it is made, if it was one of ours */
+            if (section >= 0 && num_points && point_list && !skin->region[section].polygons)
+                make_region(&skin->region[section], num_points, point_list);
+            if (!*p)
+                return;
+            section = -1;
+            num_points = point_list = NULL;
+            len = strcspn(p + 1, "]\r\n");
+            for (i = 0; i < SKIN_REGION_COUNT; i++)
+                if (same_word(p + 1, names[i], len))
+                    section = i;
+        } else if (same_word(p, "numpoints", 9) || same_word(p, "pointlist", 9)) {
+            const char *q = p + 9;
+
+            while (*q == ' ' || *q == '\t')
+                q++;
+            if (*q == '=') {
+                if (tolower((unsigned char)*p) == 'n')
+                    num_points = q + 1;
+                else
+                    point_list = q + 1;
+            }
+        }
+        p += strcspn(p, "\n");
+        if (*p)
+            p++;
+    }
+}
+
+int skin_region_mask(const Skin *skin, int region, int w, int h, int real_w, int real_h, unsigned char *mask)
+{
+    const SkinRegion *r = &skin->region[region];
+    float sx = (float)w / (float)real_w, sy = (float)h / (float)real_h;
+    float *cross;
+    int *dir, most = 0, i, y;
+
+    if (!r->polygons || w <= 0 || h <= 0 || real_w <= 0 || real_h <= 0)
+        return 0;
+    for (i = 0; i < r->polygons; i++)
+        most = r->counts[i] > most ? r->counts[i] : most;
+    cross = malloc(sizeof *cross * (size_t)most);
+    dir = malloc(sizeof *dir * (size_t)most);
+    if (!cross || !dir) {
+        free(cross);
+        free(dir);
+        return 0;
+    }
+    memset(mask, 0, (size_t)real_w * (size_t)real_h);
+    /* Row by row, where each polygon's edges cross the row's centre line;
+     * between crossings whose directions do not cancel out is inside
+     * (the non-zero rule). Polygons add to each other. */
+    for (y = 0; y < real_h; y++) {
+        float cy = ((float)y + 0.5f) * sy;
+        const int *pt = r->points;
+
+        for (i = 0; i < r->polygons; pt += 2 * r->counts[i], i++) {
+            int n = r->counts[i], count = 0, k, winding = 0;
+
+            for (k = 0; k < n; k++) {
+                const int *a = pt + 2 * k, *b = pt + 2 * ((k + 1) % n);
+                int j;
+                float x;
+
+                if ((a[1] <= cy) == (b[1] <= cy))
+                    continue;       /* the edge does not cross this row */
+                x = (float)a[0] + (cy - (float)a[1]) * (float)(b[0] - a[0]) / (float)(b[1] - a[1]);
+                for (j = count; j > 0 && cross[j - 1] > x; j--) {      /* kept in order */
+                    cross[j] = cross[j - 1];
+                    dir[j] = dir[j - 1];
+                }
+                cross[j] = x;
+                dir[j] = b[1] > a[1] ? 1 : -1;
+                count++;
+            }
+            for (k = 0; k + 1 < count; k++) {
+                winding += dir[k];
+                if (winding) {
+                    /* The pixels whose centres lie from this crossing to the next. */
+                    int from = (int)ceilf(cross[k] / sx - 0.5f), to = (int)ceilf(cross[k + 1] / sx - 0.5f), x;
+
+                    from = from < 0 ? 0 : from;
+                    to = to > real_w ? real_w : to;
+                    for (x = from; x < to; x++)
+                        mask[(size_t)y * (size_t)real_w + (size_t)x] = 1;
+                }
+            }
+        }
+    }
+    free(cross);
+    free(dir);
+    return 1;
+}
+
 int skin_load(Skin *skin, const char *path)
 {
     ZipArchive zip;
@@ -547,6 +724,11 @@ int skin_load(Skin *skin, const char *path)
     text = zip_read(&zip, "viscolor.txt", &size);
     if (text) {
         parse_viscolor(skin, (const char *)text);
+        free(text);
+    }
+    text = zip_read(&zip, "region.txt", &size);
+    if (text) {
+        parse_region(skin, (const char *)text);
         free(text);
     }
     text = zip_read(&zip, "pledit.txt", &size);

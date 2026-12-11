@@ -37,7 +37,18 @@ Dropping on the playlist only adds; dropping elsewhere also starts playing.
 Right-click any window, or click the cog button in the main window, for the menu: add files or a folder, show or hide
 the equaliser and playlist, keep the player above other windows ("Always
 on top", which is remembered), double the size, shuffle, repeat, and choose
-a skin, a size or a colour.
+a skin, a size or a colour; and "Stop after current" and "Stop with
+fade-out", as below.
+
+**Stopping.** Ctrl+V stops playback when the current track ends, at the
+track that would have come next, so that Play goes on from there; the
+title display says whether it is on, and pressing it again (or Stop)
+calls it off. Shift+V fades the sound out over a second and a half and
+stops.
+
+The main window's name in the taskbar and the window switcher follows the
+track, as Winamp's does: "3. Artist - Title - Amplitude", with
+"[Paused]" or "[Stopped]" after it.
 
 With a classic skin, the five small letters left of the time (Winamp's
 "clutter bar") work as they did there: O opens that menu, A switches
@@ -51,6 +62,8 @@ their setting is on.
 | X          | Play            |
 | C          | Pause / resume  |
 | V          | Stop            |
+| Ctrl+V     | Stop after the current track (again: no longer) |
+| Shift+V    | Stop with fade-out |
 | B          | Next track      |
 | L          | Open file       |
 | S          | Toggle shuffle  |
@@ -65,6 +78,7 @@ their setting is on.
 | Ctrl+W     | Windowshade mode for the window in front |
 | Left/Right | Seek 5 seconds  |
 | Up/Down    | Volume          |
+| Number pad | With Num Lock on, as in Winamp: 4 5 6 previous, play, next; 7 and 9 seek; 8 and 2 volume; 1 and 3 ten tracks back or on; 0 open file |
 
 **Time.** A click on the time (or Ctrl+T) switches between the time played and the time
 left (shown with a minus sign), in the normal and the shaded window. The
@@ -104,6 +118,11 @@ worth, Home/End to the first and last track), Enter plays it, Delete
 removes the selected tracks, a double click plays a track and the mouse
 wheel scrolls. Ctrl+click toggles a track, Shift+click selects a range and
 Ctrl+A selects everything. Drag the bottom right corner to resize.
+Winamp's playlist keys work too: L adds files, Shift+L or Insert a
+folder; Ctrl+N starts a new list, Ctrl+O opens one, Ctrl+S saves it;
+Ctrl+I inverts the selection and Ctrl+Delete crops to it; Ctrl+R reverses
+the list and Ctrl+Shift+R shuffles it; Ctrl+Shift+1, 2 and 3 sort it by
+title, by file name, and by folder and file.
 To reorder, drag the selected tracks up or down (held past the top or
 bottom, the list keeps scrolling, faster the further out), or press
 Alt+Up/Alt+Down to move them a row at a time;
@@ -330,5 +349,8 @@ skin..." under "Skins..." in the menu, pass one with `--skin`,
 list a `.wsz` file among the arguments, drop one on the player, or pick one
 from the right-click menu. The menu lists the skins in the `skins` folder
 inside the settings directory and those next to the skin currently in use.
-Parts a skin does not provide fall back to the built-in look. No third-party
-skins are bundled.
+Parts a skin does not provide fall back to the built-in look. A skin
+that shapes its windows (rounded or cut-away corners, in its
+`region.txt`) gets those shapes for the main window and the equaliser,
+normal and shaded, as in Winamp; clicks on the cut-away parts go to what
+is behind. No third-party skins are bundled.

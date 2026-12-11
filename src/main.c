@@ -43,6 +43,7 @@
 #define QUERY_MAX       128     /* characters compared when searching */
 #define TITLE_MAX       256
 #define DOUBLE_CLICK_MS 400
+#define FADE_MS         1500    /* Shift+V: how long the sound takes to fade out before stopping */
 #define READOUT_MS      1000    /* how long the volume stays in the title display after a key or wheel step */
 #define MULTI_OPEN_MS   1000    /* starts this close together are one "open these files" */
 #define WHEEL_ROWS      3
@@ -101,6 +102,12 @@ static float volume = 0.8f;
 static float balance;
 static uint32_t volume_readout_until;   /* ticks until which the title display shows the volume */
 static int volume_readout;
+static const char *notice;          /* shown in the volume's place, for as long, if set */
+static int stop_after_current;      /* Ctrl+V: playback stops when this track ends */
+static int fading;                  /* Shift+V: the sound fades out, then playback stops */
+static uint32_t fade_started;
+static char window_title[600];
+static int skin_serial;             /* goes up with every change of skin, for update_shapes() */      /* what the main window's title was last set to */
 static int shuffle, repeat;     /* repeat: 0 off, 1 the list, 2 the track */
 static int cd_names_on;             /* look CD track names up on the internet when the disc has none */
 static char cd_names_wanted[CD_DEVICE_MAX];     /* a disc just added, whose names are yet to be asked for */
@@ -171,7 +178,7 @@ enum {
     CMD_PLAY_TRACK, CMD_QUEUE_TRACKS, CMD_DEQUEUE_TRACKS, CMD_FILE_INFO, CMD_SHOW_FOLDER,     /* a playlist track's menu */
     CMD_PRESETS_BACK, CMD_PRESETS_LOAD, CMD_PRESETS_SAVE, CMD_PRESETS_DELETE, CMD_PRESETS_MORE,  /* the equaliser's */
     CMD_PRESET_NEW, CMD_PRESET_FROM_EQF, CMD_PRESET_TO_EQF, CMD_ALWAYS_ON_TOP, CMD_REPLAYGAIN,
-    CMD_DEVICES, CMD_DEVICE_DEFAULT, CMD_DOUBLE_SIZE,
+    CMD_DEVICES, CMD_DEVICE_DEFAULT, CMD_DOUBLE_SIZE, CMD_STOP_AFTER, CMD_FADE_STOP,
     CMD_DEVICE_FIRST = 1300,        /* + index into device_names */
     CMD_REPLAYGAIN_FIRST = 1400,    /* + REPLAYGAIN_* */
     CMD_SIZE_FIRST = 1500,      /* + index into size_choices */
@@ -710,6 +717,51 @@ static void track_opened(void)
     queue_dirty = 1;
 }
 
+/* Something said in the title display for a moment, as a volume step is. */
+static void show_notice(const char *text)
+{
+    notice = text;
+    volume_readout = 1;
+    volume_readout_until = plat_ticks_ms() + READOUT_MS;
+}
+
+/* Shift+V. Only playing sound has anything to fade. */
+static void begin_fade(void)
+{
+    if (audio_state() != AUDIO_PLAYING) {
+        audio_stop();
+        return;
+    }
+    fading = 1;
+    fade_started = plat_ticks_ms();
+}
+
+/* The fade is over or called off: the volume as it was. Called after
+ * playback has stopped or paused, so the full volume is not heard. */
+static void end_fade(void)
+{
+    if (!fading)
+        return;
+    fading = 0;
+    audio_set_volume(volume);
+}
+
+static void fade_news(void)
+{
+    uint32_t elapsed = plat_ticks_ms() - fade_started;
+
+    if (!fading)
+        return;
+    if (audio_state() != AUDIO_PLAYING) {
+        end_fade();
+    } else if (elapsed >= FADE_MS) {
+        audio_stop();
+        end_fade();
+    } else {
+        audio_set_volume(volume * (1.0f - (float)elapsed / FADE_MS));
+    }
+}
+
 static int load_track(int index)
 {
     const Track *track = playlist_get(index);
@@ -726,6 +778,7 @@ static int load_track(int index)
      * hears of it, as of a station that does not answer. */
     open_started = plat_ticks_ms();
     if (!audio_begin_open(track->path)) {
+        end_fade();
         playlist_dequeue(index);    /* or the queue would offer it again and again, */
         playlist_set_played(index); /* and shuffle too */
         track_loaded = 0;
@@ -733,6 +786,7 @@ static int load_track(int index)
         scroll_into_view(index);
         return 0;
     }
+    end_fade();             /* the old track has stopped: another fades no more */
     track_started(index);
     return 1;
 }
@@ -824,7 +878,7 @@ static void update_queue(void)
         forget_queued();
         return;
     }
-    next = track_loaded ? next_track(1, 1) : -1;
+    next = track_loaded && !stop_after_current ? next_track(1, 1) : -1;
     result = audio_queue_next(next >= 0 ? playlist_get(next)->path : NULL);
 
     if (result < 0)
@@ -1016,6 +1070,7 @@ static void set_volume(float v)
 static void step_volume(float by)
 {
     set_volume(volume + by);
+    notice = NULL;
     volume_readout = 1;
     volume_readout_until = plat_ticks_ms() + READOUT_MS;
 }
@@ -1155,6 +1210,7 @@ static void set_skin(const char *path)
         full[0] = '\0';
     }
     snprintf(config.skin, sizeof config.skin, "%s", full);
+    skin_serial++;
     pl_set_skin(&skin);     /* the playlist's title bar height goes with the skin */
     clamp_scroll();
     redraw_all();
@@ -1527,6 +1583,7 @@ static int create_windows(void)
         wins[i].exposed = 0;
     }
     plat_instance_claim(wins[WIN_MAIN].plat);
+    window_title[0] = '\0';         /* a new window has the plain name */
     plat_window_set_pos(wins[WIN_MAIN].plat, wins[WIN_MAIN].x, wins[WIN_MAIN].y);
     wins[WIN_MAIN].visible = wins[WIN_MAIN].placed = 1;
     plat_window_show(wins[WIN_MAIN].plat, 1);
@@ -2150,6 +2207,8 @@ static void open_menu(int which)
         menu_add(NULL, 0, 0);
         menu_add("Shuffle", CMD_SHUFFLE, shuffle);
         menu_add(repeat == REPEAT_TRACK ? "Repeat one track" : "Repeat", CMD_REPEAT, repeat);
+        menu_add("Stop after current (Ctrl+V)", CMD_STOP_AFTER, stop_after_current);
+        menu_add("Stop with fade-out (Shift+V)", CMD_FADE_STOP, 0);
         menu_add("ReplayGain...", CMD_REPLAYGAIN, 0);
         menu_add("Output device...", CMD_DEVICES, 0);
         menu_add(NULL, 0, 0);
@@ -2495,6 +2554,7 @@ static void do_action(int element)
         queue_dirty = 1;
         break;
     case UI_PLAY:
+        end_fade();
         if (audio_state() == AUDIO_PAUSED)
             audio_pause();
         else if (track_loaded && !audio_is_stream())
@@ -2504,9 +2564,12 @@ static void do_action(int element)
         break;
     case UI_PAUSE:
         audio_pause();
+        end_fade();
         break;
     case UI_STOP:
         audio_stop();
+        end_fade();
+        stop_after_current = 0;     /* stopped already */
         break;
     case UI_PL_ADD:
     case UI_PL_REMOVE:
@@ -2704,6 +2767,22 @@ static void do_action(int element)
     }
 }
 
+static void toggle_stop_after(void)
+{
+    stop_after_current = !stop_after_current;
+    show_notice(stop_after_current ? "Stop after current: on" : "Stop after current: off");
+    queue_dirty = 1;        /* the next track is no longer to be made ready, or is again */
+}
+
+/* Number pad 1 and 3: ten tracks back or on, in list order, as in Winamp. */
+static void jump_tracks(int by)
+{
+    int count = playlist_count();
+
+    if (count)
+        play_track(CLAMP((track_index < 0 ? 0 : track_index) + by, 0, count - 1));
+}
+
 static void menu_command(int id)
 {
     switch (id) {
@@ -2739,6 +2818,12 @@ static void menu_command(int id)
         break;
     case CMD_DOUBLE_SIZE:
         toggle_double_size();
+        break;
+    case CMD_STOP_AFTER:
+        toggle_stop_after();
+        break;
+    case CMD_FADE_STOP:
+        begin_fade();
         break;
     case CMD_REPLAYGAIN:
         open_menu(MENU_REPLAYGAIN);
@@ -2879,8 +2964,36 @@ static void handle_key(int win, int key, int mods)
             return;
         }
         case PK_ENTER:  play_track(pl_cursor); return;
-        case PK_DELETE: remove_selected(0); return;
+        case PK_DELETE:
+            if (mods & PMOD_CTRL)
+                menu_command(CMD_CROP);
+            else
+                remove_selected(0);
+            return;
+        case PK_INSERT: menu_command(CMD_ADD_FOLDER); return;
         case 'Q':       queue_selected(); return;
+        /* Winamp's playlist keys: L and Shift+L add files and a folder
+         * (Ctrl+L, a location, is the same everywhere); Ctrl with N, O, S,
+         * I, R; Ctrl+Shift with R and the sorts' numbers. */
+        case 'L':
+            if (!(mods & PMOD_CTRL)) {
+                menu_command(mods & PMOD_SHIFT ? CMD_ADD_FOLDER : CMD_ADD_FILES);
+                return;
+            }
+            break;
+        case 'N': case 'O': case 'S': case 'I': case 'R':
+            if (mods & PMOD_CTRL) {
+                menu_command(key == 'N' ? CMD_LIST_NEW : key == 'O' ? CMD_LIST_OPEN : key == 'S' ? CMD_LIST_SAVE :
+                             key == 'I' ? CMD_SELECT_INVERT : mods & PMOD_SHIFT ? CMD_RANDOMIZE : CMD_REVERSE);
+                return;
+            }
+            break;
+        case '1': case '2': case '3':
+            if ((mods & PMOD_CTRL) && (mods & PMOD_SHIFT)) {
+                menu_command(key == '1' ? CMD_SORT_TITLE : key == '2' ? CMD_SORT_FILENAME : CMD_SORT_PATH);
+                return;
+            }
+            break;
         case 'A':
             if (mods & PMOD_CTRL) {
                 playlist_select_all();
@@ -2893,7 +3006,14 @@ static void handle_key(int win, int key, int mods)
     case 'Z': do_action(UI_PREV); break;
     case 'X': do_action(UI_PLAY); break;
     case 'C': do_action(UI_PAUSE); break;
-    case 'V': do_action(UI_STOP); break;
+    case 'V':                           /* Winamp's: Ctrl, stop after this track; Shift, fade out */
+        if (mods & PMOD_CTRL)
+            toggle_stop_after();
+        else if (mods & PMOD_SHIFT)
+            begin_fade();
+        else
+            do_action(UI_STOP);
+        break;
     case 'B': do_action(UI_NEXT); break;
     case 'L': do_action(mods & PMOD_CTRL ? CMD_OPEN_URL : UI_OPEN); break;
     case 'S': do_action(UI_SHUFFLE); break;
@@ -2932,6 +3052,17 @@ static void handle_key(int win, int key, int mods)
     case PK_RIGHT: audio_seek(audio_position() + SEEK_STEP); break;
     case PK_UP:    step_volume(VOLUME_STEP); break;
     case PK_DOWN:  step_volume(-VOLUME_STEP); break;
+    /* The number pad, as in Winamp. */
+    case PK_NUM0:     do_action(UI_OPEN); break;
+    case PK_NUM0 + 1: jump_tracks(-10); break;
+    case PK_NUM0 + 2: step_volume(-VOLUME_STEP); break;
+    case PK_NUM0 + 3: jump_tracks(10); break;
+    case PK_NUM0 + 4: do_action(UI_PREV); break;
+    case PK_NUM0 + 5: do_action(UI_PLAY); break;
+    case PK_NUM0 + 6: do_action(UI_NEXT); break;
+    case PK_NUM0 + 7: audio_seek(audio_position() - SEEK_STEP); break;
+    case PK_NUM0 + 8: step_volume(VOLUME_STEP); break;
+    case PK_NUM0 + 9: audio_seek(audio_position() + SEEK_STEP); break;
     }
 }
 
@@ -3296,6 +3427,8 @@ static const char *slider_readout(void)
     case UI_NONE:
         if (!volume_readout)
             return NULL;
+        if (notice)
+            return notice;
         /* fall through */
     case UI_VOLUME:
     case UI_EQ_VOLUME:
@@ -3325,6 +3458,62 @@ static const char *slider_readout(void)
     return NULL;
 }
 
+/* The main window's name in the taskbar and the window switcher, as
+ * Winamp's: "3. Artist - Title - Amplitude", and whether it is paused or
+ * stopped. Set only when it changes. */
+static void update_window_title(int state)
+{
+    const Track *track = playlist_get(track_index);
+    char text[sizeof window_title];
+
+    if (!track_loaded || !track)
+        snprintf(text, sizeof text, "Amplitude");
+    else
+        snprintf(text, sizeof text, "%d. %.500s - Amplitude%s", track_index + 1,
+                 audio_is_stream() && stream_song[0] ? stream_song : track->title,
+                 state == AUDIO_PAUSED ? " [Paused]" : state == AUDIO_STOPPED ? " [Stopped]" : "");
+    if (strcmp(text, window_title) != 0) {
+        memcpy(window_title, text, sizeof text);
+        plat_window_set_title(wins[WIN_MAIN].plat, text);
+    }
+}
+
+/* The main window and the equaliser take the shapes a classic skin gives
+ * them (region.txt), each in its normal and its shaded state, as in
+ * Winamp. Worked out again only when the skin, the size or the state has
+ * changed, or the window is a new one. */
+static void update_shapes(void)
+{
+    static const struct { int win, normal, shaded; } shaped[2] = {
+        { WIN_MAIN, SKIN_REGION_MAIN, SKIN_REGION_MAIN_SHADE },
+        { WIN_EQ, SKIN_REGION_EQ, SKIN_REGION_EQ_SHADE } };
+    static struct { PlatWindow *plat; int serial, w, h, real_w, real_h; } done[2];
+    int i;
+
+    for (i = 0; i < 2; i++) {
+        AppWindow *win = &wins[shaped[i].win];
+        int real_w = to_real(win->w), real_h = to_real(win->h);
+        unsigned char *mask;
+
+        if (!win->plat || (done[i].plat == win->plat && done[i].serial == skin_serial && done[i].w == win->w &&
+                           done[i].h == win->h && done[i].real_w == real_w && done[i].real_h == real_h))
+            continue;
+        done[i].plat = win->plat;
+        done[i].serial = skin_serial;
+        done[i].w = win->w;
+        done[i].h = win->h;
+        done[i].real_w = real_w;
+        done[i].real_h = real_h;
+        mask = malloc((size_t)real_w * (size_t)real_h);
+        if (mask && skin_region_mask(&skin, win->shaded ? shaped[i].shaded : shaped[i].normal, win->w, win->h,
+                                     real_w, real_h, mask))
+            plat_window_set_shape(win->plat, mask);
+        else
+            plat_window_set_shape(win->plat, NULL);
+        free(mask);
+    }
+}
+
 static void render(void)
 {
     static float vis[AUDIO_VIS_SAMPLES];
@@ -3332,6 +3521,7 @@ static void render(void)
     EqModel eq_model;
     PlModel pl_model;
 
+    update_shapes();
     audio_get_vis(vis);
     memset(&model, 0, sizeof model);
     model.title = slider_readout();
@@ -3370,6 +3560,7 @@ static void render(void)
      * numbered line or a slider's readout. */
     plat_media_update(model.state, track_loaded && playlist_get(track_index) ? playlist_get(track_index)->title : "",
                       model.position, model.length, shuffle, repeat);
+    update_window_title(model.state);
     /* The main window changes a little in most frames (the title moves,
      * the spectrum, the clock) and all over only rarely: only what changed
      * is painted again and looked at for sending to the screen. Minimised,
@@ -3570,14 +3761,31 @@ static void keep_alive(void)
 
 static void stream_news(void);
 
+/* Ctrl+V's track has ended: playback stops, at the track that would have
+ * come next, so that Play goes on from there. */
+static void stop_after_this(void)
+{
+    int next = next_track(1, 1);
+
+    stop_after_current = 0;
+    audio_stop();
+    if (next >= 0 && next != track_index)
+        load_track(next);
+}
+
 /* What the audio engine has to report: the next track begun, the list
  * come to its end, a station's news. */
 static void playback_news(void)
 {
     if (audio_take_advanced() && playlist_get(queued_index))
         track_started(queued_index);
-    if (audio_take_finished() && !play_next(1))
-        audio_stop();
+    if (audio_take_finished()) {
+        if (stop_after_current)
+            stop_after_this();
+        else if (!play_next(1))
+            audio_stop();
+    }
+    fade_news();
     stream_news();
 }
 
