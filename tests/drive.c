@@ -75,6 +75,23 @@ static long window_pid(Window w)
     return pid;
 }
 
+/* The main window's title follows the track, as Winamp's did: "Amplitude"
+ * with nothing loaded, else "3. Artist - Title - Amplitude", perhaps with
+ * " [Paused]" or " [Stopped]" after it. The other windows' are fixed. */
+static int title_matches(const char *name, const char *title)
+{
+    const char *p;
+
+    if (strcmp(name, title) == 0)
+        return 1;
+    if (title != titles[0])
+        return 0;
+    for (p = strstr(name, " - Amplitude"); p; p = strstr(p + 1, " - Amplitude"))
+        if (p[12] == '\0' || strncmp(p + 12, " [", 2) == 0)
+            return 1;
+    return 0;
+}
+
 /* Depth-first search for the player's window with a given title. */
 static Window find_titled(Window w, const char *title)
 {
@@ -83,7 +100,7 @@ static Window find_titled(Window w, const char *title)
     char *name = NULL;
 
     if (XFetchName(dpy, w, &name) && name) {
-        int match = strcmp(name, title) == 0 && window_pid(w) == player_pid;
+        int match = title_matches(name, title) && window_pid(w) == player_pid;
 
         XFree(name);
         if (match)
