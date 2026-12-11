@@ -274,30 +274,27 @@ static int shown_seconds(const UiModel *m, int *minus)
     return *minus ? (left > 0 ? left : 0) : played;
 }
 
-void ui_clock_digits(int seconds, int digits[4])
+int ui_clock_digits(int seconds, int digits[4])
 {
-    int high, low;
+    int minutes;
 
     if (seconds < 0)
         seconds = 0;
-    if (seconds < 100 * 60) {
-        high = seconds / 60;
-        low = seconds % 60;
-    } else {
-        high = seconds / 3600 % 100;
-        low = seconds / 60 % 60;
-    }
-    digits[0] = high / 10;
-    digits[1] = high % 10;
-    digits[2] = low / 10;
-    digits[3] = low % 10;
+    if (seconds > 999 * 60 + 59)
+        seconds = 999 * 60 + 59;
+    minutes = seconds / 60;
+    digits[0] = minutes / 10 % 10;
+    digits[1] = minutes % 10;
+    digits[2] = seconds % 60 / 10;
+    digits[3] = seconds % 10;
+    return minutes / 100;
 }
 
 static void draw_time(Canvas *c, const Skin *skin, const UiModel *m)
 {
     static const int digit_x[4] = { 48, 60, 78, 90 };
     int minus, seconds = shown_seconds(m, &minus);
-    int digits[4], i;
+    int digits[4], hundreds, i;
 
     switch (m->state) {
     case AUDIO_PLAYING:
@@ -314,12 +311,15 @@ static void draw_time(Canvas *c, const Skin *skin, const UiModel *m)
     /* Blink the time while paused. */
     if (m->state == AUDIO_PAUSED && (m->ticks / UI_BLINK_MS) % 2)
         return;
-    ui_clock_digits(seconds, digits);
+    hundreds = ui_clock_digits(seconds, digits);
     for (i = 0; i < 4; i++)
         skin_blit(c, skin, SKIN_NUMBERS, digits[i] * 9, 0, 9, 13, digit_x[i], 26);
     /* The minus sign: its own cell in an extended digit sheet (nums_ex.bmp),
-     * else, as Winamp did, the middle bar of the 2. */
-    if (minus && skin->sheet[SKIN_NUMBERS].w >= 108)
+     * else, as Winamp did, the middle bar of the 2. From 100 minutes on its
+     * place has the hundreds of minutes, as in Winamp, and there is none. */
+    if (hundreds)
+        skin_blit(c, skin, SKIN_NUMBERS, hundreds * 9, 0, 9, 13, 36, 26);
+    else if (minus && skin->sheet[SKIN_NUMBERS].w >= 108)
         skin_blit(c, skin, SKIN_NUMBERS, 99, 0, 9, 13, 36, 26);
     else if (minus)
         skin_blit(c, skin, SKIN_NUMBERS, 20, 6, 5, 1, 38, 32);
@@ -498,16 +498,17 @@ static void draw_shade(Canvas *c, const Skin *skin, const UiModel *m)
 
     draw_vis(c, skin, m, &shade_vis);
     if (m->state != AUDIO_STOPPED && !(m->state == AUDIO_PAUSED && (m->ticks / UI_BLINK_MS) % 2)) {
-        int digits[4];
-
-        ui_clock_digits(seconds, digits);
+        int digits[4], hundreds = ui_clock_digits(seconds, digits);
+        char sign[2] = { (char)('0' + hundreds), '\0' };
 
         for (i = 0; i < 4; i++) {
             char digit[2] = { (char)('0' + digits[i]), '\0' };
 
             draw_text(c, skin, SHADE_TIME_X + digit_x[i], 4, digit);
         }
-        if (minus)
+        if (hundreds)       /* as in the main window */
+            draw_text(c, skin, SHADE_TIME_X + 1, 4, sign);
+        else if (minus)
             draw_text(c, skin, SHADE_TIME_X + 1, 4, "-");
     }
     if (m->loaded && m->length > 0) {

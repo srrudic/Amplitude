@@ -380,19 +380,22 @@ static void test_focus(const Skin *skin, int scale)
     free(b);
 }
 
-/* The clock's digits: minutes and seconds up to 99:59, then hours and
- * minutes, where they used to start over from 00:00 at 100 minutes. */
+/* The clock's digits: minutes and seconds, the minutes going on past 99
+ * (in the hundreds returned), where they used to start over from 00:00 at
+ * 100 minutes; it stops at 999:59. */
 static void test_clock_digits(void)
 {
-    static const struct { int seconds; int digits[4]; } cases[] = {
-        { 0,            { 0, 0, 0, 0 } },
-        { 59,           { 0, 0, 5, 9 } },
-        { 61 * 60 + 5,  { 6, 1, 0, 5 } },
-        { 99 * 60 + 59, { 9, 9, 5, 9 } },
-        { 100 * 60,     { 0, 1, 4, 0 } },       /* 1 h 40 min */
-        { 9 * 3600 + 12 * 60 + 30, { 0, 9, 1, 2 } },
-        { 26 * 3600 + 3 * 60,      { 2, 6, 0, 3 } },
-        { -5,           { 0, 0, 0, 0 } },
+    static const struct { int seconds; int hundreds; int digits[4]; } cases[] = {
+        { 0,            0, { 0, 0, 0, 0 } },
+        { 59,           0, { 0, 0, 5, 9 } },
+        { 61 * 60 + 5,  0, { 6, 1, 0, 5 } },
+        { 99 * 60 + 59, 0, { 9, 9, 5, 9 } },
+        { 100 * 60,     1, { 0, 0, 0, 0 } },        /* 100:00 */
+        { 108 * 60 + 14, 1, { 0, 8, 1, 4 } },
+        { 9 * 3600 + 12 * 60 + 30, 5, { 5, 2, 3, 0 } },     /* 552:30 */
+        { 999 * 60 + 59, 9, { 9, 9, 5, 9 } },
+        { 26 * 3600 + 3 * 60, 9, { 9, 9, 5, 9 } },          /* stays at 999:59 */
+        { -5,           0, { 0, 0, 0, 0 } },
     };
     size_t i;
     int k;
@@ -400,7 +403,7 @@ static void test_clock_digits(void)
     for (i = 0; i < sizeof cases / sizeof cases[0]; i++) {
         int digits[4];
 
-        ui_clock_digits(cases[i].seconds, digits);
+        CHECK_INT(ui_clock_digits(cases[i].seconds, digits), cases[i].hundreds);
         for (k = 0; k < 4; k++)
             CHECK_INT(digits[k], cases[i].digits[k]);
     }
