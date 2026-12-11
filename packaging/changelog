@@ -39,6 +39,14 @@ amplitude (0.2.11) unstable; urgency=medium
     written with "unsynchronisation" (older taggers, UTF-16 text) showed
     garbled or empty titles; an HLS station whose encoder restarted fell
     silent until its segment numbers caught up.
+  * Fixed: while a file or folder dialog was open, the player stopped
+    after the next track and its windows stood still; it now plays on.
+  * Fixed (Linux): an error from the X server, such as a drag-and-drop
+    whose source window closed early, ended the player without saving;
+    a slow clipboard answer could be taken for dropped files; letter
+    shortcuts did nothing when the first keyboard layout was not Latin.
+  * Fixed: CD track names could get mixed up when two discs were added
+    at almost the same time.
 
  -- Srđan Rudić <blaster7th@gmail.com>  Thu, 10 Dec 2026 15:25:20 +0100
 

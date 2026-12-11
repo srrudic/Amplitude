@@ -138,6 +138,9 @@ void plat_window_set_above(PlatWindow *win, int above);
 /* Is the window minimised (by the user, the taskbar, or the call above)?
  * Then nothing drawn into it can be seen. */
 int  plat_window_minimized(PlatWindow *win);
+/* Has the screen lost what the window showed, with nothing presented
+ * since? Normally a PEV_EXPOSE says so; not while a dialog is open (below). */
+int  plat_window_stale(PlatWindow *win);
 /* Brings a visible window to the front and gives it the keyboard. */
 void plat_window_focus(PlatWindow *win);
 
@@ -149,7 +152,10 @@ void plat_wait(int timeout_ms);
 uint32_t plat_ticks_ms(void);
 
 /* Native dialogs. The file dialog allows several files and reports each
- * through `fn`; it returns how many were chosen. */
+ * through `fn`; it returns how many were chosen. While one is open the
+ * main loop is held up, so `tick` (see plat_set_dialog_tick) is called
+ * every so often instead: playback goes on meanwhile. Events wait. */
+void plat_set_dialog_tick(void (*tick)(void), int every_ms);
 int  plat_open_files_dialog(PlatPathFn fn, void *user);
 int  plat_open_folder_dialog(char *out, size_t out_size);
 /* Tells the desktop what is playing, for its media controls where it has

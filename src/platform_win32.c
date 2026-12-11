@@ -686,6 +686,11 @@ int plat_window_minimized(PlatWindow *win)
     return IsIconic(win->hwnd) != 0;
 }
 
+int plat_window_stale(PlatWindow *win)
+{
+    return win->stale;
+}
+
 void plat_window_set_above(PlatWindow *win, int above)
 {
     SetWindowPos(win->hwnd, above ? HWND_TOPMOST : HWND_NOTOPMOST, 0, 0, 0, 0,
@@ -826,6 +831,37 @@ void plat_media_update(int state, const char *title, double position, double len
 
 /* --- Dialogs ---------------------------------------------------------------- */
 
+static void (*dialog_tick)(void);
+static int dialog_tick_ms;
+
+void plat_set_dialog_tick(void (*tick)(void), int every_ms)
+{
+    dialog_tick = tick;
+    dialog_tick_ms = every_ms;
+}
+
+static VOID CALLBACK on_dialog_timer(HWND hwnd, UINT msg, UINT_PTR id, DWORD time)
+{
+    (void)hwnd;
+    (void)msg;
+    (void)id;
+    (void)time;
+    dialog_tick();
+}
+
+/* A dialog runs a message loop of its own, which delivers the timer. It is
+ * stopped as soon as the dialog returns, before anything chosen is used. */
+static UINT_PTR dialog_begin(void)
+{
+    return dialog_tick ? SetTimer(NULL, 0, (UINT)dialog_tick_ms, on_dialog_timer) : 0;
+}
+
+static void dialog_end(UINT_PTR timer)
+{
+    if (timer)
+        KillTimer(NULL, timer);
+}
+
 #define FILTER(T) T("Audio files\0*.mp3;*.flac;*.wav;*.ogg;*.oga;*.opus;*.m4a;*.m4b;*.mp4;*.aac;") \
                   T("*.mod;*.xm;*.s3m;*.it;*.aif;*.aiff;*.mp2;*.mpa;*.m3u;*.m3u8;*.pls;*.cue;*.cda\0Skins (*.wsz)\0*.wsz;*.zip\0Equaliser presets (*.eqf)\0*.eqf;*.q1\0All files\0*.*\0")
 #define NARROW(x) x
@@ -839,6 +875,8 @@ int plat_open_files_dialog(PlatPathFn fn, void *user)
     OpenFn open_wide = unicode_os() ? (OpenFn)(void (*)(void))optional("comdlg32.dll", "GetOpenFileNameW") : NULL;
     char dir[PATH_CHARS * 3], name[PATH_CHARS * 3], path[PATH_CHARS * 6];
     int count = 0;
+    UINT_PTR timer;
+    BOOL ok;
 
     /* Windows 9x/NT4 reject the larger structs introduced with Windows 2000,
      * so the original size is given in both cases. */
@@ -853,7 +891,10 @@ int plat_open_files_dialog(PlatPathFn fn, void *user)
         ofn.lpstrFile = wide;
         ofn.nMaxFile = sizeof wide / sizeof wide[0];
         ofn.Flags = OFN_FILEMUSTEXIST | OFN_HIDEREADONLY | OFN_ALLOWMULTISELECT | OFN_EXPLORER;
-        if (!open_wide(&ofn))
+        timer = dialog_begin();
+        ok = open_wide(&ofn);
+        dialog_end(timer);
+        if (!ok)
             return 0;
         /* One file: a single full path. Several: the directory, then each name. */
         wide_to_utf8(wide, dir, sizeof dir);
@@ -878,7 +919,10 @@ int plat_open_files_dialog(PlatPathFn fn, void *user)
         ofn.lpstrFile = ansi;
         ofn.nMaxFile = sizeof ansi;
         ofn.Flags = OFN_FILEMUSTEXIST | OFN_HIDEREADONLY | OFN_ALLOWMULTISELECT | OFN_EXPLORER;
-        if (!GetOpenFileNameA(&ofn))
+        timer = dialog_begin();
+        ok = GetOpenFileNameA(&ofn);
+        dialog_end(timer);
+        if (!ok)
             return 0;
         ansi_to_utf8(ansi, dir, sizeof dir);
         item = ansi + strlen(ansi) + 1;
@@ -958,6 +1002,8 @@ int plat_save_file_dialog(char *out, size_t out_size, int kind)
     int preset = kind == PLAT_SAVE_PRESET;
     typedef BOOL (WINAPI *SaveFn)(LPOPENFILENAMEW);
     SaveFn save_wide = unicode_os() ? (SaveFn)(void (*)(void))optional("comdlg32.dll", "GetSaveFileNameW") : NULL;
+    UINT_PTR timer;
+    BOOL ok;
 
     /* The original struct size again; see plat_open_files_dialog(). */
     if (save_wide) {
@@ -972,7 +1018,10 @@ int plat_save_file_dialog(char *out, size_t out_size, int kind)
         ofn.nMaxFile = PATH_CHARS;
         ofn.lpstrDefExt = preset ? L"eqf" : L"m3u8";
         ofn.Flags = OFN_OVERWRITEPROMPT | OFN_HIDEREADONLY | OFN_PATHMUSTEXIST;
-        if (!save_wide(&ofn))
+        timer = dialog_begin();
+        ok = save_wide(&ofn);
+        dialog_end(timer);
+        if (!ok)
             return 0;
         wide_to_utf8(wide, out, out_size);
     } else {
@@ -987,7 +1036,10 @@ int plat_save_file_dialog(char *out, size_t out_size, int kind)
         ofn.nMaxFile = PATH_CHARS;
         ofn.lpstrDefExt = preset ? "eqf" : "m3u8";
         ofn.Flags = OFN_OVERWRITEPROMPT | OFN_HIDEREADONLY | OFN_PATHMUSTEXIST;
-        if (!GetSaveFileNameA(&ofn))
+        timer = dialog_begin();
+        ok = GetSaveFileNameA(&ofn);
+        dialog_end(timer);
+        if (!ok)
             return 0;
         ansi_to_utf8(ansi, out, out_size);
     }
@@ -1003,6 +1055,7 @@ int plat_open_folder_dialog(char *out, size_t out_size)
     char path[PATH_CHARS * 3] = "";
     LPITEMIDLIST item;
     LPMALLOC allocator;
+    UINT_PTR timer;
 
     if (unicode_os()) {
         browse_wide = (BrowseFn)(void (*)(void))optional("shell32.dll", "SHBrowseForFolderW");
@@ -1015,7 +1068,9 @@ int plat_open_folder_dialog(char *out, size_t out_size)
         memset(&info, 0, sizeof info);
         info.lpszTitle = L"Add folder";
         info.ulFlags = BIF_RETURNONLYFSDIRS;
+        timer = dialog_begin();
         item = browse_wide(&info);
+        dialog_end(timer);
         if (item && path_wide(item, wide))
             wide_to_utf8(wide, path, sizeof path);
     } else {
@@ -1025,7 +1080,9 @@ int plat_open_folder_dialog(char *out, size_t out_size)
         memset(&info, 0, sizeof info);
         info.lpszTitle = "Add folder";
         info.ulFlags = BIF_RETURNONLYFSDIRS;
+        timer = dialog_begin();
         item = SHBrowseForFolderA(&info);
+        dialog_end(timer);
         if (item && SHGetPathFromIDListA(item, ansi))
             ansi_to_utf8(ansi, path, sizeof path);
     }

@@ -12,6 +12,7 @@
 
 #include <dirent.h>
 #include <dlfcn.h>
+#include <errno.h>
 #include <fcntl.h>
 #include <limits.h>
 #include <locale.h>
@@ -24,6 +25,10 @@
 #include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
+
+/* From XKBlib.h: part of libX11 itself, though its header (and the many
+ * it brings) is not among the few kept in third_party/x11. */
+extern KeySym XkbKeycodeToKeysym(Display *display, KeyCode keycode, int group, int level);
 
 struct PlatWindow {
     Window xwin;
@@ -88,6 +93,16 @@ static void on_quit_signal(int signo)
     quit_signalled = 1;     /* turned into PEV_QUIT by plat_poll_event() */
 }
 
+/* An error from the X server: a request about a window that has just gone
+ * away, as a rule (another program's, in drag and drop). Xlib's own
+ * handler would end the program on the spot, unsaved; it is let pass. */
+static int ignore_x_error(Display *display, XErrorEvent *error)
+{
+    (void)display;
+    (void)error;
+    return 0;
+}
+
 /* The X connection is gone (the session ending, as a rule); Xlib ends the
  * program once this returns. */
 static int on_x_io_error(Display *display)
@@ -118,6 +133,7 @@ int plat_init(void)
         return 0;
     }
     XSetIOErrorHandler(on_x_io_error);
+    XSetErrorHandler(ignore_x_error);
     {
         /* Logging out or shutting down sends these; poll() in plat_wait()
          * is cut short by them, as it is never restarted. */
@@ -156,13 +172,6 @@ int plat_init(void)
     instance_selection = XInternAtom(dpy, name, False);
     instance_command = XInternAtom(dpy, "_AMPLITUDE_COMMAND", False);
     return 1;
-}
-
-static int ignore_x_error(Display *display, XErrorEvent *error)
-{
-    (void)display;
-    (void)error;
-    return 0;
 }
 
 /* Asks the X server for the media keys wherever the keyboard is. Another
@@ -480,6 +489,11 @@ int plat_window_minimized(PlatWindow *win)
     return win->minimized;
 }
 
+int plat_window_stale(PlatWindow *win)
+{
+    return win->stale;
+}
+
 void plat_window_set_above(PlatWindow *win, int above)
 {
     XEvent request;
@@ -749,6 +763,19 @@ static int translate_key(XKeyEvent *xkey)
         return (int)(sym - XK_a) + 'A';
     if (sym >= XK_space && sym <= XK_asciitilde)
         return (int)sym;
+    /* A letter of another alphabet: the first keyboard layout is Cyrillic,
+     * Greek or the like. The key's letter in a Latin layout, if one is set
+     * up too, so that the shortcuts work as they do on Windows. */
+    if (sym > 0xFF) {
+        int group;
+
+        for (group = 1; group < 4; group++) {
+            KeySym other = XkbKeycodeToKeysym(xkey->display, (KeyCode)xkey->keycode, group, 0);
+
+            if (other >= XK_a && other <= XK_z)
+                return (int)(other - XK_a) + 'A';
+        }
+    }
     return 0;
 }
 
@@ -903,6 +930,10 @@ int plat_poll_event(PlatEvent *ev)
             handle_dnd(ev->win, &xev.xclient);
             break;
         case SelectionNotify:
+            /* Only a drop's: a paste answered too late for
+             * plat_clipboard_text() is not one. */
+            if (xev.xselection.selection != xdnd_selection)
+                break;
             if (xev.xselection.property != None) {
                 unsigned long count;
                 Atom type;
@@ -1020,30 +1051,88 @@ uint32_t plat_ticks_ms(void)
 
 /* --- Dialogs and the file system -------------------------------------------- */
 
+static void (*dialog_tick)(void);
+static int dialog_tick_ms;
+
+void plat_set_dialog_tick(void (*tick)(void), int every_ms)
+{
+    dialog_tick = tick;
+    dialog_tick_ms = every_ms;
+}
+
+/* While the helper is open: what the server has asked to be shown again
+ * is noted (the windows' other events wait), and the player plays on. */
+static void dialog_wait(void)
+{
+    XEvent xev;
+
+    while (XCheckTypedEvent(dpy, Expose, &xev)) {
+        PlatWindow *win = find_window(xev.xany.window);
+
+        if (win)
+            win->stale = 1;
+    }
+    dialog_tick();
+}
+
 /* X11 has no native dialogs, so borrow the desktop's helper tool. Each
- * command prints one chosen path per line. Returns the number of lines. */
+ * command prints one chosen path per line, when it closes. Returns the
+ * number of lines. */
 static int run_dialog(const char *const *commands, int command_count, PlatPathFn fn, void *user)
 {
-    char line[PATH_MAX + 2];
     int i, count = 0;
 
     for (i = 0; i < command_count && !count; i++) {
         FILE *pipe = popen(commands[i], "r");
+        char chunk[4096], *text = NULL, *line, *end;
+        size_t size = 0;
+        int status, lost = 0;
 
         if (!pipe)
             continue;
-        while (fgets(line, sizeof line, pipe)) {
-            size_t len = strlen(line);
+        for (;;) {
+            struct pollfd wait = { fileno(pipe), POLLIN, 0 };
+            int ready = poll(&wait, 1, dialog_tick ? dialog_tick_ms : -1);
+            ssize_t got;
 
-            while (len && (line[len - 1] == '\n' || line[len - 1] == '\r'))
-                line[--len] = '\0';
-            if (len) {
+            if (ready < 0 && errno == EINTR)
+                continue;
+            if (ready == 0) {
+                dialog_wait();
+                continue;
+            }
+            got = read(wait.fd, chunk, sizeof chunk);
+            if (got < 0 && errno == EINTR)
+                continue;
+            if (got <= 0)
+                break;
+            if (!lost) {        /* (and without memory, read on to the end all the same) */
+                char *grown = realloc(text, size + (size_t)got + 1);
+
+                if (grown) {
+                    text = grown;
+                    memcpy(text + size, chunk, (size_t)got);
+                    size += (size_t)got;
+                } else {
+                    lost = 1;
+                }
+            }
+        }
+        status = pclose(pipe);
+        for (line = text; line && !lost && line < text + size; line = end + 1) {
+            text[size] = '\0';
+            end = line + strcspn(line, "\n");
+            *end = '\0';
+            if (end > line && end[-1] == '\r')
+                end[-1] = '\0';
+            if (line[0]) {
                 fn(line, user);
                 count++;
             }
         }
+        free(text);
         /* A helper that ran but was cancelled must not trigger the next one. */
-        if (pclose(pipe) == 256)
+        if (status == 256)
             break;
     }
     return count;

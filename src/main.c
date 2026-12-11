@@ -3402,7 +3402,7 @@ static void render(void)
             eq_model.volume = volume;
             eq_model.balance = balance;
         }
-        if (wins[WIN_EQ].redraw || memcmp(&eq_model, &shown, sizeof shown) != 0) {
+        if (wins[WIN_EQ].redraw || plat_window_stale(wins[WIN_EQ].plat) || memcmp(&eq_model, &shown, sizeof shown) != 0) {
             eq_draw(wins[WIN_EQ].fb, scale, &skin, &eq_model);
             plat_window_present(wins[WIN_EQ].plat, wins[WIN_EQ].fb);
             shown = eq_model;
@@ -3423,7 +3423,7 @@ static void render(void)
             pl_model.shade = 1;
             pl_model.position = -1;     /* not shown in the bar */
         }
-        if (wins[WIN_PL].redraw || memcmp(&pl_model, &shown, sizeof shown) != 0) {
+        if (wins[WIN_PL].redraw || plat_window_stale(wins[WIN_PL].plat) || memcmp(&pl_model, &shown, sizeof shown) != 0) {
             pl_draw(wins[WIN_PL].fb, scale, &skin, &pl_model);
             plat_window_present(wins[WIN_PL].plat, wins[WIN_PL].fb);
             shown = pl_model;
@@ -3568,6 +3568,29 @@ static void keep_alive(void)
     render();
 }
 
+static void stream_news(void);
+
+/* What the audio engine has to report: the next track begun, the list
+ * come to its end, a station's news. */
+static void playback_news(void)
+{
+    if (audio_take_advanced() && playlist_get(queued_index))
+        track_started(queued_index);
+    if (audio_take_finished() && !play_next(1))
+        audio_stop();
+    stream_news();
+}
+
+/* While a system dialog (Add files, Save playlist...) is open, in place of
+ * the main loop it holds up: the player goes on from track to track, and
+ * its windows show it. What the user does in them waits for the dialog to
+ * close, like everything else the loop does. */
+static void dialog_tick(void)
+{
+    playback_news();
+    render();
+}
+
 /* Has every window that is shown been put on screen by the system? */
 static int all_exposed(void)
 {
@@ -3587,13 +3610,7 @@ static void cd_names_news(void)
     char device[CD_DEVICE_MAX], text[400];
     int i, t, number;
 
-    if (cd_names_wanted[0]) {
-        cd_names_request(cd_names_wanted, cd_names_on);
-        cd_names_wanted[0] = '\0';
-    }
-    if (!names)
-        return;
-    for (i = 0; i < playlist_count(); i++) {
+    for (i = 0; names && i < playlist_count(); i++) {
         const char *path = playlist_get(i)->path;
 
         if (!path_is_cd(path) || !cd_split_path(path, device, sizeof device, &number) ||
@@ -3610,8 +3627,13 @@ static void cd_names_news(void)
             snprintf(text, sizeof text, "%s", names->track[t].title);
         playlist_set_title(i, text);
     }
-    if (track_loaded)
+    if (names && track_loaded)
         show_title();
+    /* Only now, with `names` used: the next lookup writes where it points. */
+    if (cd_names_wanted[0]) {
+        cd_names_request(cd_names_wanted, cd_names_on);
+        cd_names_wanted[0] = '\0';
+    }
 }
 
 /* What a stream has to report since the last frame: that it could not be
@@ -3826,6 +3848,7 @@ int main(int argc, char **argv)
 
     /* Only now: saving any earlier would write an unfinished playlist. */
     plat_on_forced_exit(save_all);
+    plat_set_dialog_tick(dialog_tick, FRAME_MS);
     while (running) {
         PlatEvent ev;
         int wait;
@@ -3835,11 +3858,7 @@ int main(int argc, char **argv)
         if (!running)
             break;      /* the windows may be gone already (see set_scale()) */
 
-        if (audio_take_advanced() && playlist_get(queued_index))
-            track_started(queued_index);
-        if (audio_take_finished() && !play_next(1))
-            audio_stop();
-        stream_news();
+        playback_news();
         probe_news();
         cd_names_news();
         if (queue_dirty)
