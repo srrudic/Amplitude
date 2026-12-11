@@ -3940,6 +3940,17 @@ static void save_all(void)
     }
 }
 
+#define USAGE "usage: amplitude [--scale N|auto] [--skin file.wsz|default] [--enqueue] [--version] [file|folder...]\n"
+
+static int file_exists(const char *path)
+{
+    FILE *f = plat_fopen(path, "rb");
+
+    if (f)
+        fclose(f);
+    return f != NULL;
+}
+
 int main(int argc, char **argv)
 {
     const char *skin_arg = NULL;
@@ -3959,9 +3970,20 @@ int main(int argc, char **argv)
         } else if (strcmp(argv[i], "--enqueue") == 0) {
             enqueue = 1;
         } else if (strcmp(argv[i], "--help") == 0) {
-            printf("usage: amplitude [--scale N|auto] [--skin file.wsz|default] [--enqueue] [file|folder...]\n");
+            printf("%s", USAGE);
             free_paths(paths, path_count);
             return 0;
+        } else if (strcmp(argv[i], "-v") == 0 || strcmp(argv[i], "--version") == 0) {
+            printf("Amplitude %s\n", AMPLITUDE_VERSION);
+            free_paths(paths, path_count);
+            return 0;
+        } else if (argv[i][0] == '-' && !plat_is_dir(argv[i]) && !file_exists(argv[i])) {
+            /* An option misspelt, or one this version lacks: taken for a
+             * file, it would start a playlist of its own and replace the
+             * saved one on exit. */
+            fprintf(stderr, "amplitude: unknown option %s\n%s", argv[i], USAGE);
+            free_paths(paths, path_count);
+            return 2;
         } else {
             char full[2048];
 

@@ -5,7 +5,7 @@ for how the code works, see `DEVELOPMENT.md`.
 
 ## Running it
 
-    amplitude [--scale N|auto] [--skin file.wsz|default] [--enqueue] [file|folder...]
+    amplitude [--scale N|auto] [--skin file.wsz|default] [--enqueue] [--version] [file|folder...]
 
 By default the windows are drawn at 1.2 times their native 275x116 size,
 multiplied by the desktop's display scaling (120% on an unscaled desktop,
@@ -22,6 +22,11 @@ can be audio files, playlists (`.m3u`, `.m3u8`, `.pls`) or folders (added
 recursively, in name order). Started without files, Amplitude brings back the previous playlist; started
 with files, it starts a new playlist with them, as Winamp does, and the old
 one is not kept.
+
+`--version` (or `-v`) prints the version (on Linux; on Windows the player
+has no console to print to). Any other argument that starts with `-` and is
+not a file or folder is refused with the usage line, so that a mistyped
+option never starts a playlist of its own.
 
 Only one player runs at a time: starting Amplitude again hands its files to
 the running one, which plays the first of them, or just adds them with

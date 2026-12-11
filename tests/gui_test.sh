@@ -133,6 +133,10 @@ drive key 0 v 0
 echo "--- a second start hands its file to the running player"
 "$PLAYER" --enqueue "$WORK/more/extra two.wav"
 ok "the second instance exited at once" test $? -eq 0
+echo "--- options: the version, and one unknown that must not become a track"
+ok "--version prints the version" sh -c "'$PLAYER' --version | grep -q '^Amplitude [0-9]'"
+"$PLAYER" --bogus 2>/dev/null
+ok "an unknown option is refused" test $? -eq 2
 sleep 0.5
 quit
 

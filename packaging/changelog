@@ -1,3 +1,17 @@
+amplitude (0.2.13) unstable; urgency=medium
+
+  * Past 100 minutes the time shows minutes and seconds, as Winamp did
+    (108:14), instead of hours and minutes, so the seconds keep moving.
+  * Fixed: with always on top on, the player covered its own file and
+    folder dialogs.
+  * Fixed: a file opened again from the file manager was added to the
+    playlist once more; the entry already there now plays.
+  * --version (or -v) prints the version. Fixed: an unknown option was
+    taken for a file, so the player started with a playlist of that one
+    missing file and saved it over the old one on exit.
+
+ -- Srđan Rudić <blaster7th@gmail.com>  Fri, 11 Dec 2026 15:39:16 +0100
+
 amplitude (0.2.12) unstable; urgency=medium
 
   * Windows snap to the edges of the screen: of the monitor they are on,
