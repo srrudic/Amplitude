@@ -39,10 +39,26 @@ start() {       # start <player arguments...>
     export DRIVE_PID
     sleep 1.2
 }
-quit() {        # clicks the close button (main window at 100%: 268,7) and waits
-    "$DRIVE" click 0 268 7 0 >/dev/null
+# Waits for the player to exit, for at most 20 seconds: one that does not
+# (a click that missed the close button, say) is a failure, not a test run
+# that hangs until CI gives up on it.
+wait_player() {
+    tries=0
+    while kill -0 "$DRIVE_PID" 2>/dev/null && [ $tries -lt 200 ]; do
+        sleep 0.1
+        tries=$((tries + 1))
+    done
+    if kill -0 "$DRIVE_PID" 2>/dev/null; then
+        echo "FAIL  the player did not exit; stopped"
+        failed=1
+        kill -KILL "$DRIVE_PID" 2>/dev/null
+    fi
     wait "$DRIVE_PID" 2>/dev/null
     DRIVE_PID=
+}
+quit() {        # clicks the close button (main window at 100%: 268,7) and waits
+    "$DRIVE" click 0 268 7 0 >/dev/null
+    wait_player
 }
 drive() { "$DRIVE" "$@" || failed=1; }
 
@@ -144,15 +160,15 @@ ok "playlist kept across the restart" tracks 6
 
 echo "--- colour change from the menu"
 start
-drive rclick 0 50 50 500 300  menu 30 205  popup yes  menu 30 52  popup no     # Color... > Amber
+drive rclick 0 50 50 500 300  menu 30 244  popup yes  menu 30 52  popup no     # Color... > Amber
 quit
 ok "colour saved" setting "color=#FFB347"
 
 echo "--- size change while running"
 start
-drive rclick 0 50 50 500 300  menu 30 191  popup yes  menu 30 91  wait 500     # Size... > 200%
+drive rclick 0 50 50 500 300  menu 30 230  popup yes  menu 30 91  wait 500     # Size... > 200%
 drive size 0 550 232  size 1 550 232  below 0 1
-"$DRIVE" click 0 536 14 0 >/dev/null; wait "$DRIVE_PID" 2>/dev/null; DRIVE_PID=
+"$DRIVE" click 0 536 14 0 >/dev/null; wait_player
 ok "size saved" setting "scale_percent=200"
 
 echo "--- a size too large for the stack: the playlist moves beside the main window"
@@ -161,9 +177,9 @@ echo "--- a size too large for the stack: the playlist moves beside the main win
 export XDG_CONFIG_HOME="$WORK/config-large"
 INI="$XDG_CONFIG_HOME/amplitude/amplitude.ini"
 start --scale 1
-drive rclick 0 50 50 500 300  menu 30 191  popup yes  menu 30 117  wait 800     # Size... > 300%
+drive rclick 0 50 50 500 300  menu 30 230  popup yes  menu 30 117  wait 800     # Size... > 300%
 drive size 0 825 348  onscreen 0  onscreen 1  onscreen 2
-"$DRIVE" click 0 804 21 0 >/dev/null; wait "$DRIVE_PID" 2>/dev/null; DRIVE_PID=
+"$DRIVE" click 0 804 21 0 >/dev/null; wait_player
 
 echo "--- a file that cannot be played is passed over"
 # Fresh settings; three files of which the middle one is recognised as Ogg
@@ -219,13 +235,13 @@ INI="$XDG_CONFIG_HOME/amplitude/amplitude.ini"
 M3U="$XDG_CONFIG_HOME/amplitude/amplitude.m3u8"
 start --scale 1 "$WORK/move"
 drive key 0 e 0  hidden 2
-kill -TERM "$DRIVE_PID"; wait "$DRIVE_PID" 2>/dev/null; DRIVE_PID=
+kill -TERM "$DRIVE_PID"; wait_player
 ok "SIGTERM: the hidden playlist was saved" setting "pl_visible=0"
 ok "SIGTERM: and so was the playlist" tracks 4
 # The display connection is lost (the session's display server gone).
 start
 drive key 0 g 0  hidden 1  killclient 0
-wait "$DRIVE_PID" 2>/dev/null; DRIVE_PID=
+wait_player
 ok "display lost: the hidden equaliser was saved" setting "eq_visible=0"
 ok "display lost: and so was the playlist" tracks 4
 
@@ -423,22 +439,22 @@ ok "and turned off again" setting "main_shade=0"
 echo "--- ReplayGain"
 # Main menu > ReplayGain... > Track gain, then > Album gain; saved
 start --scale 1
-drive rclick 0 50 50 500 300  menu 30 148  popup yes  menu 30 39  popup no
+drive rclick 0 50 50 500 300  menu 30 187  popup yes  menu 30 39  popup no
 quit
 ok "track gain was saved" setting "replaygain=1"
 start --scale 1
-drive rclick 0 50 50 500 300  menu 30 148  popup yes  menu 30 52  popup no
+drive rclick 0 50 50 500 300  menu 30 187  popup yes  menu 30 52  popup no
 quit
 ok "album gain was saved" setting "replaygain=2"
 
 echo "--- output device"
 # Main menu > Output device... > the first device listed, then > System default
 start --scale 1
-drive rclick 0 50 50 500 300  menu 30 161  popup yes  menu 30 44  popup no
+drive rclick 0 50 50 500 300  menu 30 200  popup yes  menu 30 44  popup no
 quit
 ok "a device was chosen and saved" sh -c "grep -q '^output_device=..*' '$INI'"
 start --scale 1
-drive rclick 0 50 50 500 300  menu 30 161  popup yes  menu 30 26  popup no
+drive rclick 0 50 50 500 300  menu 30 200  popup yes  menu 30 26  popup no
 quit
 ok "the default was saved" setting "output_device="
 

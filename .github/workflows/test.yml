@@ -66,6 +66,7 @@ jobs:
   # switched ubuntu-latest can fail for reasons of its own.
   gui:
     runs-on: ubuntu-24.04
+    timeout-minutes: 20     # a stuck test fails here, not after GitHub's six hours
     steps:
       - uses: actions/checkout@v4
 
