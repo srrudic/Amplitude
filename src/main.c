@@ -106,8 +106,8 @@ static const char *notice;          /* shown in the volume's place, for as long,
 static int stop_after_current;      /* Ctrl+V: playback stops when this track ends */
 static int fading;                  /* Shift+V: the sound fades out, then playback stops */
 static uint32_t fade_started;
-static char window_title[600];
-static int skin_serial;             /* goes up with every change of skin, for update_shapes() */      /* what the main window's title was last set to */
+static char window_title[600];      /* what the main window's title was last set to */
+static int shape_serial;            /* goes up with every new skin and new set of windows, for update_shapes() */
 static int shuffle, repeat;     /* repeat: 0 off, 1 the list, 2 the track */
 static int cd_names_on;             /* look CD track names up on the internet when the disc has none */
 static char cd_names_wanted[CD_DEVICE_MAX];     /* a disc just added, whose names are yet to be asked for */
@@ -1210,7 +1210,7 @@ static void set_skin(const char *path)
         full[0] = '\0';
     }
     snprintf(config.skin, sizeof config.skin, "%s", full);
-    skin_serial++;
+    shape_serial++;
     pl_set_skin(&skin);     /* the playlist's title bar height goes with the skin */
     clamp_scroll();
     redraw_all();
@@ -1584,6 +1584,7 @@ static int create_windows(void)
     }
     plat_instance_claim(wins[WIN_MAIN].plat);
     window_title[0] = '\0';         /* a new window has the plain name */
+    shape_serial++;                 /* and no shape yet */
     plat_window_set_pos(wins[WIN_MAIN].plat, wins[WIN_MAIN].x, wins[WIN_MAIN].y);
     wins[WIN_MAIN].visible = wins[WIN_MAIN].placed = 1;
     plat_window_show(wins[WIN_MAIN].plat, 1);
@@ -3487,7 +3488,7 @@ static void update_shapes(void)
     static const struct { int win, normal, shaded; } shaped[2] = {
         { WIN_MAIN, SKIN_REGION_MAIN, SKIN_REGION_MAIN_SHADE },
         { WIN_EQ, SKIN_REGION_EQ, SKIN_REGION_EQ_SHADE } };
-    static struct { PlatWindow *plat; int serial, w, h, real_w, real_h; } done[2];
+    static struct { int serial, w, h, real_w, real_h; } done[2];
     int i;
 
     for (i = 0; i < 2; i++) {
@@ -3495,11 +3496,10 @@ static void update_shapes(void)
         int real_w = to_real(win->w), real_h = to_real(win->h);
         unsigned char *mask;
 
-        if (!win->plat || (done[i].plat == win->plat && done[i].serial == skin_serial && done[i].w == win->w &&
+        if (!win->plat || (done[i].serial == shape_serial && done[i].w == win->w &&
                            done[i].h == win->h && done[i].real_w == real_w && done[i].real_h == real_h))
             continue;
-        done[i].plat = win->plat;
-        done[i].serial = skin_serial;
+        done[i].serial = shape_serial;
         done[i].w = win->w;
         done[i].h = win->h;
         done[i].real_w = real_w;
@@ -3769,8 +3769,8 @@ static void stop_after_this(void)
 
     stop_after_current = 0;
     audio_stop();
-    if (next >= 0 && next != track_index)
-        load_track(next);
+    if (next >= 0 && next != track_index && load_track(next))
+        track_chosen = 1;       /* if it will not play after all, it says so and stays: no skipping on */
 }
 
 /* What the audio engine has to report: the next track begun, the list
