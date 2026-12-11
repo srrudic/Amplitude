@@ -494,14 +494,11 @@ int plat_window_stale(PlatWindow *win)
     return win->stale;
 }
 
-void plat_window_set_above(PlatWindow *win, int above)
+/* A mapped window asks the window manager (EWMH _NET_WM_STATE). */
+static void request_above(PlatWindow *win, int above)
 {
     XEvent request;
 
-    win->above = above;
-    if (!win->mapped)
-        return;     /* plat_window_show() sets it */
-    /* A mapped window asks the window manager (EWMH _NET_WM_STATE). */
     memset(&request, 0, sizeof request);
     request.xclient.type = ClientMessage;
     request.xclient.window = win->xwin;
@@ -512,6 +509,13 @@ void plat_window_set_above(PlatWindow *win, int above)
     request.xclient.data.l[3] = 1;                 /* from an application */
     XSendEvent(dpy, DefaultRootWindow(dpy), False, SubstructureRedirectMask | SubstructureNotifyMask, &request);
     XFlush(dpy);
+}
+
+void plat_window_set_above(PlatWindow *win, int above)
+{
+    win->above = above;
+    if (win->mapped)
+        request_above(win, above);     /* otherwise plat_window_show() sets it */
 }
 
 /* The Shape extension, loaded when first needed, as Xinerama is below. */
@@ -1160,8 +1164,14 @@ static void dialog_wait(void)
  * number of lines. */
 static int run_dialog(const char *const *commands, int command_count, PlatPathFn fn, void *user)
 {
+    PlatWindow *win;
     int i, count = 0;
 
+    /* The helper is another program's window, which the window manager keeps
+     * below windows that are always on top: they give that up meanwhile. */
+    for (win = windows; win; win = win->next)
+        if (win->mapped && win->above)
+            request_above(win, 0);
     for (i = 0; i < command_count && !count; i++) {
         FILE *pipe = popen(commands[i], "r");
         char chunk[4096], *text = NULL, *line, *end;
@@ -1215,6 +1225,9 @@ static int run_dialog(const char *const *commands, int command_count, PlatPathFn
         if (status == 256)
             break;
     }
+    for (win = windows; win; win = win->next)
+        if (win->mapped && win->above)
+            request_above(win, 1);
     return count;
 }
 

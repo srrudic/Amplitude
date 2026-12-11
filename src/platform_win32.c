@@ -870,9 +870,13 @@ int plat_instance_send(const char *const *paths, int count, int enqueue)
     return 1;
 }
 
+static HWND dialog_owner;   /* the main window, which the dialogs belong to */
+
 void plat_instance_claim(PlatWindow *main_window)
 {
     int i;
+
+    dialog_owner = main_window->hwnd;
 
     /* Later instances find the main window by this mark. Being the
      * player is also when the media keys
@@ -959,6 +963,7 @@ int plat_open_files_dialog(PlatPathFn fn, void *user)
         memset(&ofn, 0, sizeof ofn);
         wide[0] = 0;
         ofn.lStructSize = OPENFILENAME_SIZE_VERSION_400W;
+        ofn.hwndOwner = dialog_owner;
         ofn.lpstrFilter = FILTER(WIDE);
         ofn.lpstrFile = wide;
         ofn.nMaxFile = sizeof wide / sizeof wide[0];
@@ -987,6 +992,7 @@ int plat_open_files_dialog(PlatPathFn fn, void *user)
         memset(&ofn, 0, sizeof ofn);
         ansi[0] = '\0';
         ofn.lStructSize = OPENFILENAME_SIZE_VERSION_400A;
+        ofn.hwndOwner = dialog_owner;
         ofn.lpstrFilter = FILTER(NARROW);
         ofn.lpstrFile = ansi;
         ofn.nMaxFile = sizeof ansi;
@@ -1084,6 +1090,7 @@ int plat_save_file_dialog(char *out, size_t out_size, int kind)
 
         memset(&ofn, 0, sizeof ofn);
         ofn.lStructSize = OPENFILENAME_SIZE_VERSION_400W;
+        ofn.hwndOwner = dialog_owner;
         ofn.lpstrFilter = preset ? L"Equaliser presets (*.eqf)\0*.eqf\0All files\0*.*\0"
                                  : L"Playlists (*.m3u8, *.m3u)\0*.m3u8;*.m3u\0All files\0*.*\0";
         ofn.lpstrFile = wide;
@@ -1102,6 +1109,7 @@ int plat_save_file_dialog(char *out, size_t out_size, int kind)
 
         memset(&ofn, 0, sizeof ofn);
         ofn.lStructSize = OPENFILENAME_SIZE_VERSION_400A;
+        ofn.hwndOwner = dialog_owner;
         ofn.lpstrFilter = preset ? "Equaliser presets (*.eqf)\0*.eqf\0All files\0*.*\0"
                                  : "Playlists (*.m3u8, *.m3u)\0*.m3u8;*.m3u\0All files\0*.*\0";
         ofn.lpstrFile = ansi;
@@ -1138,6 +1146,7 @@ int plat_open_folder_dialog(char *out, size_t out_size)
         BROWSEINFOW info;
 
         memset(&info, 0, sizeof info);
+        info.hwndOwner = dialog_owner;
         info.lpszTitle = L"Add folder";
         info.ulFlags = BIF_RETURNONLYFSDIRS;
         timer = dialog_begin();
@@ -1150,6 +1159,7 @@ int plat_open_folder_dialog(char *out, size_t out_size)
         BROWSEINFOA info;
 
         memset(&info, 0, sizeof info);
+        info.hwndOwner = dialog_owner;
         info.lpszTitle = "Add folder";
         info.ulFlags = BIF_RETURNONLYFSDIRS;
         timer = dialog_begin();

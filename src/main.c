@@ -3284,6 +3284,22 @@ static void handle_event(const PlatEvent *ev)
                 opened_before = 1;
             }
         }
+        /* A file opened again (not enqueued) is not added twice: the entry
+         * already there is the one that plays. */
+        if ((ev->flags & (PFILE_REMOTE | PFILE_ENQUEUE)) == PFILE_REMOTE) {
+            int existing = -1;
+
+            for (before = 0; before < playlist_count() && existing < 0; before++)
+                if (strcmp(playlist_get(before)->path, ev->path) == 0)
+                    existing = before;
+            if (existing >= 0) {
+                if (batch_play) {
+                    play_track(existing);
+                    batch_play = 0;
+                }
+                break;
+            }
+        }
         before = playlist_count();
         add_path(ev->path, 0);
         if (batch_play && playlist_count() > before) {
