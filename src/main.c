@@ -45,7 +45,7 @@
 #define DOUBLE_CLICK_MS 400
 #define FADE_MS         1500    /* Shift+V: how long the sound takes to fade out before stopping */
 #define READOUT_MS      1000    /* how long the volume stays in the title display after a key or wheel step */
-#define MULTI_OPEN_MS   1000    /* starts this close together are one "open these files" */
+#define MULTI_OPEN_MS   500     /* starts this close together are one "open these files"; longer catches two double clicks */
 #define WHEEL_ROWS      3
 #define MAX_FOLDER_DEPTH 16
 #define HISTORY_MAX     256     /* tracks that "previous" can step back through in shuffle */
