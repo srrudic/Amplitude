@@ -148,6 +148,9 @@ static const char *jump_chosen;     /* path of the highlighted track: only compa
 
 /* Open location */
 static char url_text[1024];         /* the address being typed */
+static size_t url_cursor;           /* the byte in it the cursor is before */
+static size_t url_anchor;           /* the selection's other end; with none, the same */
+static uint32_t url_ticks;          /* the last key: the cursor blinks from there */
 static char stream_song[256];       /* what the station says it is playing */
 static char failed_path[1024];      /* the last track that could not be played, */
 static char failed_why[160];        /* and why ("": not known) */
@@ -1968,6 +1971,8 @@ static void jump_enqueue_selected(void)
 static void open_url_window(int preset)
 {
     url_text[0] = '\0';
+    url_cursor = url_anchor = 0;
+    url_ticks = plat_ticks_ms();
     prompt_preset = preset;
     if (wins[WIN_URL].visible)
         wins[WIN_URL].redraw = 1;
@@ -2003,14 +2008,90 @@ static void url_accept(void)
         play_track(before);
 }
 
+/* Moves the cursor; with `extend` what it passes over is selected. */
+static void url_move(size_t to, int extend)
+{
+    url_cursor = to;
+    if (!extend)
+        url_anchor = to;
+}
+
+/* Puts text in place of the selection, or at the cursor if there is none:
+ * as many whole characters of it as fit. */
+static void url_insert(const char *text)
+{
+    size_t from = url_cursor < url_anchor ? url_cursor : url_anchor, to = url_cursor + url_anchor - from;
+    size_t n = strlen(text), rest = strlen(url_text + to) + 1;
+    size_t room = (prompt_preset ? EQF_NAME_MAX : sizeof url_text) - from - rest;
+
+    if (n > room)
+        for (n = room; n && ((unsigned char)text[n] & 0xC0) == 0x80; n--)
+            ;
+    memmove(url_text + from + n, url_text + to, rest);
+    memcpy(url_text + from, text, n);
+    url_move(from + n, 0);
+}
+
+static void url_copy(void)
+{
+    char copied[sizeof url_text];
+
+    if (url_cursor == url_anchor)
+        return;
+    snprintf(copied, sizeof copied, "%.*s", abs((int)url_cursor - (int)url_anchor),
+             url_text + (url_cursor < url_anchor ? url_cursor : url_anchor));
+    plat_clipboard_set(copied);
+}
+
+static int is_word(char ch)
+{
+    return (ch >= '0' && ch <= '9') || (ch >= 'A' && ch <= 'Z') || (ch >= 'a' && ch <= 'z') || (ch & 0x80);
+}
+
+/* A press of the mouse in the text: puts the cursor there, or with Shift
+ * extends the selection to there. (Dragging on selects; see track_mouse.) A
+ * double click selects the word, for which it returns 1. */
+static int url_click(const PlatEvent *ev)
+{
+    static uint32_t last_ticks;
+    static size_t last_at;
+    size_t at = (size_t)url_text_at(scale, url_text, ev->x);
+    int twice = at == last_at && plat_ticks_ms() - last_ticks < DOUBLE_CLICK_MS;
+
+    url_ticks = last_ticks = plat_ticks_ms();
+    last_at = at;
+    url_move(at, ev->mods & PMOD_SHIFT);
+    if (!twice)
+        return 0;
+    while (url_anchor && is_word(url_text[url_anchor - 1]))
+        url_anchor--;
+    while (is_word(url_text[url_cursor]))
+        url_cursor++;
+    return 1;
+}
+
+/* Where the character before or after the cursor begins or ends, however
+ * many bytes it takes. */
+static size_t url_step(int forward)
+{
+    size_t at = url_cursor;
+
+    if (forward ? !url_text[at] : !at)
+        return at;
+    do
+        at += forward ? 1 : -1;
+    while (((unsigned char)url_text[at] & 0xC0) == 0x80);
+    return at;
+}
+
 /* Keyboard input while the Open location window is open. */
 static void url_input(const PlatEvent *ev)
 {
-    size_t len = strlen(url_text), limit = prompt_preset ? EQF_NAME_MAX : sizeof url_text;
+    int selected = url_cursor != url_anchor, shift = ev->mods & PMOD_SHIFT;
 
+    url_ticks = plat_ticks_ms();
     if (ev->type == PEV_TEXT) {
-        if (len + strlen(ev->text) < limit)
-            strcat(url_text, ev->text);
+        url_insert(ev->text);
         return;
     }
     switch (ev->key) {
@@ -2020,31 +2101,53 @@ static void url_input(const PlatEvent *ev)
     case PK_ENTER:
         url_accept();
         break;
+    case PK_LEFT:
+    case PK_RIGHT:
+        if (selected && !shift)     /* to that end of the selection */
+            url_move((url_cursor < url_anchor) == (ev->key == PK_LEFT) ? url_cursor : url_anchor, 0);
+        else
+            url_move(url_step(ev->key == PK_RIGHT), shift);
+        break;
+    case PK_HOME:
+        url_move(0, shift);
+        break;
+    case PK_END:
+        url_move(strlen(url_text), shift);
+        break;
     case PK_BACKSPACE:
-        while (len && ((unsigned char)url_text[len - 1] & 0xC0) == 0x80)
-            len--;
-        if (len)
-            url_text[len - 1] = '\0';
+    case PK_DELETE:
+        if (!selected)
+            url_move(url_step(ev->key == PK_DELETE), 1);
+        url_insert("");
         break;
-    case 'V':
-        if (ev->mods & PMOD_CTRL) {     /* paste, keeping only what can be an address */
-            char pasted[sizeof url_text];
-            size_t i;
+    }
+    /* (Ctrl+Alt is how Windows reports AltGr, which types characters.) */
+    if (!(ev->mods & PMOD_CTRL) || (ev->mods & PMOD_ALT))
+        return;
+    switch (ev->key) {
+    case 'A':
+        url_anchor = 0;
+        url_cursor = strlen(url_text);
+        break;
+    case 'C':
+    case 'X':
+        url_copy();
+        if (ev->key == 'X')
+            url_insert("");
+        break;
+    case 'V': {     /* keeping only what can be an address */
+        char pasted[sizeof url_text];
+        size_t i, kept = 0;
 
-            if (!plat_clipboard_text(pasted, sizeof pasted))
-                break;
-            for (i = 0; pasted[i] && len + 1 < limit; i++)
-                if ((unsigned char)pasted[i] > ' ' || (prompt_preset && pasted[i] == ' '))
-                    url_text[len++] = pasted[i];
-            if (((unsigned char)pasted[i] & 0xC0) == 0x80) {    /* the limit cut a character short */
-                while (len && ((unsigned char)url_text[len - 1] & 0xC0) == 0x80)
-                    len--;
-                if (len)
-                    len--;
-            }
-            url_text[len] = '\0';
-        }
+        if (!plat_clipboard_text(pasted, sizeof pasted))
+            break;
+        for (i = 0; pasted[i]; i++)
+            if ((unsigned char)pasted[i] > ' ' || (prompt_preset && pasted[i] == ' '))
+                pasted[kept++] = pasted[i];
+        pasted[kept] = '\0';
+        url_insert(pasted);
         break;
+    }
     }
 }
 
@@ -3210,6 +3313,9 @@ static void track_mouse(const PlatEvent *ev)
     case UI_INFO_TITLEBAR:
         update_drag(ev);
         break;
+    case UI_URL_TEXT:
+        url_cursor = (size_t)url_text_at(scale, url_text, ev->x);
+        break;
     case UI_VOLUME:
         set_volume(ui_slider_value(UI_VOLUME, ev->x));
         break;
@@ -3422,6 +3528,10 @@ static void handle_event(const PlatEvent *ev)
                 jump_selected = click_row = row;
                 click_ticks = now;
             }
+        }
+        if (pressed == UI_URL_TEXT && url_click(ev)) {
+            pressed = UI_NONE;      /* the word stays selected */
+            break;
         }
         if (pressed == UI_TITLEBAR || pressed == UI_EQ_TITLEBAR || pressed == UI_PL_TITLEBAR) {
             /* A double click on the title bar: windowshade mode. */
@@ -3766,14 +3876,18 @@ static void render(void)
     if (wins[WIN_URL].visible) {
         static char shown_text[sizeof url_text];
         static int shown_pressed, shown_cursor;
-        uint32_t ticks = plat_ticks_ms();
+        static size_t shown_at, shown_anchor;
+        uint32_t ticks = plat_ticks_ms() - url_ticks;
         int cursor_on = ticks / UI_BLINK_MS % 2 == 0;
 
         if (wins[WIN_URL].redraw || pressed != shown_pressed || cursor_on != shown_cursor ||
-            strcmp(url_text, shown_text) != 0) {
-            url_draw(wins[WIN_URL].fb, scale, prompt_preset, url_text, pressed, ticks);
+            url_cursor != shown_at || url_anchor != shown_anchor || strcmp(url_text, shown_text) != 0) {
+            url_draw(wins[WIN_URL].fb, scale, prompt_preset, url_text, (int)url_cursor, (int)url_anchor,
+                     pressed, ticks);
             plat_window_present(wins[WIN_URL].plat, wins[WIN_URL].fb);
             snprintf(shown_text, sizeof shown_text, "%s", url_text);
+            shown_at = url_cursor;
+            shown_anchor = url_anchor;
             shown_pressed = pressed;
             shown_cursor = cursor_on;
             wins[WIN_URL].redraw = 0;

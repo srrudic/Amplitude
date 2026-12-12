@@ -407,6 +407,33 @@ quit
 ok "the station's address is in the playlist" grep -qx "http://127.0.0.1:$STREAM_PORT/radio" "$M3U"
 ok "the player reported no errors" sh -c "! grep -q '^amplitude:' '$WORK/stderr'"
 
+echo "--- Open location: the cursor moves, and typing and deleting follow it"
+export XDG_CONFIG_HOME="$WORK/config-cursor"
+M3U="$XDG_CONFIG_HOME/amplitude/amplitude.m3u8"
+start --scale 1
+drive key 0 l 4  size 5 275 76
+for key in o c a x l o s z t y Home l End BackSpace Left Left Delete Left Left Left BackSpace Right h; do
+    drive key 5 "$key" 0
+done
+drive key 5 Return 0  hidden 5
+quit
+ok "the edited address is in the playlist" grep -qx "http://localhost" "$M3U"
+# Selecting: with Shift, cut and pasted elsewhere, typed over; a double click
+# takes the word, a drag to the left of the field all before it, a click none.
+start --scale 1
+drive key 0 l 4  size 5 275 76
+for key in q w l o c a l Home; do drive key 5 "$key" 0; done
+drive key 5 Right 1  key 5 Right 1  key 5 x 4  key 5 End 0  key 5 v 4  key 5 Left 1  key 5 Left 1  key 5 2 0
+drive key 5 slash 0  key 5 q 0  key 5 w 0  dclick 5 60 37  key 5 a 0
+drive key 5 Return 0  hidden 5
+drive key 0 l 4  size 5 275 76
+for key in q w e; do drive key 5 "$key" 0; done
+drive drag 5 100 37 -98 0  key 5 l 0  key 5 2 0  click 5 13 37 0  key 5 Delete 0  key 5 a 4  key 5 c 4  key 5 End 0  key 5 v 4
+drive key 5 Return 0  hidden 5
+quit
+ok "cut, pasted and typed over" grep -qx "http://local2/a" "$M3U"
+ok "selected with the mouse" grep -qx "http://22" "$M3U"
+
 echo "--- a stream that cannot be opened is passed over"
 # Like the broken file further up, but the failure only shows a moment after
 # the list has moved on to it.

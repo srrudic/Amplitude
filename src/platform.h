@@ -212,6 +212,8 @@ void plat_thread_give_way(int on);
 
 /* Text on the clipboard as UTF-8, for pasting. Returns 0 if there is none. */
 int  plat_clipboard_text(char *out, size_t out_size);
+/* Puts text (UTF-8, at most 1023 bytes) on the clipboard. */
+void plat_clipboard_set(const char *text);
 
 /* Opens a web address in the user's browser. */
 void plat_open_url(const char *url);

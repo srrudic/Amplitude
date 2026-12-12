@@ -57,6 +57,7 @@ static XIM input_method;
 static PlatEvent pending;   /* an event that follows another: PEV_TEXT its key, PEV_ACTIVATE a PEV_FOCUS_OUT */
 static PlatWindow *windows;
 static PlatWindow *main_window;     /* receives the media keys */
+static char clipboard_text[1024];   /* what plat_clipboard_set() put there */
 
 /* Media keys. Where the desktop has media controls (MPRIS, see mpris.c) it
  * owns the keys and passes them on, and that is the only route used, since
@@ -907,6 +908,35 @@ static int translate_key(XKeyEvent *xkey)
     return 0;
 }
 
+/* Another program pastes what plat_clipboard_set() put on the clipboard:
+ * it names the kind of text it wants, or first asks which there are. */
+static void give_clipboard(const XSelectionRequestEvent *request)
+{
+    Atom utf8 = XInternAtom(dpy, "UTF8_STRING", False), targets = XInternAtom(dpy, "TARGETS", False);
+    Atom kinds[2], property = request->property != None ? request->property : request->target;
+    XEvent reply;
+
+    kinds[0] = targets;
+    kinds[1] = utf8;
+    if (request->selection != XInternAtom(dpy, "CLIPBOARD", False))
+        property = None;
+    else if (request->target == targets)
+        XChangeProperty(dpy, request->requestor, property, XA_ATOM, 32, PropModeReplace, (unsigned char *)kinds, 2);
+    else if (request->target == utf8)
+        XChangeProperty(dpy, request->requestor, property, utf8, 8, PropModeReplace,
+                        (unsigned char *)clipboard_text, (int)strlen(clipboard_text));
+    else
+        property = None;        /* not to be had */
+    memset(&reply, 0, sizeof reply);
+    reply.xselection.type = SelectionNotify;
+    reply.xselection.requestor = request->requestor;
+    reply.xselection.selection = request->selection;
+    reply.xselection.target = request->target;
+    reply.xselection.property = property;
+    reply.xselection.time = request->time;
+    XSendEvent(dpy, request->requestor, False, NoEventMask, &reply);
+}
+
 /* Works out what character, if any, a key press types, and queues it as a
  * PEV_TEXT event to follow the key event. */
 static void queue_text(PlatWindow *win, XKeyEvent *xkey)
@@ -1056,6 +1086,9 @@ int plat_poll_event(PlatEvent *ev)
                 return 1;
             }
             handle_dnd(ev->win, &xev.xclient);
+            break;
+        case SelectionRequest:
+            give_clipboard(&xev.xselectionrequest);
             break;
         case SelectionNotify:
             /* Only a drop's: a paste answered too late for
@@ -1322,6 +1355,10 @@ int plat_clipboard_text(char *out, size_t out_size)
      * is alive. */
     if (!main_window || out_size < 2)
         return 0;
+    if (XGetSelectionOwner(dpy, clipboard) == main_window->xwin) {      /* our own */
+        snprintf(out, out_size, "%s", clipboard_text);
+        return out[0] != '\0';
+    }
     XConvertSelection(dpy, clipboard, utf8, property, main_window->xwin, CurrentTime);
     XFlush(dpy);
     for (waited = 0; waited < 500 && !answered; waited += 10) {
@@ -1340,6 +1377,14 @@ int plat_clipboard_text(char *out, size_t out_size)
     out[count] = '\0';
     XFree(data);
     return count > 0;
+}
+
+void plat_clipboard_set(const char *text)
+{
+    if (!main_window)
+        return;
+    snprintf(clipboard_text, sizeof clipboard_text, "%s", text);
+    XSetSelectionOwner(dpy, XInternAtom(dpy, "CLIPBOARD", False), main_window->xwin, CurrentTime);
 }
 
 void plat_open_url(const char *url)

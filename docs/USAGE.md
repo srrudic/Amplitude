@@ -149,7 +149,8 @@ The other buttons along the bottom each open a menu too:
 
 **Streams.** Internet radio stations and audio files on a web server play
 like any other entry. Give the address to "Open location..." (Ctrl+L, or in
-the menu; Ctrl+V pastes), to "Add location..." in the playlist's ADD menu,
+the menu; the address is edited as in any text box, with the mouse, Shift
+and the arrows, and Ctrl+A, C, X and V), to "Add location..." in the playlist's ADD menu,
 or on the command line; or open or drop the `.pls` or `.m3u` file a station
 offers. The playlist shows the station's name once it has connected, and
 the title display shows the song the station says it is playing. While a

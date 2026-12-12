@@ -1047,6 +1047,34 @@ int plat_clipboard_text(char *out, size_t out_size)
     return ok;
 }
 
+void plat_clipboard_set(const char *text)
+{
+    int unicode = unicode_os();
+    WCHAR wide[PATH_CHARS];
+    char ansi[PATH_CHARS];
+    size_t size;
+    HGLOBAL memory;
+    void *data;
+
+    if (unicode)
+        utf8_to_wide(text, wide, PATH_CHARS);
+    else
+        utf8_to_ansi(text, ansi, sizeof ansi);
+    size = unicode ? (wcslen(wide) + 1) * sizeof *wide : strlen(ansi) + 1;
+    if (!OpenClipboard(dialog_owner))
+        return;
+    EmptyClipboard();
+    memory = GlobalAlloc(GMEM_MOVEABLE, size);
+    data = memory ? GlobalLock(memory) : NULL;
+    if (data) {
+        memcpy(data, unicode ? (const void *)wide : ansi, size);
+        GlobalUnlock(memory);
+    }
+    if (memory && (!data || !SetClipboardData(unicode ? CF_UNICODETEXT : CF_TEXT, memory)))
+        GlobalFree(memory);     /* otherwise the clipboard's from now on */
+    CloseClipboard();
+}
+
 void plat_open_url(const char *url)
 {
     ShellExecuteA(NULL, "open", url, NULL, NULL, SW_SHOWNORMAL);

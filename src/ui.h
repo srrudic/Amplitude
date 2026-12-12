@@ -100,6 +100,7 @@ enum {
     UI_URL_CLOSE,
     UI_URL_OPEN,
     UI_URL_CANCEL,
+    UI_URL_TEXT,
     /* File info window */
     UI_INFO_TITLEBAR,
     UI_INFO_CLOSE
@@ -295,9 +296,13 @@ int  info_hit(int x, int y);
 #define URL_W     275
 #define URL_H     76
 
-/* `text` is the address typed so far (UTF-8); ticks blinks the cursor. */
+/* `text` is the address typed so far (UTF-8), `cursor` the byte in it that
+ * the cursor is before; what is between it and `anchor` is selected. ticks
+ * blinks the cursor. */
 /* `preset`: asks for the name of an equaliser preset to save instead. */
-void url_draw(uint32_t *framebuffer, int scale, int preset, const char *text, int pressed, uint32_t ticks);
+void url_draw(uint32_t *framebuffer, int scale, int preset, const char *text, int cursor, int anchor, int pressed, uint32_t ticks);
+/* The cursor position nearest to `x`, in the text as it was last drawn. */
+int  url_text_at(int scale, const char *text, int x);
 int  url_hit(int x, int y);
 
 /* --- Popup menu ----------------------------------------------------------- */
