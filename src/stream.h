@@ -39,6 +39,9 @@ const char *stream_error(const Stream *stream);
  * that is being tried the state stays STREAM_OPEN; when it cannot be, the
  * stream ends. */
 int     stream_reconnects(const Stream *stream);
+/* Once it has ended: whether the connection to a station was lost, rather
+ * than everything there was having come. */
+int     stream_lost(const Stream *stream);
 
 /* What the server said about itself, valid once the state is STREAM_OPEN:
  * the content type in lower case ("audio/mpeg"), the station's name and

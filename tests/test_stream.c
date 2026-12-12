@@ -412,6 +412,27 @@ static void test_playback(void)
     CHECK(audio_position() > 8.0);
 
     /* An address that leads nowhere fails a moment after opening, not at it. */
+    /* One that cannot be called again: what is left in the buffer is not
+     * played after all that silence. */
+    {
+        int dry = 0, again = 0;
+
+        CHECK(audio_open(address("/dies2")));
+        audio_play();
+        for (waited = 0; waited < 20000 && !audio_take_failed() && !audio_take_finished(); waited += 20) {
+            audio_update();
+            if (audio_position() > 1 && audio_buffering())
+                dry = 1;
+            else if (dry && audio_state() == AUDIO_PLAYING)
+                again++;
+            plat_sleep_ms(20);
+        }
+        printf("  lost station: stopped after %d ms\n", waited);
+        CHECK(dry && waited < 20000);
+        CHECK_INT(again, 0);
+        CHECK_INT(audio_state(), AUDIO_STOPPED);
+    }
+
     CHECK(audio_open(address("/nothing-here")));
     audio_play();
     for (waited = 0; waited < 5000 && !audio_take_failed(); waited += 20) {

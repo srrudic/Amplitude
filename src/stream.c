@@ -55,6 +55,7 @@ struct Stream {
     char origin[1024];          /* the address it was opened with */
     int live;                   /* a station rather than a file: no length was given */
     volatile int reconnects;    /* times it was called again after a drop */
+    volatile int lost;          /* see stream_lost() */
     volatile int lock;          /* guards conn, title */
     PlatConn *conn;
     volatile int state;
@@ -1255,6 +1256,7 @@ static void hls_run(Stream *s)
             memcpy(address, url, sizeof address);
         }
     }
+    s->lost = failures >= HLS_MAX_FAILURES;
     free(playlist);
 }
 
@@ -1297,6 +1299,7 @@ static void reader(void *arg)
             /* A station that drops (a lost network, a server restarting)
              * is called again while the player plays out the buffer and
              * then waits, "buffering". */
+            s->lost = s->live;      /* (a station has no end) */
             if (s->quit || !can_reconnect(s))
                 break;
             if (brought >= RECONNECT_GOOD)
@@ -1374,6 +1377,11 @@ void stream_close(Stream *s)
 int stream_reconnects(const Stream *s)
 {
     return s->reconnects;
+}
+
+int stream_lost(const Stream *s)
+{
+    return s->lost;
 }
 
 int stream_state(const Stream *s)

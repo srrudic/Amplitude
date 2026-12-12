@@ -775,7 +775,7 @@ static void data_callback(ma_device *dev, void *output, const void *input, ma_ui
     ma_int16 *samples = output;
     ma_uint64 got = 0;
     ma_uint32 i;
-    int ready;
+    int ready, given_up = 0;
 
     (void)dev;
     (void)input;
@@ -788,13 +788,18 @@ static void data_callback(ma_device *dev, void *output, const void *input, ma_ui
         size_t have = stream_buffered(slot->stream);
         int over = stream_state(slot->stream) >= STREAM_ENDED;
 
+        /* A station that could not be reached again: the little that is
+         * left would be a blip after all the silence. */
+        given_up = over && slot->buffering && stream_lost(slot->stream);
+
         /* Half the opening amount is enough to resume on: the decoder took
          * a good part of that for itself when it started. */
         slot->buffering = !over && have < (slot->buffering ? stream_prebuffer(slot->stream) / 2 : STREAM_LOW_BYTES);
         ready = !slot->buffering;
     }
     if (ready) {
-        ma_decoder_read_pcm_frames(&slots[current].decoder, output, frame_count, &got);
+        if (!given_up)
+            ma_decoder_read_pcm_frames(&slots[current].decoder, output, frame_count, &got);
         apply_replaygain(&slots[current], samples, got);
         if (got < frame_count && queued) {
             /* Gapless hand-over: fill the rest of this buffer from the next track. */

@@ -25,6 +25,7 @@ With the directory of test media given as well:
     /old           the same behind an old Shoutcast "ICY 200 OK" status line
     /flaky         the station, but every connection drops after 70,500 bytes
     /dies          the same once; after that the address answers 404
+    /dies2         (likewise)
     /redirect      a redirect to /radio
     /station.pls   a station playlist naming /radio
     /hls.m3u8      an HTTP Live Streaming playlist whose segments do not exist
@@ -277,9 +278,9 @@ def serve(conn):
             conn.sendall(status + b"\r\nContent-Type: audio/mpeg\r\nicy-name: Test Radio\r\nicy-br: 128\r\n"
                          b"icy-metaint: %d\r\n\r\n" % INTERVAL)
             radio_body(conn)
-        elif path in ("/flaky", "/dies") and wants_meta and (path == "/flaky" or not DIED):
-            if path == "/dies":
-                DIED.append(1)
+        elif path in ("/flaky", "/dies", "/dies2") and wants_meta and path not in DIED:
+            if path != "/flaky":
+                DIED.append(path)
             conn.sendall(b"HTTP/1.0 200 OK\r\nContent-Type: audio/mpeg\r\nicy-name: Test Radio\r\n"
                          b"icy-metaint: %d\r\n\r\n" % INTERVAL)
             radio_body(conn, limit=70500)
