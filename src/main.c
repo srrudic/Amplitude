@@ -1512,6 +1512,34 @@ static void add_from_dialog(const char *path, void *user)
     add_path(path, 0);
 }
 
+/* The track in the list with this path, or -1. */
+static int find_path(const char *path)
+{
+    int i;
+
+    for (i = 0; i < playlist_count(); i++)
+        if (strcmp(playlist_get(i)->path, path) == 0)
+            return i;
+    return -1;
+}
+
+/* "Enqueue" in a file manager, or --enqueue: into the play queue, as Q does,
+ * and first into the list if it is not there yet. */
+static void enqueue_path(const char *path)
+{
+    int i = find_path(path), end = i + 1;
+
+    if (i < 0) {
+        i = playlist_count();
+        add_path(path, 0);
+        end = playlist_count();
+    }
+    for (; i < end; i++)
+        if (!playlist_get(i)->queue)
+            playlist_queue_toggle(i);
+    queue_dirty = 1;
+}
+
 /* For "Load skin...": the file dialog is the one for music, so anything
  * that is not a skin is ignored rather than added to the playlist. */
 static void skin_from_dialog(const char *path, void *user)
@@ -3464,9 +3492,9 @@ static void handle_event(const PlatEvent *ev)
         break;
     case PEV_FILE:
         /* Files dropped on the playlist are only added; elsewhere, and from
-         * another instance unless it asked to enqueue, the first one plays. */
+         * another instance, the first one plays (unless they are enqueued). */
         if (ev->flags & PFILE_FIRST) {
-            batch_play = !(ev->flags & PFILE_ENQUEUE) && ((ev->flags & PFILE_REMOTE) || win != WIN_PL);
+            batch_play = (ev->flags & PFILE_REMOTE) || win != WIN_PL;
             /* A file manager asked to open several files may start the
              * program once per file. Those starts arrive moments apart and
              * are one request: the first file plays, the rest are added. */
@@ -3479,14 +3507,15 @@ static void handle_event(const PlatEvent *ev)
                 opened_before = 1;
             }
         }
-        /* A file opened again (not enqueued) is not added twice: the entry
-         * already there is the one that plays. */
-        if ((ev->flags & (PFILE_REMOTE | PFILE_ENQUEUE)) == PFILE_REMOTE) {
-            int existing = -1;
+        if (ev->flags & PFILE_ENQUEUE) {
+            enqueue_path(ev->path);
+            break;
+        }
+        /* A file opened again is not added twice: the entry already there
+         * is the one that plays. */
+        if (ev->flags & PFILE_REMOTE) {
+            int existing = find_path(ev->path);
 
-            for (before = 0; before < playlist_count() && existing < 0; before++)
-                if (strcmp(playlist_get(before)->path, ev->path) == 0)
-                    existing = before;
             if (existing >= 0) {
                 if (batch_play) {
                     play_track(existing);
@@ -4284,8 +4313,12 @@ int main(int argc, char **argv)
     for (i = 0; i < path_count; i++) {
         int before = playlist_count();
 
+        if (enqueue) {
+            enqueue_path(paths[i]);
+            continue;
+        }
         add_path(paths[i], 0);
-        if (!enqueue && !track_loaded && playlist_count() > before)
+        if (!track_loaded && playlist_count() > before)
             play_track(before);
     }
     if (path_count) {       /* later starts in the same moment belong with these */

@@ -142,8 +142,9 @@ sleep 0.5
 quit
 
 echo "--- what was saved"
-# 4 from the folder - 2 deleted + 2 from ADD folder + 1 dropped + 1 enqueued
-ok "playlist has 6 tracks" tracks 6
+# 4 from the folder - 2 deleted + 2 from ADD folder + 1 dropped (the one
+# enqueued was there already)
+ok "playlist has 5 tracks" tracks 5
 ok "nested folders were searched" grep -q "CD2/01 delta.wav" "$M3U"
 ok "non-audio files were skipped" sh -c "! grep -q -e notes.txt -e cover.jpg '$M3U'"
 ok "jump to file chose 'delta'" setting "track=1"
@@ -157,11 +158,34 @@ ok "window layout saved" sh -c "grep -qx eq_visible=1 '$INI' && grep -qx pl_visi
 ok "the player reported no errors" sh -c "! grep -q '^amplitude:' '$WORK/stderr'"
 if [ -s "$WORK/stderr" ]; then echo "      (stderr had:)"; sed 's/^/      /' "$WORK/stderr" | head -20; fi
 
+echo "--- enqueueing: into the play queue, and into the list only if new"
+export XDG_CONFIG_HOME="$WORK/config-enqueue"
+INI="$XDG_CONFIG_HOME/amplitude/amplitude.ini"
+M3U="$XDG_CONFIG_HOME/amplitude/amplitude.m3u8"
+mkdir -p "$WORK/enqueue"
+for n in 1 2 3 4 5; do "$MKWAV" "$WORK/enqueue/$n.wav" 60 440 0; done
+start --scale 1 "$WORK/enqueue/1.wav" "$WORK/enqueue/2.wav" "$WORK/enqueue/3.wav"
+"$PLAYER" --enqueue "$WORK/enqueue/3.wav"
+"$PLAYER" --enqueue "$WORK/enqueue/5.wav" "$WORK/enqueue/3.wav"     # (3 keeps its place)
+sleep 0.5
+drive key 0 b 0                     # next: the first in the queue
+quit
+ok "a file in the list is not added again" tracks 4
+ok "it was first in the queue" setting "track=2"
+start --enqueue "$WORK/enqueue/2.wav" "$WORK/enqueue/4.wav"
+drive key 0 b 0  key 0 b 0          # the same when that starts the player
+quit
+ok "the same when it starts the player: list" tracks 5
+ok "the same when it starts the player: queue" setting "track=4"
+export XDG_CONFIG_HOME="$WORK/config"
+INI="$XDG_CONFIG_HOME/amplitude/amplitude.ini"
+M3U="$XDG_CONFIG_HOME/amplitude/amplitude.m3u8"
+
 echo "--- restart: settings, playlist and layout come back"
 start
 drive size 0 275 116  size 1 275 116  size 2 325 290  below 0 1  below 1 2
 quit
-ok "playlist kept across the restart" tracks 6
+ok "playlist kept across the restart" tracks 5
 
 echo "--- colour change from the menu"
 start

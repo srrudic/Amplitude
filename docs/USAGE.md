@@ -29,8 +29,9 @@ not a file or folder is refused with the usage line, so that a mistyped
 option never starts a playlist of its own.
 
 Only one player runs at a time: starting Amplitude again hands its files to
-the running one, which plays the first of them, or just adds them with
-`--enqueue`.
+the running one, which plays the first of them, or with `--enqueue`
+puts them in the play queue (see below), to play after the current track.
+A file that is already in the playlist is not added again either way.
 Starts that come within half a second of each other count as one request, so
 opening a selection of files from a file manager that starts the program
 once per file plays the first and adds the rest. In KDE's file manager the
