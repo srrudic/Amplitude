@@ -2086,12 +2086,12 @@ static void open_menu(int which)
                 can_dequeue |= track->queue != 0;
             }
         }
-        menu_add("Play", CMD_PLAY_TRACK, 0);
+        menu_add("Play (Enter)", CMD_PLAY_TRACK, 0);
         if (can_queue)
             menu_add("Add to queue (Q)", CMD_QUEUE_TRACKS, 0);
         if (can_dequeue)
             menu_add("Remove from queue (Q)", CMD_DEQUEUE_TRACKS, 0);
-        menu_add("File info...", CMD_FILE_INFO, 0);
+        menu_add("File info... (Alt+3)", CMD_FILE_INFO, 0);
         /* A CD track or a station has no folder to show. */
         if (playlist_get(menu_track) && !path_is_cd(playlist_get(menu_track)->path) &&
             !path_is_url(playlist_get(menu_track)->path))
@@ -2099,36 +2099,36 @@ static void open_menu(int which)
         menu_add(NULL, 0, 0);
         menu_add("Remove from list (Del)", CMD_REMOVE_SELECTED, 0);
     } else if (which == MENU_ADD) {
-        menu_add("Add files...", CMD_ADD_FILES, 0);
-        menu_add("Add folder...", CMD_ADD_FOLDER, 0);
-        menu_add("Add location...", CMD_OPEN_URL, 0);
+        menu_add("Add files... (L)", CMD_ADD_FILES, 0);
+        menu_add("Add folder... (Shift+L)", CMD_ADD_FOLDER, 0);
+        menu_add("Add location... (Ctrl+L)", CMD_OPEN_URL, 0);
         menu_add("Add audio CD", CMD_ADD_CD, 0);
     } else if (which == MENU_REMOVE) {
-        menu_add("Remove selected", CMD_REMOVE_SELECTED, 0);
-        menu_add("Crop to selected", CMD_CROP, 0);
+        menu_add("Remove selected (Del)", CMD_REMOVE_SELECTED, 0);
+        menu_add("Crop to selected (Ctrl+Del)", CMD_CROP, 0);
         menu_add("Remove missing files", CMD_REMOVE_MISSING, 0);
         menu_add(NULL, 0, 0);
         menu_add("Remove all", CMD_REMOVE_ALL, 0);
     } else if (which == MENU_SELECT) {
-        menu_add("Select all", CMD_SELECT_ALL, 0);
+        menu_add("Select all (Ctrl+A)", CMD_SELECT_ALL, 0);
         menu_add("Select none", CMD_SELECT_NONE, 0);
-        menu_add("Invert selection", CMD_SELECT_INVERT, 0);
+        menu_add("Invert selection (Ctrl+I)", CMD_SELECT_INVERT, 0);
     } else if (which == MENU_MISC) {
-        menu_add("Sort by title", CMD_SORT_TITLE, 0);
-        menu_add("Sort by file name", CMD_SORT_FILENAME, 0);
-        menu_add("Sort by folder and file", CMD_SORT_PATH, 0);
+        menu_add("Sort by title (Ctrl+Shift+1)", CMD_SORT_TITLE, 0);
+        menu_add("Sort by file name (Ctrl+Shift+2)", CMD_SORT_FILENAME, 0);
+        menu_add("Sort by folder and file (Ctrl+Shift+3)", CMD_SORT_PATH, 0);
         menu_add(NULL, 0, 0);
-        menu_add("Reverse list", CMD_REVERSE, 0);
-        menu_add("Randomize list", CMD_RANDOMIZE, 0);
+        menu_add("Reverse list (Ctrl+R)", CMD_REVERSE, 0);
+        menu_add("Randomize list (Ctrl+Shift+R)", CMD_RANDOMIZE, 0);
         menu_add(NULL, 0, 0);
-        menu_add("Queue selected to play next", CMD_QUEUE_SELECTED, 0);
+        menu_add("Queue selected to play next (Q)", CMD_QUEUE_SELECTED, 0);
         menu_add("Clear queue", CMD_QUEUE_CLEAR, 0);
         menu_add(NULL, 0, 0);
         menu_add("Look up CD names online", CMD_CD_NAMES, cd_names_on);
     } else if (which == MENU_LIST) {
-        menu_add("New list", CMD_LIST_NEW, 0);
-        menu_add("Open list...", CMD_LIST_OPEN, 0);
-        menu_add("Save list...", CMD_LIST_SAVE, 0);
+        menu_add("New list (Ctrl+N)", CMD_LIST_NEW, 0);
+        menu_add("Open list... (Ctrl+O)", CMD_LIST_OPEN, 0);
+        menu_add("Save list... (Ctrl+S)", CMD_LIST_SAVE, 0);
     } else if (which == MENU_PRESETS) {
         menu_add("Load...", CMD_PRESETS_LOAD, 0);
         menu_add("Save...", CMD_PRESETS_SAVE, 0);
@@ -2195,19 +2195,19 @@ static void open_menu(int which)
         menu_add("Oscilloscope", CMD_VIS_FIRST + VIS_SCOPE, vis_mode == VIS_SCOPE);
         menu_add("Off", CMD_VIS_FIRST + VIS_OFF, vis_mode == VIS_OFF);
     } else if (which == MENU_MAIN) {
-        menu_add("Add files...", CMD_ADD_FILES, 0);
+        menu_add("Add files... (L)", CMD_ADD_FILES, 0);
         menu_add("Add folder...", CMD_ADD_FOLDER, 0);
         menu_add("Open location... (Ctrl+L)", CMD_OPEN_URL, 0);
         menu_add("Play audio CD", CMD_PLAY_CD, 0);
         menu_add("Jump to file... (Ctrl+J)", CMD_JUMP, 0);
         menu_add(NULL, 0, 0);
-        menu_add("Equalizer", CMD_EQ, wins[WIN_EQ].visible);
-        menu_add("Playlist", CMD_PL, wins[WIN_PL].visible);
+        menu_add("Equalizer (G)", CMD_EQ, wins[WIN_EQ].visible);
+        menu_add("Playlist (E)", CMD_PL, wins[WIN_PL].visible);
         menu_add("Always on top (Ctrl+A)", CMD_ALWAYS_ON_TOP, config.always_on_top);
         menu_add("Double size (Ctrl+D)", CMD_DOUBLE_SIZE, config.double_size);
         menu_add(NULL, 0, 0);
-        menu_add("Shuffle", CMD_SHUFFLE, shuffle);
-        menu_add(repeat == REPEAT_TRACK ? "Repeat one track" : "Repeat", CMD_REPEAT, repeat);
+        menu_add("Shuffle (S)", CMD_SHUFFLE, shuffle);
+        menu_add(repeat == REPEAT_TRACK ? "Repeat one track (R)" : "Repeat (R)", CMD_REPEAT, repeat);
         menu_add("Stop after current (Ctrl+V)", CMD_STOP_AFTER, stop_after_current);
         menu_add("Stop with fade-out (Shift+V)", CMD_FADE_STOP, 0);
         menu_add("ReplayGain...", CMD_REPLAYGAIN, 0);
