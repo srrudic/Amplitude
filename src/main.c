@@ -1686,8 +1686,17 @@ static void restore_layout(void)
 {
     AppWindow *main_win = &wins[WIN_MAIN];
 
-    if (!config.has_layout)
+    if (!config.has_layout) {
+        /* The very first start: near the corner of a monitor. Where monitors
+         * of different heights stand side by side, the corner of the whole
+         * desktop may be on none of them. */
+        int sx, sy, sw, sh;
+
+        plat_screen_rect(main_win->x, main_win->y, &sx, &sy, &sw, &sh);
+        main_win->x += sx;
+        main_win->y += sy;
         return;
+    }
     main_win->x = config.main_x;
     main_win->y = config.main_y;
     keep_on_screen(&main_win->x, &main_win->y, to_real(main_win->w), to_real(main_win->h));
