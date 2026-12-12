@@ -811,6 +811,16 @@ static void paint_pledit(Canvas *c)
     /* Jump to file, in the space left between LIST and the corner */
     button(c, 126 + 131, 72 + 8, 16, 18, 0);
     magnifier_icon(c, 126 + 131 + 7.0f, 72 + 8 + 8.0f, COL_TEXT);
+    /* The corner that resizes the window: three slanting lines, as Winamp's */
+    for (i = 0; i < 3; i++) {
+        float line[4];
+
+        line[0] = 273.0f - 2.0f - (float)i * 3;
+        line[1] = 107;
+        line[2] = 273;
+        line[3] = 107.0f - 2.0f - (float)i * 3;
+        gfx_polyline(c, line, 2, 1.0f, COL_GRIP);
+    }
 }
 
 void skin_paint_builtin(Canvas *c, int sheet)

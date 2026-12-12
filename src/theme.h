@@ -14,6 +14,7 @@
 #define COL_DARK      0x161922  /* sunken edges */
 #define COL_TITLEBAR  0x1C2030
 #define COL_ICON      0xC8D0E0  /* transport and close symbols */
+#define COL_GRIP      0x808AA0  /* the lines in a corner that resizes */
 
 typedef struct {
     uint32_t base;          /* the chosen colour: text, digits, accents */
