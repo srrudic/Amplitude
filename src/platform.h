@@ -224,6 +224,8 @@ enum { PLAT_SAVE_PLAYLIST, PLAT_SAVE_PRESET };
 int  plat_save_file_dialog(char *out, size_t out_size, int kind);
 
 int  plat_is_dir(const char *path);
+/* Makes a directory, if it is not there yet. */
+void plat_make_dir(const char *path);
 /* Calls `fn` with the full path of every entry in a directory, in no
  * particular order. Returns 0 if it cannot be read. */
 int  plat_list_dir(const char *path, PlatPathFn fn, void *user);

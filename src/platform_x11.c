@@ -1626,6 +1626,11 @@ int plat_replace_file(const char *from, const char *to)
     return rename(from, to) == 0;
 }
 
+void plat_make_dir(const char *path)
+{
+    mkdir(path, 0700);
+}
+
 int plat_remove_file(const char *path)
 {
     return unlink(path) == 0;

@@ -122,10 +122,9 @@ int ui_hit(const Skin *skin, int shade, int x, int y)
         return UI_SHADE;
     if (inside(&rects[UI_TIME], x, y))
         return UI_TIME;
-    if (!skin->builtin[SKIN_MAIN])         /* the built-in window has no clutter bar */
-        for (i = UI_CLUTTER_O; i <= UI_CLUTTER_V; i++)
-            if (inside(&rects[i], x, y))
-                return i;
+    for (i = UI_CLUTTER_O; i <= UI_CLUTTER_V; i++)
+        if (inside(&rects[i], x, y))
+            return i;
     /* The title bar covers its own buttons, so test it last. */
     for (i = UI_CLOSE; i <= UI_BALANCE; i++)
         if (inside(element_rect(skin, i), x, y))
@@ -591,11 +590,11 @@ static void draw_main(Canvas *c, const Skin *skin, const UiModel *m)
         sprite(c, skin, SKIN_TITLEBAR, 9, 18, UI_SHADE);
     if (m->pressed == UI_CLOSE)
         sprite(c, skin, SKIN_TITLEBAR, 18, 9, UI_CLOSE);
-    if (titlebar->w >= 312)     /* option letters left of the display */
+    if (titlebar->w >= 312)     /* the clutter bar, the option letters left of the display */
         skin_blit(c, skin, SKIN_TITLEBAR, 304, 0, 8, 43, 10, 22);
     /* A letter held down, or standing for a setting that is on, is lit:
      * its picture is in a staircase below the bar's. */
-    if (titlebar->w >= 344 && titlebar->h >= 84 && !skin->builtin[SKIN_MAIN]) {
+    if (titlebar->w >= 344 && titlebar->h >= 84) {
         static const int lit_y[5] = { 47, 55, 62, 69, 77 };
 
         for (i = UI_CLUTTER_O; i <= UI_CLUTTER_V; i++) {

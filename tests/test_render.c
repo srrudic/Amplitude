@@ -487,18 +487,20 @@ static void test_hit_testing(const Skin *skin)
         /* With a classic main window the emblem is smaller and elsewhere. */
         Skin classic = *skin;
 
-        classic.builtin[SKIN_MAIN] = 0;
+        classic.builtin[SKIN_MAIN] = classic.builtin[SKIN_TITLEBAR] = 0;
         CHECK_INT(ui_hit(&classic, 0, 259, 98), UI_LOGO);
         CHECK_INT(ui_hit(&classic, 0, 245, 98), UI_NONE);
-        /* Its clutter bar: O, A, I, D, V down the left of the display; the
-         * built-in window has none. */
+        /* Its clutter bar: O, A, I, D, V down the left of the display. */
         CHECK_INT(ui_hit(&classic, 0, 13, 28), UI_CLUTTER_O);
         CHECK_INT(ui_hit(&classic, 0, 13, 36), UI_CLUTTER_A);
         CHECK_INT(ui_hit(&classic, 0, 13, 43), UI_CLUTTER_I);
         CHECK_INT(ui_hit(&classic, 0, 13, 50), UI_CLUTTER_D);
         CHECK_INT(ui_hit(&classic, 0, 13, 58), UI_CLUTTER_V);
         CHECK_INT(ui_hit(&classic, 0, 13, 23), UI_NONE);
-        CHECK_INT(ui_hit(skin, 0, 13, 36), UI_NONE);
+        /* The built-in skin has it in the same place. */
+        CHECK_INT(ui_hit(skin, 0, 13, 28), UI_CLUTTER_O);
+        CHECK_INT(ui_hit(skin, 0, 13, 58), UI_CLUTTER_V);
+        CHECK_INT(ui_hit(skin, 0, 20, 35), UI_NONE);
     }
     CHECK_INT(about_hit(ABOUT_W - 6, 7), UI_ABOUT_CLOSE);
     CHECK_INT(about_hit(100, 7), UI_ABOUT_TITLEBAR);

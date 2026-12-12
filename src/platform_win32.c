@@ -1339,6 +1339,21 @@ int64_t plat_ftell(FILE *f)
 }
 #endif
 
+void plat_make_dir(const char *path)
+{
+    if (unicode_os()) {
+        WCHAR wide[PATH_CHARS];
+
+        utf8_to_wide(path, wide, PATH_CHARS);
+        CreateDirectoryW(wide, NULL);
+    } else {
+        char ansi[MAX_PATH * 2];
+
+        utf8_to_ansi(path, ansi, sizeof ansi);
+        CreateDirectoryA(ansi, NULL);
+    }
+}
+
 int plat_remove_file(const char *path)
 {
     typedef BOOL (WINAPI *DeleteFn)(LPCWSTR);
@@ -1485,17 +1500,7 @@ int plat_config_dir(char *out, size_t out_size)
         fclose(portable);
     if (!portable && appdata[0] && strlen(appdata) + sizeof "\\Amplitude\\" <= out_size) {
         snprintf(out, out_size, "%s\\Amplitude", appdata);
-        if (unicode_os()) {
-            WCHAR wide[PATH_CHARS];
-
-            utf8_to_wide(out, wide, PATH_CHARS);
-            CreateDirectoryW(wide, NULL);
-        } else {
-            char ansi[MAX_PATH * 2];
-
-            utf8_to_ansi(out, ansi, sizeof ansi);
-            CreateDirectoryA(ansi, NULL);
-        }
+        plat_make_dir(out);
         strcat(out, "\\");
         return 1;
     }

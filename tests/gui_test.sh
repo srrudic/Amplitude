@@ -359,6 +359,34 @@ ok "dragged up, the top row is the first track" setting "track=0"
 INI="$WORK/config-jumpscroll-down/amplitude/amplitude.ini"
 ok "at the foot, the bottom row is the last track" setting "track=39"
 
+echo "--- skins: one that was loaded is kept"
+# The smallest skin there is: one picture, two pixels. Its copy must be
+# what the settings name, still there with the original gone and the default
+# skin back; another skin of the same name is kept beside it.
+export XDG_CONFIG_HOME="$WORK/config-skin"
+INI="$XDG_CONFIG_HOME/amplitude/amplitude.ini"
+SKINS="$XDG_CONFIG_HOME/amplitude/skins"
+make_skin() {       # make_skin <file> <a byte of colour>
+    python3 -c 'import sys, struct, zipfile
+bmp = b"BM" + struct.pack("<IHHIIiiHHIIiiII", 62, 0, 0, 54, 40, 2, 1, 1, 24, 0, 8, 0, 0, 0, 0) + bytes([int(sys.argv[2])]) * 8
+zipfile.ZipFile(sys.argv[1], "w").writestr("main.bmp", bmp)' "$1" "$2"
+}
+make_skin "$WORK/Some Skin.wsz" 10
+start --scale 1 --skin "$WORK/Some Skin.wsz"
+quit
+ok "the skin in use is the copy" setting "skin=$SKINS/Some Skin.wsz"
+rm "$WORK/Some Skin.wsz"
+start
+quit
+ok "it loads without the original" setting "skin=$SKINS/Some Skin.wsz"
+start --skin default
+quit
+ok "the copy stays with the default skin back" test -f "$SKINS/Some Skin.wsz"
+make_skin "$WORK/Some Skin.wsz" 20
+start --skin "$WORK/Some Skin.wsz"
+quit
+ok "another of the same name gets a number" setting "skin=$SKINS/Some Skin 2.wsz"
+
 echo "--- streams: a station file given at start, and the Open location window"
 # The address in the .pls is added as it is and played from a local test
 # station (see tests/stream_server.py); Ctrl+L opens the window for typing one.

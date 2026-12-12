@@ -27,7 +27,7 @@ enum { ICON_PREV, ICON_PLAY, ICON_PAUSE, ICON_STOP, ICON_NEXT, ICON_EJECT };
 /* Size of each sheet, matching the classic bitmaps. */
 static const struct { int w, h; } sheet_sizes[SKIN_SHEET_COUNT] = {
     [SKIN_MAIN]     = { 275, 116 },
-    [SKIN_TITLEBAR] = { 302, 56 },     /* with the shaded window's bar and parts */
+    [SKIN_TITLEBAR] = { 344, 84 },     /* with the shaded window's bar and parts, and the clutter bar */
     [SKIN_CBUTTONS] = { 136, 36 },
     [SKIN_NUMBERS]  = { 99, 13 },
     [SKIN_PLAYPAUS] = { 42, 9 },
@@ -235,7 +235,7 @@ static void paint_main(Canvas *c)
     gfx_rect(c, 0, 0, 275, 116, COL_BODY);
     gfx_bevel(c, 0, 0, 275, 116, COL_LIGHT, COL_DARK);
     /* Time and visualiser display */
-    groove(c, 9, 22, 95, 40);
+    groove(c, 9, 22, 95, 43);
     gfx_rect(c, 72, 30, 2, 2, COL_TEXT);
     gfx_rect(c, 72, 35, 2, 2, COL_TEXT);
     /* Title, bitrate and sample rate displays */
@@ -258,6 +258,30 @@ static void centred_caption(Canvas *c, int x, int w, int y, int h, int left, int
     grip(c, left, gy, tx - 6 - left);
     gfx_text(c, tx, y + (h - GFX_FONT_H) / 2 + 1, caption, color);
     grip(c, tx + text_w + 6, gy, right - (tx + text_w + 6));
+}
+
+/* The clutter bar's letters, O A I D V, with the shapes and places of
+ * Winamp's: the bar with all of them unlit, and below it each one lit. */
+static void paint_clutter_bar(Canvas *c)
+{
+    static const struct { const char *rows[6]; int y, lit_y; } letters[5] = {
+        { { " ## ", "#  #", "#  #", "#  #", "#  #", " ## " }, 3, 47 },
+        { { " ## ", "#  #", "#  #", "####", "#  #", "#  #" }, 11, 55 },
+        { { "### ", " #  ", " #  ", " #  ", " #  ", "### " }, 19, 63 },
+        { { "### ", "#  #", "#  #", "#  #", "#  #", "### " }, 27, 71 },
+        { { "#  #", "#  #", "#  #", "#  #", "####", " ## " }, 34, 78 } };
+    int n, row, col;
+
+    gfx_rect(c, 302, 0, 42, 84, COL_LCD_BG);
+    gfx_hline(c, 304, 0, 8, COL_DARK);          /* the display's edges, which the bar covers */
+    gfx_hline(c, 304, 42, 8, COL_LIGHT);
+    for (n = 0; n < 5; n++)
+        for (row = 0; row < 6; row++)
+            for (col = 0; col < 4; col++)
+                if (letters[n].rows[row][col] == '#') {
+                    gfx_rect(c, 304 + 4 + col, letters[n].y + row, 1, 1, COL_LCD_DIM);
+                    gfx_rect(c, 304 + n * 8 + 4 + col, letters[n].lit_y + row, 1, 1, COL_TEXT);
+                }
 }
 
 static void paint_titlebar(Canvas *c)
@@ -793,7 +817,7 @@ void skin_paint_builtin(Canvas *c, int sheet)
 {
     switch (sheet) {
     case SKIN_MAIN:     paint_main(c); break;
-    case SKIN_TITLEBAR: paint_titlebar(c); break;
+    case SKIN_TITLEBAR: paint_titlebar(c); paint_clutter_bar(c); break;
     case SKIN_CBUTTONS: paint_cbuttons(c); break;
     case SKIN_NUMBERS:  paint_numbers(c); break;
     case SKIN_PLAYPAUS: paint_playpaus(c); break;

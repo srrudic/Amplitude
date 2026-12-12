@@ -1196,6 +1196,75 @@ static void apply_auto_preset(void)
 
 /* --- Skins and adding files ------------------------------------------------- */
 
+static int same_contents(const char *a, const char *b)
+{
+    FILE *fa = plat_fopen(a, "rb"), *fb = plat_fopen(b, "rb");
+    int same = fa && fb, ca;
+
+    while (same && (ca = getc(fa)) != EOF)
+        same = ca == getc(fb);
+    same = same && getc(fb) == EOF && !ferror(fa) && !ferror(fb);
+    if (fa)
+        fclose(fa);
+    if (fb)
+        fclose(fb);
+    return same;
+}
+
+static int copy_file(const char *from, const char *to)
+{
+    char temp[4200], buffer[4096];
+    FILE *in = plat_fopen(from, "rb"), *out = in ? save_begin(to, "wb", temp, sizeof temp) : NULL;
+    size_t n;
+    int ok = 1;
+
+    while (out && ok && (n = fread(buffer, 1, sizeof buffer, in)) > 0)
+        ok = fwrite(buffer, 1, n, out) == n;
+    ok = out && save_end(out, ok && !ferror(in), temp, to);
+    if (in)
+        fclose(in);
+    return ok;
+}
+
+/* Keeps a copy of a skin in <settings dir>/skins, as Winamp kept those it
+ * was given in its Skins folder, so that it stays in the menu. `path`
+ * becomes the copy's; it is left alone if there is none to be had. Another
+ * skin of the same name is not overwritten: the new one gets a number. */
+static void keep_skin(char *path, size_t size)
+{
+    char dir[sizeof config_dir + 16], target[sizeof config.skin];
+    const char *name = path_basename(path), *dot = strrchr(name, '.');
+    int n, stem = dot ? (int)(dot - name) : (int)strlen(name);
+
+    if (!config_dir[0])
+        return;
+    snprintf(dir, sizeof dir, "%sskins", config_dir);
+    plat_make_dir(dir);
+    for (n = 1; n < 100; n++) {
+        char number[8] = "";
+        FILE *f;
+        int len;
+
+        if (n > 1)
+            snprintf(number, sizeof number, " %d", n);
+        len = snprintf(target, sizeof target, "%s%c%.*s%s%s", dir, config_dir[strlen(config_dir) - 1], stem, name,
+                       number, dot ? dot : "");
+        if (len < 0 || (size_t)len >= sizeof target)
+            return;
+        if (strcmp(path, target) == 0)
+            return;     /* it is the copy */
+        f = plat_fopen(target, "rb");
+        if (f)
+            fclose(f);
+        if (f ? same_contents(path, target) : copy_file(path, target)) {
+            snprintf(path, size, "%s", target);
+            return;
+        }
+        if (!f)
+            return;     /* cannot be written */
+    }
+}
+
 /* Switches skin; NULL selects the built-in one. */
 static void set_skin(const char *path)
 {
@@ -1209,6 +1278,8 @@ static void set_skin(const char *path)
         fprintf(stderr, "amplitude: cannot load skin %s\n", full);
         full[0] = '\0';
     }
+    if (full[0])
+        keep_skin(full, sizeof full);
     snprintf(config.skin, sizeof config.skin, "%s", full);
     shape_serial++;
     pl_set_skin(&skin);     /* the playlist's title bar height goes with the skin */
