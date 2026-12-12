@@ -296,6 +296,34 @@ quit
 ok "previous went back to the first track" setting "track=0"
 ok "shuffle was on" setting "shuffle=1"
 
+echo "--- with shuffle on, Play after the last track starts a new round"
+# Two tracks, long enough that the first still plays when shuffle goes on:
+# the round ends on the second. Play repeats that one, and the first must
+# then follow.
+export XDG_CONFIG_HOME="$WORK/config-round"
+INI="$XDG_CONFIG_HOME/amplitude/amplitude.ini"
+mkdir "$WORK/round"
+for name in 1 2; do "$MKWAV" "$WORK/round/$name.wav" 3 440 0; done
+start --scale 1 "$WORK/round"
+drive key 0 s 0  wait 6500  key 0 x 0  wait 4500
+quit
+ok "the other track followed" setting "track=0"
+
+echo "--- Space pauses, plays when stopped, and resumes"
+# The same two tracks of three seconds. Paused in the first, it stays
+# there; played (the restored list starts out stopped), paused and resumed,
+# the second follows.
+export XDG_CONFIG_HOME="$WORK/config-space"
+INI="$XDG_CONFIG_HOME/amplitude/amplitude.ini"
+start --scale 1 "$WORK/round"
+drive key 0 space 0  wait 4000
+quit
+ok "Space paused the first track" setting "track=0"
+start
+drive key 0 space 0  wait 500  key 0 space 0  wait 300  key 0 space 0  wait 4000
+quit
+ok "Space played and resumed it, and the second followed" setting "track=1"
+
 echo "--- jump to file: the ENQUEUE button and Ctrl+Q"
 # Highlight the third track; queue it with the button, take it back out
 # with Ctrl+Q and queue it again the same way. It must then follow the first.

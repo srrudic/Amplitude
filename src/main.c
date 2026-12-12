@@ -2554,12 +2554,20 @@ static void do_action(int element)
         break;
     case UI_PLAY:
         end_fade();
-        if (audio_state() == AUDIO_PAUSED)
+        if (audio_state() == AUDIO_PAUSED) {
             audio_pause();
-        else if (track_loaded && !audio_is_stream())
+        } else if (track_loaded && !audio_is_stream()) {
             audio_play();       /* a stopped station is connected afresh, below */
-        else
+            /* Shuffle's round is over: a new one, from this track, as when
+             * it is picked in the list (see track_started). */
+            if (playlist_unplayed(-1) < 0) {
+                playlist_new_round();
+                playlist_set_played(track_index);
+                queue_dirty = 1;
+            }
+        } else {
             play_track(track_index);
+        }
         break;
     case UI_PAUSE:
         audio_pause();
@@ -3005,6 +3013,7 @@ static void handle_key(int win, int key, int mods)
     case 'Z': do_action(UI_PREV); break;
     case 'X': do_action(UI_PLAY); break;
     case 'C': do_action(UI_PAUSE); break;
+    case ' ': media_key(PK_MEDIA_PLAY_PAUSE); break;
     case 'V':                           /* Winamp's: Ctrl, stop after this track; Shift, fade out */
         if (mods & PMOD_CTRL)
             toggle_stop_after();

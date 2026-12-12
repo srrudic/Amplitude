@@ -66,6 +66,7 @@ their setting is on.
 | Z          | Previous track  |
 | X          | Play            |
 | C          | Pause / resume  |
+| Space      | Play / pause    |
 | V          | Stop            |
 | Ctrl+V     | Stop after the current track (again: no longer) |
 | Shift+V    | Stop with fade-out |
