@@ -76,6 +76,7 @@ Var Windows64
     !insertmacro ${ACTION} ".it"
     !insertmacro ${ACTION} ".aif"
     !insertmacro ${ACTION} ".aiff"
+    !insertmacro ${ACTION} ".aifc"
     !insertmacro ${ACTION} ".mp2"
     !insertmacro ${ACTION} ".mpa"
     !insertmacro ${ACTION} ".m3u"

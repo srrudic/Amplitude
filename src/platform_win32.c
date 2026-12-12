@@ -939,7 +939,7 @@ static void dialog_end(UINT_PTR timer)
 }
 
 #define FILTER(T) T("Audio files\0*.mp3;*.flac;*.wav;*.ogg;*.oga;*.opus;*.m4a;*.m4b;*.mp4;*.aac;") \
-                  T("*.mod;*.xm;*.s3m;*.it;*.aif;*.aiff;*.mp2;*.mpa;*.m3u;*.m3u8;*.pls;*.cue;*.cda\0Skins (*.wsz)\0*.wsz;*.zip\0Equaliser presets (*.eqf)\0*.eqf;*.q1\0All files\0*.*\0")
+                  T("*.mod;*.xm;*.s3m;*.it;*.aif;*.aiff;*.aifc;*.mp2;*.mpa;*.m3u;*.m3u8;*.pls;*.cue;*.cda\0Skins (*.wsz)\0*.wsz;*.zip\0Equaliser presets (*.eqf)\0*.eqf;*.q1\0All files\0*.*\0")
 #define NARROW(x) x
 #define WIDE(x)   L##x
 

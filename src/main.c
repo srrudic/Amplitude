@@ -1264,7 +1264,7 @@ static int is_audio_file(const char *path)
 {
     static const char *const extensions[] = {
         ".mp3", ".flac", ".wav", ".ogg", ".oga", ".opus", ".m4a", ".mp4", ".m4b", ".aac",
-        ".mod", ".xm", ".s3m", ".it", ".aif", ".aiff", ".mp2", ".mpa",
+        ".mod", ".xm", ".s3m", ".it", ".aif", ".aiff", ".aifc", ".mp2", ".mpa",
     };
     int i;
 
