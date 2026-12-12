@@ -2345,8 +2345,8 @@ static void probe_news(void)
 
 /* Fills the file info window's model for a track. What the audio engine
  * knows of the track being played is taken from it; any other file is
- * looked into in the background (see probe_thread), and shown as being
- * looked into until that is done. */
+ * looked into in the background (see probe_thread), with "..." for what is
+ * not known until that is done. */
 static void build_info(int index)
 {
     const Track *track = playlist_get(index);
@@ -2464,9 +2464,7 @@ static void build_info(int index)
     }
     if (failed_why[0] && strcmp(track->path, failed_path) == 0)
         info_add("Problem", 2, "%s", failed_why);
-    if (looking)
-        info_add("Note", 2, "Looking into the file...");
-    else if (!known && !is_url)
+    if (!looking && !known && !is_url)
         info_add("Note", 2, "The file could not be opened for reading.");
 }
 

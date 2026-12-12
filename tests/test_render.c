@@ -221,7 +221,7 @@ static void render_all(const Skin *skin, int scale, const char *prefix)
             { "Format", "FLAC", 1 }, { "Length", "6:47", 1 }, { "Bitrate", "912 kbit/s (average)", 1 },
             { "Sample rate", "44100 Hz", 1 }, { "Channels", "Stereo", 1 },
             { "File size", "44.3 MB (46448128 bytes)", 1 }, { "ReplayGain", "track -6.48 dB, album -7.10 dB", 1 },
-            { "Note", "Looking into the file...", 2 },
+            { "Note", "The file could not be opened for reading.", 2 },
         };
         static InfoModel info;
         size_t k;
