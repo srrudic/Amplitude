@@ -2377,7 +2377,7 @@ static void build_info(int index)
         if (known && probe_result.length > 0) {
             length = probe_result.length;
             if (track->length < 0)
-                playlist_set_length(index, (int)(length + 0.5));
+                playlist_set_length(index, (int)length);
         }
         if (known && length > 0 && probe_result.audio_bytes > 0)
             kbps = (int)((double)probe_result.audio_bytes * 8.0 / length / 1000.0 + 0.5);
@@ -2429,7 +2429,7 @@ static void build_info(int index)
     if (looking && length <= 0) {
         info_add("Length", 1, "...");
     } else if (length > 0) {
-        long s = (long)(length + 0.5);
+        long s = (long)length;     /* whole seconds, as the playlist and the clock show */
 
         if (s >= 3600)
             info_add("Length", 1, "%ld:%02ld:%02ld", s / 3600, s / 60 % 60, s % 60);
