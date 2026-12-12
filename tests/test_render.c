@@ -337,6 +337,37 @@ static void test_incremental(const Skin *skin, int scale)
     free(kept);
 }
 
+/* With the sound standing still (paused), the spectrum settles and then
+ * stays as it is, bars and peak markers alike. At several loudnesses, as a
+ * bar that moves a little shows it only where the rounding changes. */
+static void test_spectrum_settles(const Skin *skin, int scale)
+{
+    static float vis[AUDIO_VIS_SAMPLES];
+    size_t size = sizeof(uint32_t) * (size_t)GFX_SCALED(UI_W, scale) * (size_t)GFX_SCALED(UI_H, scale);
+    uint32_t *settled = malloc(size), *now = malloc(size);
+    int loudness, frame, i, wrong = 0;
+    UiModel m;
+
+    memset(&m, 0, sizeof m);
+    m.title = "";
+    m.state = AUDIO_PAUSED;
+    m.vis = vis;
+    m.vis_mode = VIS_SPECTRUM;
+    for (loudness = 10; loudness > 0; loudness--) {
+        for (i = 0; i < AUDIO_VIS_SAMPLES; i++)
+            vis[i] = (float)loudness * (0.06f * sinf((float)i * 0.05f) + 0.03f * sinf((float)(i * i) * 0.003f));
+        for (frame = 0; frame < 100; frame++)
+            ui_draw(settled, scale, skin, &m);
+        for (frame = 0; frame < 10; frame++) {
+            ui_draw(now, scale, skin, &m);
+            wrong += memcmp(now, settled, size) != 0;
+        }
+    }
+    CHECK_INT(wrong, 0);
+    free(settled);
+    free(now);
+}
+
 /* Index of the last row of a w-wide framebuffer at which two differ, or -1. */
 static int last_differing_row(const uint32_t *a, const uint32_t *b, int w, int h)
 {
@@ -630,6 +661,8 @@ int main(int argc, char **argv)
         test_sprite_cache(&skin, scales[i]);
     for (i = 0; i < sizeof scales / sizeof scales[0]; i++)
         test_incremental(&skin, scales[i]);
+    for (i = 0; i < sizeof scales / sizeof scales[0]; i++)
+        test_spectrum_settles(&skin, scales[i]);
     for (i = 0; i < sizeof scales / sizeof scales[0]; i++)
         test_focus(&skin, scales[i]);
     skin_free(&skin);

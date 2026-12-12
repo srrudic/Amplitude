@@ -455,10 +455,9 @@ static void draw_spectrum(Canvas *c, const Skin *skin, const UiModel *m, const R
         level = (level + SPECTRUM_DB) / SPECTRUM_DB;
         level = CLAMP(level, 0, 1);
 
-        bar[i] = level > bar[i] ? level : bar[i] - BAR_FALL;
-        if (bar[i] < 0)
-            bar[i] = 0;
-        peak[i] = bar[i] > peak[i] ? bar[i] : peak[i] - PEAK_FALL;
+        /* Falling no further than the level, or they would tremble at it. */
+        bar[i] = level > bar[i] - BAR_FALL ? level : bar[i] - BAR_FALL;
+        peak[i] = bar[i] > peak[i] - PEAK_FALL ? bar[i] : peak[i] - PEAK_FALL;
 
         height = (int)(bar[i] * (float)r->h + 0.5f);
         for (k = 0; k < height; k++)    /* colour 17 at the bottom up to 2 at the top */
