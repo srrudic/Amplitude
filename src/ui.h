@@ -87,6 +87,7 @@ enum {
     UI_JUMP_TITLEBAR,
     UI_JUMP_CLOSE,
     UI_JUMP_LIST,
+    UI_JUMP_SCROLL,         /* there only when the matches do not all fit */
     UI_JUMP_PLAY,           /* the JUMP button: play the highlighted track */
     UI_JUMP_ENQUEUE,        /* the ENQUEUE button: put it in the play queue */
     UI_JUMP_DISMISS,        /* the CLOSE button, as opposed to the one in the title bar */
@@ -255,9 +256,11 @@ typedef struct {
 } JumpModel;
 
 void jump_draw(uint32_t *framebuffer, int scale, const JumpModel *model);
-int  jump_hit(int x, int y);
+int  jump_hit(int match_count, int x, int y);
 /* Row (0 = first visible) under a y coordinate inside UI_JUMP_LIST. */
 int  jump_row_at(int y);
+/* Scroll position for a scrollbar drag at y, given the number of matches. */
+int  jump_scroll_at(int y, int match_count);
 
 /* --- About window --------------------------------------------------------- */
 

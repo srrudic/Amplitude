@@ -335,6 +335,29 @@ drive click 3 250 215 0  hidden 3  wait 4000                      # the CLOSE bu
 quit
 ok "the track queued from the jump window played next" setting "track=2"
 
+echo "--- jump to file: the scrollbar"
+# Forty tracks, of which sixteen fit. A click at the foot of the scrollbar
+# shows the last ones, and the bottom row is then the fortieth; the handle
+# dragged up again, the top row is the first.
+mkdir "$WORK/forty"
+for name in $(seq -w 1 40); do ln "$WORK/more/extra one.wav" "$WORK/forty/$name.wav"; done
+for way in down up; do
+    export XDG_CONFIG_HOME="$WORK/config-jumpscroll-$way"
+    INI="$XDG_CONFIG_HOME/amplitude/amplitude.ini"
+    start --scale 1 "$WORK/forty"
+    drive key 0 j 0  size 3 275 232  click 3 262 198 0
+    if [ $way = down ]; then
+        drive dclick 3 100 194
+    else
+        drive drag 3 262 190 0 -150  dclick 3 100 44
+    fi
+    drive hidden 3
+    quit
+done
+ok "dragged up, the top row is the first track" setting "track=0"
+INI="$WORK/config-jumpscroll-down/amplitude/amplitude.ini"
+ok "at the foot, the bottom row is the last track" setting "track=39"
+
 echo "--- streams: a station file given at start, and the Open location window"
 # The address in the .pls is added as it is and played from a local test
 # station (see tests/stream_server.py); Ctrl+L opens the window for typing one.

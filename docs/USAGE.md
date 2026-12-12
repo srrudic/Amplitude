@@ -221,8 +221,8 @@ whole list, and the position in the current track.
 
 Jump to file opens a search box over the playlist: type any words from a
 title (case and accents do not matter), move with Up/Down (and Page Up/Down,
-Home/End), and press Enter to play the
-highlighted track or Esc to cancel.
+Home/End), the mouse wheel or the scrollbar, which is there when the matches
+do not all fit, and press Enter to play the highlighted track or Esc to cancel.
 
 Click the visualiser to switch between spectrum analyser, oscilloscope and
 off. Tracks follow each other without a gap.

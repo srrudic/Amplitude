@@ -3079,7 +3079,7 @@ static int hit_test(int win, int x, int y, int *slider)
     switch (win) {
     case WIN_EQ: return eq_hit(wins[WIN_EQ].shaded, x, y, slider);
     case WIN_PL: return pl_hit(&skin, wins[WIN_PL].shaded, x, y);
-    case WIN_JUMP: return jump_hit(x, y);
+    case WIN_JUMP: return jump_hit(jump_count, x, y);
     case WIN_ABOUT: return about_hit(x, y);
     case WIN_URL: return url_hit(x, y);
     case WIN_INFO: return info_hit(x, y);
@@ -3153,6 +3153,9 @@ static void track_mouse(const PlatEvent *ev)
         break;
     case UI_PL_SCROLL:
         pl_scroll = pl_scroll_at(ev->y, playlist_count());
+        break;
+    case UI_JUMP_SCROLL:
+        jump_scroll = jump_scroll_at(ev->y, jump_count);
         break;
     case UI_PL_LIST:
         /* Dragging tracks: they follow the pointer a row at a time. */
