@@ -687,7 +687,7 @@ small tracker module, so most inputs are created by the tests themselves.
 | `test_skin` | the ZIP reader and inflate against known deflate streams, BMP decoding in six pixel formats, `viscolor.txt` and `pledit.txt`, damaged archives and bitmaps |
 | `test_render` | draws every window and the menu at nine scales and checks that every pixel is written and none outside the buffer; hit testing of the controls; the time left |
 | `test_codecs` | Opus, Vorbis, AAC (MP4 and ADTS), ALAC and module decoding: format, length, full decode, seeking; rejection of junk; gapless trimming of AAC (edit list, iTunSMPB, seeking) and of Vorbis and Opus; ALAC files assembled bit by bit (16, 20 and 24 bits, mono and stereo, partial last frames, skipped elements, seeking) decoded sample-exact; files from Apple's encoder (mono 16-bit, stereo 24-bit) decoded sample-exact against `sfx.flac`; random compressed frames and damaged files through Apple's code built with the address checker; damaged Ogg and MP4 headers that once crashed or froze the player (`check_damaged_headers`) |
-| `test_audio` | the playback engine: every format's length, play/pause/seek/finish, the equaliser path, ReplayGain on the samples played (and not on the next track after a gapless hand-over), changing the output device while playing, a device lost while playing, opening in the background (the newest request wins, failures reported), gapless hand-over measured by total playing time, and MP3 delay and padding trimmed to the exact length of a FLAC copy |
+| `test_audio` | the playback engine: every format's length, play/pause/seek/finish, the equaliser path, ReplayGain on the samples played (and not on the next track after a gapless hand-over), changing the output device while playing, a device lost while playing, no device at all and one that appears later, opening in the background (the newest request wins, failures reported), gapless hand-over measured by total playing time, and MP3 delay and padding trimmed to the exact length of a FLAC copy |
 | `test_stream` | the HTTP client against `tests/stream_server.py`: stations, redirects, station metadata, HLS in its three forms, refusals, reconnecting after a dropped connection, and decoding from a stream |
 | `test_cd` | CUE/BIN images, CD-Text, disc IDs and the replies of MusicBrainz and gnudb, and playing a CD track |
 
@@ -753,7 +753,9 @@ Windows targets, the installers and the packages on GitHub's Ubuntu
 machines, runs the unit tests, and keeps `build/dist/` from each run as a
 downloadable artifact. A second job runs the end-to-end GUI test under a
 virtual display with a small window manager. The audio test runs with `AUDIO_TEST_ENV=ASAN_OPTIONS=detect_leaks=0`
-because the build machine has no sound server (see the Makefile).
+because the build machine has no sound server (see the Makefile). The tests
+set `AMPLITUDE_NULL_AUDIO`, with which a machine without a sound device
+plays to nowhere; the player itself says "NO AUDIO DEVICE" there.
 
 **The website** (`.github/workflows/pages.yml`) is the `website/` folder,
 published to GitHub Pages whenever it changes. One-time setup:

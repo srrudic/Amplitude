@@ -14,6 +14,7 @@ PLAYER=$(realpath "$1"); DRIVE=$(realpath "$2"); MKWAV=$(realpath "$3")
 
 WORK=$(mktemp -d /tmp/amplitude-gui-XXXXXX)
 export XDG_CONFIG_HOME="$WORK/config"
+export AMPLITUDE_NULL_AUDIO=1       # with no sound device (a build server), play to nowhere
 INI="$XDG_CONFIG_HOME/amplitude/amplitude.ini"
 M3U="$XDG_CONFIG_HOME/amplitude/amplitude.m3u8"
 failed=0

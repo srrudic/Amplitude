@@ -1545,8 +1545,7 @@ static int apply_scale(void)
 static void set_output_device(const char *name)
 {
     snprintf(config.output_device, sizeof config.output_device, "%s", name);
-    if (!audio_set_device(name))
-        snprintf(title, sizeof title, "NO AUDIO DEVICE");
+    audio_set_device(name);
 }
 
 static void set_always_on_top(int on)
@@ -3552,7 +3551,7 @@ static void render(void)
     memset(&model, 0, sizeof model);
     model.title = slider_readout();
     if (!model.title)
-        model.title = audio_buffering() ? "Buffering..." :
+        model.title = !audio_have_device() ? "NO AUDIO DEVICE" : audio_buffering() ? "Buffering..." :
                       audio_opening() && plat_ticks_ms() - open_started >= OPENING_NOTICE_MS ? "Opening..." : title;
     model.state = audio_state();
     model.length = audio_length();
@@ -4051,8 +4050,7 @@ int main(int argc, char **argv)
      * take a while just after the computer has started, and nothing should
      * be on screen, unpainted, during that. It also means the windows are
      * never open while the audio functions are not ready to be called. */
-    if (!audio_init_device(config.output_device))
-        snprintf(title, sizeof title, "NO AUDIO DEVICE");
+    audio_init_device(config.output_device);
     set_volume(volume);
     audio_set_balance(balance);
     apply_eq();

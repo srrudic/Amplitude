@@ -362,11 +362,13 @@ $(TEST_DIR)/test_%: tests/test_%.c tests/test.h tests/inflate_vectors.h $(TEST_C
 # no sound server (a build server) the system's sound libraries leak a
 # little when they fail to connect, which the leak checker reports as ours:
 #     make test AUDIO_TEST_ENV=ASAN_OPTIONS=detect_leaks=0
+# AMPLITUDE_NULL_AUDIO lets the tests play to nowhere on such a machine; the
+# player itself would say that there is no audio device.
 AUDIO_TEST_ENV ?=
 
 test: $(TEST_NAMES:%=$(TEST_DIR)/%)
 	@for t in $(TEST_NAMES); do echo "$$t"; \
-	    if [ $$t = test_audio ] || [ $$t = test_stream ] || [ $$t = test_cd ]; then env $(AUDIO_TEST_ENV) $(TEST_DIR)/$$t tests/media || exit 1; \
+	    if [ $$t = test_audio ] || [ $$t = test_stream ] || [ $$t = test_cd ]; then env AMPLITUDE_NULL_AUDIO=1 $(AUDIO_TEST_ENV) $(TEST_DIR)/$$t tests/media || exit 1; \
 	    else $(TEST_DIR)/$$t tests/media || exit 1; fi; \
 	done; echo "all tests passed"
 

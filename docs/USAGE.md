@@ -261,7 +261,8 @@ if that device is missing at the next start, the default plays instead,
 and the choice comes back into effect when it is there again. If the device
 goes away while playing (USB or Bluetooth headphones unplugged or out of
 range), playback moves on to the default device; if there is none at all,
-it stops, and Play tries again.
+it stops. Without any device nothing plays and the title says "NO AUDIO
+DEVICE"; Play looks for one again every time.
 
 Drag a window by its title bar; the main window and the equaliser can also
 be dragged by any spot that is not a button or slider, as in Winamp.

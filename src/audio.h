@@ -15,6 +15,10 @@ enum { AUDIO_STOPPED, AUDIO_PLAYING, AUDIO_PAUSED };
 int    audio_init(void);                /* on the system's default output device */
 /* The same on the output device of that name; the default if it is not there. */
 int    audio_init_device(const char *name);
+/* 0 if no output device could be opened when last tried: at the start, when
+ * the one in use went away, or by Play, which tries again every time. Until
+ * there is one nothing plays, and everything else works. */
+int    audio_have_device(void);
 /* Names of the output devices, as UTF-8. */
 int    audio_list_devices(char names[][AUDIO_DEVICE_NAME], int max);
 /* Moves playback to the device of that name, or the default for "" (or if
@@ -25,6 +29,8 @@ int    audio_set_device(const char *name);
 void   audio_test_lose_device(void);
 /* For the tests: the device goes away while paused, so starting it fails. */
 void   audio_test_break_device(void);
+/* For the tests: no device can be opened, or (with 0) again can. */
+void   audio_test_no_devices(int none);
 void   audio_shutdown(void);
 
 /* Loads a file, replacing whatever was loaded. Does not start playback. */

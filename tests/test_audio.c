@@ -225,8 +225,36 @@ static void test_devices(void)
     CHECK_INT(audio_state(), AUDIO_PLAYING);
     sleep_ms(300);
     CHECK(audio_position() > before + 0.1);
+    /* No device left at all. Paused, it stays paused where it was;
+     * playing, it stops; and Play does not seem to play. */
+    audio_pause();
+    before = audio_position();
+    audio_test_no_devices(1);
+    audio_test_break_device();
+    audio_pause();
+    CHECK_INT(audio_state(), AUDIO_PAUSED);
+    CHECK(!audio_have_device());
+    CHECK(fabs(audio_position() - before) < 0.01);
     audio_stop();
+    audio_play();
+    CHECK_INT(audio_state(), AUDIO_STOPPED);
+    CHECK(!audio_set_device(""));
+    /* One is plugged in: the next Play finds it. */
+    audio_test_no_devices(0);
+    audio_play();
+    CHECK_INT(audio_state(), AUDIO_PLAYING);
+    CHECK(audio_have_device());
+    sleep_ms(300);
+    CHECK(audio_position() > 0.1);
+    audio_test_no_devices(1);
+    audio_test_lose_device();
+    sleep_ms(100);
+    audio_update();
+    CHECK_INT(audio_state(), AUDIO_STOPPED);
+    CHECK(!audio_have_device());
+    audio_test_no_devices(0);
     CHECK(audio_set_device(""));
+    CHECK(audio_have_device());
 }
 
 /* Two tones of 1.0 and 1.2 seconds queued back to back must take 2.2

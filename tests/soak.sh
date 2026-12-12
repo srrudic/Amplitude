@@ -39,6 +39,7 @@ cleanup() {
 trap cleanup EXIT INT TERM
 
 export XDG_CONFIG_HOME="$WORK/config"
+export AMPLITUDE_NULL_AUDIO=1       # with no sound device, play to nowhere
 mkdir -p "$XDG_CONFIG_HOME/amplitude" "$WORK/music" "$WORK/cd" "$(dirname "$LOG")"
 printf 'volume=0\ncd_names=0\nrepeat=1\n' > "$XDG_CONFIG_HOME/amplitude/amplitude.ini"
 for n in 1 2 3 4; do "$MKWAV" "$WORK/music/$n tone.wav" 4 $((220 * n)) 0; done

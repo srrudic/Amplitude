@@ -60,6 +60,7 @@ static ma_device device;
 static int have_device;     /* the device was opened; without one nothing plays, but nothing breaks */
 static char device_wanted[AUDIO_DEVICE_NAME];  /* the name asked for; empty for the default */
 static volatile int device_stopped;    /* the device stopped: on purpose, or it went away */
+static int no_devices;      /* for the tests: as if the computer had none */
 static float master_volume = 1;     /* kept for a device opened anew */
 static int have_lock;
 static ma_mutex lock;       /* guards everything below */
@@ -868,7 +869,7 @@ static int open_device(const char *name)
     config.notificationCallback = device_notification;
     if (name != device_wanted)
         snprintf(device_wanted, sizeof device_wanted, "%s", name ? name : "");
-    if (!have_context)
+    if (!have_context || no_devices)
         return 0;
     if (name && name[0] && ma_context_get_devices(&context, &infos, &count, NULL, NULL) == MA_SUCCESS)
         for (i = 0; i < count && !config.playback.pDeviceID; i++) {
@@ -887,25 +888,45 @@ static int open_device(const char *name)
     return 1;
 }
 
+/* Opens a device in the sound system in use or, if that has none (any
+ * more), in the first that has one. Each backend is tried in turn, as
+ * miniaudio's own ma_device_init() does: one can load and still have no
+ * device. miniaudio's last, the "null" one, plays to nowhere and always
+ * works. It would hide that there is no device, so only the tests ask for
+ * it, to run on build servers. */
+static int connect_device(const char *name)
+{
+    ma_backend backend, last = getenv("AMPLITUDE_NULL_AUDIO") ? ma_backend_null : ma_backend_custom;
+
+    if (open_device(name))
+        return 1;
+    if (have_context)
+        ma_context_uninit(&context);
+    have_context = 0;
+    for (backend = 0; backend <= last && !no_devices; backend++) {
+        have_context = ma_context_init(&backend, 1, NULL, &context) == MA_SUCCESS;
+        if (open_device(name))
+            return 1;
+        if (have_context)
+            ma_context_uninit(&context);
+        have_context = 0;
+    }
+    return 0;
+}
+
 int audio_init_device(const char *name)
 {
-    ma_backend backend;
-
     if (ma_mutex_init(&lock) != MA_SUCCESS)
         return 0;
     have_lock = 1;
     /* The lock stays even if there is no device: the player carries on
-     * (showing "no audio device") and the other functions still take it.
-     * Each backend is tried in turn, as miniaudio's own ma_device_init()
-     * does, until one opens a device: one can load and still have none. */
-    for (backend = 0; backend <= ma_backend_null && !have_device; backend++) {
-        have_context = ma_context_init(&backend, 1, NULL, &context) == MA_SUCCESS;
-        have_device = open_device(name);
-        if (have_context && !have_device) {
-            ma_context_uninit(&context);
-            have_context = 0;
-        }
-    }
+     * (showing "no audio device") and the other functions still take it. */
+    have_device = connect_device(name);
+    return have_device;
+}
+
+int audio_have_device(void)
+{
     return have_device;
 }
 
@@ -935,7 +956,7 @@ int audio_set_device(const char *name)
      * stay as they are. What the old device had not yet played is lost. */
     if (have_device)
         ma_device_uninit(&device);
-    have_device = open_device(name);
+    have_device = connect_device(name);
     if (have_device && running)
         ma_device_start(&device);
     return have_device;
@@ -1198,21 +1219,28 @@ void audio_test_break_device(void)
         ma_device_uninit(&device);      /* have_device stays set, as for a device unplugged */
 }
 
+/* For the tests: no device can be opened, or (with 0) again can. */
+void audio_test_no_devices(int none)
+{
+    no_devices = none;
+}
+
 /* Starts the device. One that went away meanwhile (unplugged while paused,
  * say, when nothing reports it) fails to start: then the chosen one or the
- * default is opened anew. With none at all, nothing is heard, and the next
+ * default is opened anew. Returns 0 if there is none at all; the next
  * Play tries again. */
-static void start_device(void)
+static int start_device(void)
 {
-    if (!have_device && have_context)
-        have_device = open_device(device_wanted);
+    if (!have_device)
+        have_device = connect_device(device_wanted);
     if (!have_device || ma_device_start(&device) == MA_SUCCESS)
-        return;
+        return have_device;
     ma_device_uninit(&device);
-    have_device = open_device(device_wanted);
+    have_device = connect_device(device_wanted);
     device_stopped = 0;         /* the old device's last word */
     if (have_device)
         ma_device_start(&device);
+    return have_device;
 }
 
 static void check_device(void)
@@ -1228,7 +1256,7 @@ static void check_device(void)
     if (!playing || !have_device || ma_device_is_started(&device))
         return;
     ma_device_uninit(&device);
-    have_device = open_device(device_wanted);
+    have_device = connect_device(device_wanted);
     device_stopped = 0;         /* the old device's last word */
     if (have_device) {
         ma_device_start(&device);
@@ -1500,9 +1528,10 @@ void audio_play(void)
     }
     ma_mutex_unlock(&lock);
     /* Without a device (it went away, or there was none at the start),
-     * Play looks for one again: it may have been plugged in since. */
-    if (ok)
-        start_device();
+     * Play looks for one again: it may have been plugged in since. Still
+     * none: nothing plays. */
+    if (ok && !start_device())
+        audio_stop();
 }
 
 void audio_pause(void)
@@ -1517,10 +1546,13 @@ void audio_pause(void)
     now = state;
     ma_mutex_unlock(&lock);
 
-    if (now == AUDIO_PAUSED)
+    if (now == AUDIO_PAUSED) {
         ma_device_stop(&device);
-    else if (now == AUDIO_PLAYING)
-        start_device();
+    } else if (now == AUDIO_PLAYING && !start_device()) {
+        ma_mutex_lock(&lock);
+        state = AUDIO_PAUSED;       /* no device: it stays where it was */
+        ma_mutex_unlock(&lock);
+    }
 }
 
 void audio_stop(void)
