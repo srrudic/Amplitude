@@ -476,12 +476,56 @@ void plat_window_get_pos(PlatWindow *win, int *sx, int *sy)
     *sy = win->y;
 }
 
+static unsigned char *read_property(Window xwin, Atom property, int delete, unsigned long *count,
+                                    Atom *type, int *format);
+
+/* Does the window manager take requests of this kind (_NET_SUPPORTED)? */
+static int wm_supports(Atom request)
+{
+    unsigned long count = 0, i;
+    Atom type;
+    int format, found = 0;
+    unsigned char *data = read_property(DefaultRootWindow(dpy), XInternAtom(dpy, "_NET_SUPPORTED", False), False,
+                                        &count, &type, &format);
+
+    for (i = 0; data && format == 32 && i < count; i++)
+        found |= ((const Atom *)data)[i] == request;
+    if (data)
+        XFree(data);
+    return found;
+}
+
+/* The window manager is asked to move the window, where it can be. KDE's
+ * lets no window that moves by itself leave the screen, and stops each one
+ * separately: of docked windows dragged past an edge, the first stayed
+ * there and the others slid over it. */
 void plat_window_set_pos(PlatWindow *win, int sx, int sy)
 {
+    static Atom move;
+    static int supported;
+    XEvent request;
+
     win->x = sx;
     win->y = sy;
-    if (win->mapped)
+    if (!win->mapped)
+        return;
+    if (!move) {
+        move = XInternAtom(dpy, "_NET_MOVERESIZE_WINDOW", False);
+        supported = wm_supports(move);
+    }
+    if (!supported) {
         XMoveWindow(dpy, win->xwin, sx, sy);
+        return;
+    }
+    memset(&request, 0, sizeof request);
+    request.xclient.type = ClientMessage;
+    request.xclient.window = win->xwin;
+    request.xclient.message_type = move;
+    request.xclient.format = 32;
+    request.xclient.data.l[0] = StaticGravity | 1 << 8 | 1 << 9 | 1 << 12;     /* x and y given; from an application */
+    request.xclient.data.l[1] = sx;
+    request.xclient.data.l[2] = sy;
+    XSendEvent(dpy, DefaultRootWindow(dpy), False, SubstructureRedirectMask | SubstructureNotifyMask, &request);
 }
 
 int plat_window_minimized(PlatWindow *win)
