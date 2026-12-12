@@ -1,3 +1,34 @@
+amplitude (0.2.14) unstable; urgency=medium
+
+  * The default skin has Winamp's clutter bar too (O, A, I, D and V, left
+    of the time), and lines in the playlist's corner that resizes it.
+  * Skins that were loaded stay in the Skins menu: they are copied to the
+    skins folder in the settings directory.
+  * The address box of "Open location" has a cursor and is edited as any
+    text box: arrows, Home and End, mouse, selection, and Ctrl+A, C, X
+    and V.
+  * "Enqueue in Amplitude" (--enqueue) puts the files in the play queue,
+    and no longer adds a file that is already in the playlist again.
+  * Space plays and pauses; the menus show the keyboard shortcuts.
+  * Jump to file has a scrollbar.
+  * Without a sound device the title says "NO AUDIO DEVICE", where the
+    player seemed to play in silence; Play looks for a device again.
+  * .aifc files are added with folders and offered by the open dialog and
+    the installer.
+  * Fixed: a radio station that was lost for good played a last second of
+    sound after the player had given up on it.
+  * Fixed: when shuffle had played every track, Play did not start a new
+    round, so the player stopped again after one track.
+  * Fixed: the spectrum analyser trembled while paused; file info could
+    show a length one second longer than the playlist; two files opened
+    shortly after each other could count as one selection, so the second
+    did not play.
+  * Fixed (Linux): on KDE, docked windows dragged past the edge of the
+    screen slid over each other; on the first start with monitors of
+    different heights the player could open outside all of them.
+
+ -- Srđan Rudić <blaster7th@gmail.com>  Sat, 12 Dec 2026 23:37:42 +0100
+
 amplitude (0.2.13) unstable; urgency=medium
 
   * Past 100 minutes the time shows minutes and seconds, as Winamp did

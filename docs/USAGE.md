@@ -163,8 +163,8 @@ four times over about eight seconds, while it plays out what it has and
 then shows "Buffering..."; only then does it give up and move on. (An Ogg
 station, or a file on a web server, ends there as before.) Stations sending MP3,
 AAC (including AAC+), Ogg Vorbis or Opus work, as do HLS streams (addresses
-ending in `.m3u8`) and MP3, FLAC, WAV and Ogg files on a web server. Not
-supported: encrypted HLS streams, FLAC in Ogg, `.m4a` files on the web, and
+ending in `.m3u8`) and MP3, FLAC and Ogg files on a web server. Not
+supported: encrypted HLS streams, FLAC in Ogg, `.m4a` and WAV files on the web, and
 the long-abandoned Windows Media and RealAudio streams. Given the address
 of an HLS video, the player plays its sound. Secure
 (`https`) addresses use the system's own encryption: OpenSSL on Linux, and
