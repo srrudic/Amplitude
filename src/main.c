@@ -2166,14 +2166,14 @@ static void url_input(const PlatEvent *ev)
         if (ev->key == 'X')
             url_insert("");
         break;
-    case 'V': {     /* keeping only what can be an address */
+    case 'V': {     /* leaving out line breaks and the like */
         char pasted[sizeof url_text];
         size_t i, kept = 0;
 
         if (!plat_clipboard_text(pasted, sizeof pasted))
             break;
         for (i = 0; pasted[i]; i++)
-            if ((unsigned char)pasted[i] > ' ' || (prompt_preset && pasted[i] == ' '))
+            if ((unsigned char)pasted[i] >= ' ')
                 pasted[kept++] = pasted[i];
         pasted[kept] = '\0';
         url_insert(pasted);
