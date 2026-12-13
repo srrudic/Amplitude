@@ -462,7 +462,7 @@ static const GfxFont *pick_font(int target, int by_caps, int max_w, int *multipl
             best_k = k;
         }
     }
-    if (best_plain && plain_size * 100 >= best_size * 65) {
+    if (best_plain && plain_size * 100 >= best_size * 67) {
         best = best_plain;
         best_k = 1;
     }

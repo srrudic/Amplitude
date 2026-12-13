@@ -288,7 +288,7 @@ There are two text functions.
   (`font_small` = 5x7, `font_list` = 6x10); the function picks, from four
   embedded sizes (5x7, 6x10, 7x13, 9x15, 10x20), the one that best fits the
   scaled height. A font at its own size is preferred, as long as it reaches
-  about two thirds of the height wanted; only beyond that (above roughly
+  just over two thirds of the height wanted; only beyond that (from roughly
   300%) is a smaller font magnified by a whole factor, which looks blocky.
   Text is therefore always made of whole pixels. `gfx_utext_width` returns the logical width for a given scale.
 - `gfx_text` draws the chunky uppercase label font of the built-in skin. It
@@ -833,6 +833,56 @@ Known limitations:
 Before a public release:
 
 - Check the name "Amplitude" for trademark conflicts.
+
+### Idea: a scalable font
+
+Not decided; meant for after 1.0.0.
+
+**The problem.** There are only five bitmap fonts, so neighbouring sizes
+share one: in the playlist and menus, 150% and 175% both use 9x15, and 200%
+and 250% both use 10x20. Double size (Ctrl+D) therefore does not always
+double the text (125% to 250% goes from 13 to 20 pixels), and 350% (175%
+doubled) uses 5x7 enlarged five times, which is very blocky. The misc-fixed
+family cannot fill the gaps: the letters of its 9x18 are no taller than
+those of 9x15, and it has nothing above 10x20.
+
+**The idea.** Draw text from DejaVu Sans Mono with `stb_truetype` (public
+domain, one header), at the exact height for each scale. All its letters
+have the same width, as in the current fonts, so the layouts should need the
+least change.
+
+**Program size** (measured on 13 December 2026, Linux program 1,158 KB):
+
+| Part | Size |
+|---|---|
+| `stb_truetype`, compiled with `-Os` | +20 KB |
+| DejaVu Sans Mono, complete file (3,322 characters) | +335 KB |
+| the five bitmap fonts, if removed | -174 KB |
+| total | +181 KB |
+
+Cut down to the 1,600 or so characters of the current fonts, the font file
+should be about half as big (an estimate, not measured), which leaves the
+program about as big as it is now.
+
+**To settle first:**
+
+- Whether the pixel fonts stay for 100%, where smooth edges blur small text
+  the most.
+- A cache of drawn letters, for speed on Windows 95-era machines.
+- Blending: `draw_glyph` in `gfx.c` only sets whole pixels, and smooth edges
+  have to be mixed with the background.
+- `gfx_utext_width`, `gfx_utext_real_width` and `gfx_text` (the labels of
+  the built-in skin) all rely on `pick_font`, so they change with it.
+- That DejaVu Sans Mono has every character the current fonts have, and
+  what its licence asks for (its text has to be included).
+- Text changes in every window at every size, so all of it has to be
+  checked by hand again.
+
+**The alternative tried:** the bitmap font Terminus at 10x18, 12x24, 14x28
+and 16x32, added to the current fonts. It gives sharp text at 175%, 250%,
+300% and 350% without new drawing code, but adds about 240 KB, has thin
+strokes at 175% and 250%, draws some Cyrillic letters in another shape, and
+has only 1,156 of the characters in 6x10.
 
 ## 13. Recipes
 
