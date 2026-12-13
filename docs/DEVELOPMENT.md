@@ -834,9 +834,9 @@ Before a public release:
 
 - Check the name "Amplitude" for trademark conflicts.
 
-### Idea: a scalable font
+### Planned: a scalable font
 
-Not decided; meant for after 1.0.0.
+Planned for the release candidate, before 1.0.0. The details are still open.
 
 **The problem.** There are only five bitmap fonts, so neighbouring sizes
 share one: in the playlist and menus, 150% and 175% both use 9x15, and 200%
@@ -883,6 +883,45 @@ and 16x32, added to the current fonts. It gives sharp text at 175%, 250%,
 300% and 350% without new drawing code, but adds about 240 KB, has thin
 strokes at 175% and 250%, draws some Cyrillic letters in another shape, and
 has only 1,156 of the characters in 6x10.
+
+### Planned: skinned small windows
+
+Planned for the release candidate, before 1.0.0. The details are still open.
+
+**The problem.** The small windows (jump to file, open location and save
+preset, file info, About) are always drawn in the built-in look, so they
+look out of place next to a classic skin.
+
+**The idea.** Draw them from two more bitmaps that a classic skin may have.
+What they hold, as seen in the base 2.91 skin:
+
+- `gen.bmp` (194x109): the window frame. A title bar 20 pixels high in
+  pieces, active and inactive, with the close button; the side and bottom
+  edges; and the letters A to Z for the caption, active and inactive. The
+  letters vary in width, with a background-coloured column between them.
+- `genex.bmp` (130x75): a button, normal and pressed; scrollbar arrows and
+  handles; and the dialog colours (item background, item text, window
+  background and so on) as 18 single pixels in the top row, at every second
+  x from 48. Winamp's source explains their order in `wa_dlg.h`.
+
+**To settle first:**
+
+- Skins without these files. The simplest is to keep the built-in look; the
+  playlist colours from `pledit.txt` would be a partial match.
+- The title bar is 20 pixels high instead of 14 (`DIALOG_TITLE_H`), and the
+  frame has thicker edges, so the layouts and hit tests have to depend on
+  the skin, as the playlist's already do (`pl_set_skin`).
+- The draw functions don't get the skin now, and have their colours from
+  `theme.h`.
+- Whether the popup menus follow too, or stay as they are.
+- What Winamp 2 itself did with these windows (not confirmed; they may have
+  been plain Windows dialogs).
+- All these windows have to be checked by hand again, with and without a
+  skin.
+
+**The smaller alternative:** only take the colours of the text fields and
+lists from `pledit.txt`, and leave frames and buttons grey. Little work, but
+mostly thrown away if the full version follows.
 
 ## 13. Recipes
 
