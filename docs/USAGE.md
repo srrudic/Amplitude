@@ -271,7 +271,8 @@ Drag a window by its title bar; the main window and the equaliser can also
 be dragged by any spot that is not a button or slider, as in Winamp.
 Windows snap to each other and to the edges of the screen (of the monitor
 they are on, leaving out the taskbar or panels), and windows docked to the
-main window move along with it.
+main window move along with it. On Linux with several monitors, panels are
+left out on the primary monitor only.
 
 **Double size.** Ctrl+D, the D of the clutter bar, or "Double
 size" in the menu draws everything at twice the size chosen under Size (or

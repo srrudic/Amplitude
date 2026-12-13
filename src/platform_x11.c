@@ -1584,13 +1584,15 @@ static XineramaScreen *query_monitors(int *count)
 /* The usable part of the monitor at (sx, sy), or of the one nearest to it:
  * the monitor, less what the window manager keeps for panels and docks.
  * It publishes that only as one area across all the monitors
- * (_NET_WORKAREA), so each monitor is cut down to that. */
+ * (_NET_WORKAREA), which is wrong for monitors of different heights: a panel
+ * on one would cut a strip off the other. So, as in GTK, only the primary
+ * monitor, which comes first in the list, is cut down to it. */
 void plat_screen_rect(int sx, int sy, int *x, int *y, int *w, int *h)
 {
     Window root = DefaultRootWindow(dpy);
     unsigned long count = 0;
     Atom type;
-    int format, monitors = 0, i;
+    int format, monitors = 0, nearest = 0, i;
     unsigned char *data = read_property(root, XInternAtom(dpy, "_NET_WORKAREA", False), False, &count, &type, &format);
     XineramaScreen *screens = query_monitors(&monitors);
 
@@ -1608,6 +1610,7 @@ void plat_screen_rect(int sx, int sy, int *x, int *y, int *w, int *h)
 
             if (best < 0 || distance < best) {
                 best = distance;
+                nearest = i;
                 *x = m->x_org;
                 *y = m->y_org;
                 *w = m->width;
@@ -1618,7 +1621,7 @@ void plat_screen_rect(int sx, int sy, int *x, int *y, int *w, int *h)
     }
     /* x, y, width, height for each virtual desktop; the first will do.
      * 32-bit properties arrive as an array of long. */
-    if (data && format == 32 && count >= 4) {
+    if (nearest == 0 && data && format == 32 && count >= 4) {
         const long *area = (const long *)data;
         long left = area[0] > *x ? area[0] : *x, top = area[1] > *y ? area[1] : *y;
         long right = area[0] + area[2] < *x + *w ? area[0] + area[2] : *x + *w;
