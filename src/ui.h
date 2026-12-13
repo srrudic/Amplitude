@@ -87,6 +87,7 @@ enum {
     UI_JUMP_TITLEBAR,
     UI_JUMP_CLOSE,
     UI_JUMP_LIST,
+    UI_JUMP_TEXT,
     UI_JUMP_SCROLL,         /* there only when the matches do not all fit */
     UI_JUMP_PLAY,           /* the JUMP button: play the highlighted track */
     UI_JUMP_ENQUEUE,        /* the ENQUEUE button: put it in the play queue */
@@ -240,6 +241,24 @@ void dialog_frame(Canvas *c, int w, int h, const char *caption, int close_presse
 /* The given element id for the title bar or the close button, else UI_NONE. */
 int  dialog_hit(int w, int x, int y, int titlebar, int close);
 
+/* A line of text to type into, with a cursor and a selection. */
+typedef struct {
+    char *text;             /* UTF-8 */
+    size_t size;            /* of the buffer, with the final 0 */
+    size_t cursor;          /* the byte in it the cursor is before */
+    size_t anchor;          /* the selection's other end; with none, the same */
+    uint32_t ticks;         /* the last key: the cursor blinks from there */
+    int shift;              /* how far a text too long for the box is scrolled */
+} TextField;
+
+#define FIELD_X 8           /* the box, as wide as the window allows */
+#define FIELD_H 14
+
+/* The box with its top edge at y, in a window `w` wide. */
+void field_draw(Canvas *c, int scale, int w, int y, TextField *field, int cursor_on);
+/* The cursor position nearest to `x`, in the text as it was last drawn. */
+size_t field_at(int scale, const TextField *field, int x);
+
 /* --- Jump to file window -------------------------------------------------- */
 
 #define JUMP_W    275
@@ -247,13 +266,13 @@ int  dialog_hit(int w, int x, int y, int titlebar, int close);
 #define JUMP_ROWS 16
 
 typedef struct {
-    const char *query;      /* UTF-8 text typed so far */
+    TextField *query;       /* the text typed so far */
     const int *matches;     /* playlist indices of the tracks that match */
     int match_count;
     int selected;           /* index into matches */
     int scroll;             /* first visible match */
     int pressed;
-    uint32_t ticks;         /* blinks the cursor */
+    int cursor_on;
 } JumpModel;
 
 void jump_draw(uint32_t *framebuffer, int scale, const JumpModel *model);
@@ -296,13 +315,8 @@ int  info_hit(int x, int y);
 #define URL_W     275
 #define URL_H     76
 
-/* `text` is the address typed so far (UTF-8), `cursor` the byte in it that
- * the cursor is before; what is between it and `anchor` is selected. ticks
- * blinks the cursor. */
 /* `preset`: asks for the name of an equaliser preset to save instead. */
-void url_draw(uint32_t *framebuffer, int scale, int preset, const char *text, int cursor, int anchor, int pressed, uint32_t ticks);
-/* The cursor position nearest to `x`, in the text as it was last drawn. */
-int  url_text_at(int scale, const char *text, int x);
+void url_draw(uint32_t *framebuffer, int scale, int preset, TextField *field, int pressed, int cursor_on);
 int  url_hit(int x, int y);
 
 /* --- Popup menu ----------------------------------------------------------- */

@@ -119,6 +119,8 @@ static void render_all(const Skin *skin, int scale, const char *prefix)
     EqModel eq;
     PlModel pl;
     JumpModel jump;
+    char query_text[] = "bala šećer";
+    TextField query = { query_text, sizeof query_text, 0, 5, 0, 0 };     /* "bala " selected */
     uint32_t *px;
     char name[64];
     int i, state, menu_w, menu_h;
@@ -204,7 +206,8 @@ static void render_all(const Skin *skin, int scale, const char *prefix)
     }
 
     memset(&jump, 0, sizeof jump);
-    jump.query = "bala šećer";
+    jump.query = &query;
+    jump.cursor_on = 1;
     jump.matches = matches;
     jump.match_count = 3;
     jump.selected = 1;
@@ -618,6 +621,7 @@ static void test_hit_testing(const Skin *skin)
 
     CHECK_INT(jump_hit(16, 268, 7), UI_JUMP_CLOSE);
     CHECK_INT(jump_hit(16, 100, 7), UI_JUMP_TITLEBAR);
+    CHECK_INT(jump_hit(16, 100, 27), UI_JUMP_TEXT);
     CHECK_INT(jump_hit(16, 100, 60), UI_JUMP_LIST);
     CHECK_INT(jump_hit(16, 100, 190), UI_JUMP_LIST);        /* the sixteenth row */
     CHECK_INT(jump_hit(16, 20, JUMP_H - 17), UI_JUMP_PLAY);

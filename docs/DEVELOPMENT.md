@@ -359,8 +359,8 @@ Each window has a draw function taking a framebuffer, the scale, the skin
 and a model struct, and a hit function returning a `UI_*` element id
 (`ui.h`). Ids are unique across windows. The menu and the small windows
 (jump to file, open location, About, file info) use the built-in look and
-ignore the skin; the small windows share their frame and title bar
-(`ui_dialog.c`).
+ignore the skin; the small windows share their frame, title bar and text
+box (`ui_dialog.c`; its editing keys are `field_input()` in `main.c`).
 
 **Windowshade mode** rolls the main window, equaliser or playlist up to a
 14-pixel bar (`UI_SHADE_H`), as in Winamp, with the positions and sprites

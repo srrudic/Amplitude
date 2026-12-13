@@ -411,6 +411,20 @@ drive click 3 250 215 0  hidden 3  wait 4000                      # the CLOSE bu
 quit
 ok "the track queued from the jump window played next" setting "track=2"
 
+echo "--- jump to file: the cursor, with the arrows and the mouse"
+# "qhird" with its first letter replaced by "t", then "first" put before it
+# and taken away again by words: Ctrl+Left, and Shift with Ctrl+Right.
+export XDG_CONFIG_HOME="$WORK/config-jumpcursor"
+INI="$XDG_CONFIG_HOME/amplitude/amplitude.ini"
+start --scale 1 "$WORK/queue"
+drive key 0 j 4  size 3 275 232
+for key in q h i r d; do drive key 3 "$key" 0; done
+drive click 3 13 27 0  key 3 Delete 0  key 3 t 0  key 3 Left 0
+for key in f i r s t space; do drive key 3 "$key" 0; done
+drive key 3 Left 4  key 3 Right 5  key 3 Delete 0  key 3 Return 0  hidden 3
+quit
+ok "the edited search found the third track" setting "track=2"
+
 echo "--- jump to file: the scrollbar"
 # Forty tracks, of which sixteen fit. A click at the foot of the scrollbar
 # shows the last ones, and the bottom row is then the fortieth; the handle
@@ -508,6 +522,14 @@ drive key 5 Return 0  hidden 5
 quit
 ok "cut, pasted and typed over" grep -qx "http://local2/a" "$M3U"
 ok "selected with the mouse" grep -qx "http://22" "$M3U"
+# By words: "one/two.six", Ctrl+Left twice and Ctrl+Right once, a letter at each stop.
+start --scale 1
+drive key 0 l 4  size 5 275 76
+for key in o n e slash t w o period s i x; do drive key 5 "$key" 0; done
+drive key 5 Left 4  key 5 a 0  key 5 Left 4  key 5 Left 4  key 5 b 0  key 5 Home 0  key 5 Right 4  key 5 c 0  key 5 Right 5  key 5 d 0
+drive key 5 Return 0  hidden 5
+quit
+ok "moved and selected by words" grep -qx "http://one/cdasix" "$M3U"
 
 echo "--- a stream that cannot be opened is passed over"
 # Like the broken file further up, but the failure only shows a moment after

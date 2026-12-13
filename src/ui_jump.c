@@ -6,16 +6,13 @@
 #include "theme.h"
 
 #include <stdio.h>
-#include <string.h>
 
 #define COL_FIELD     (theme_get()->display)
 #define COL_TEXT      (theme_get()->base)
 #define COL_HOVER     (theme_get()->highlight)
 
-#define FIELD_X   8
 #define FIELD_Y   20
 #define FIELD_W   (JUMP_W - 16)
-#define FIELD_H   14
 #define LIST_Y    38
 #define ROW_H     10
 #define LIST_H    (JUMP_ROWS * ROW_H + 2)
@@ -42,6 +39,8 @@ int jump_hit(int match_count, int x, int y)
         return UI_JUMP_SCROLL;
     if (x >= FIELD_X && x < FIELD_X + FIELD_W && y >= LIST_Y && y < LIST_Y + JUMP_ROWS * ROW_H)
         return UI_JUMP_LIST;
+    if (x >= FIELD_X && x < FIELD_X + FIELD_W && y >= FIELD_Y && y < FIELD_Y + FIELD_H)
+        return UI_JUMP_TEXT;
     if (y >= BUTTON_Y && y < BUTTON_Y + BUTTON_H) {
         if (x >= JUMP_X && x < JUMP_X + JUMP_BW)
             return UI_JUMP_PLAY;
@@ -79,20 +78,12 @@ static void button(Canvas *c, int x, int w, const char *label, int pressed)
 void jump_draw(uint32_t *framebuffer, int scale, const JumpModel *m)
 {
     Canvas canvas, *c = &canvas;
-    int row, query_w, list_w = m->match_count > JUMP_ROWS ? FIELD_W - SCROLL_W : FIELD_W;
+    int row, list_w = m->match_count > JUMP_ROWS ? FIELD_W - SCROLL_W : FIELD_W;
 
     gfx_init(c, framebuffer, JUMP_W, JUMP_H, scale);
     dialog_frame(c, JUMP_W, JUMP_H, "JUMP TO FILE", m->pressed == UI_JUMP_CLOSE);
 
-    /* Search field with a blinking cursor after the text */
-    gfx_rect(c, FIELD_X, FIELD_Y, FIELD_W, FIELD_H, COL_FIELD);
-    gfx_bevel(c, FIELD_X, FIELD_Y, FIELD_W, FIELD_H, COL_DARK, COL_LIGHT);
-    gfx_set_clip(c, FIELD_X + 2, FIELD_Y, FIELD_W - 4, FIELD_H);
-    query_w = gfx_utext_width(scale, &font_list, m->query);
-    gfx_utext(c, &font_list, FIELD_X + 4, FIELD_Y + 2, m->query, COL_TEXT);
-    if ((m->ticks / UI_BLINK_MS) % 2 == 0)
-        gfx_vline(c, FIELD_X + 5 + query_w, FIELD_Y + 3, FIELD_H - 6, COL_ICON);
-    gfx_reset_clip(c);
+    field_draw(c, scale, JUMP_W, FIELD_Y, m->query, m->cursor_on);
 
     /* Matching tracks */
     gfx_rect(c, FIELD_X, LIST_Y, FIELD_W, LIST_H, COL_FIELD);
