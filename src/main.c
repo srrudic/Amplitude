@@ -179,7 +179,7 @@ enum {
     CMD_LIST_NEW, CMD_LIST_OPEN, CMD_LIST_SAVE, CMD_ABOUT, CMD_SKIN_LOAD,
     CMD_QUEUE_SELECTED, CMD_QUEUE_CLEAR, CMD_JUMP, CMD_OPEN_URL, CMD_PLAY_CD, CMD_ADD_CD, CMD_CD_NAMES,
     CMD_PLAY_TRACK, CMD_QUEUE_TRACKS, CMD_DEQUEUE_TRACKS, CMD_FILE_INFO, CMD_SHOW_FOLDER,     /* a playlist track's menu */
-    CMD_PRESETS_BACK, CMD_PRESETS_LOAD, CMD_PRESETS_SAVE, CMD_PRESETS_DELETE, CMD_PRESETS_MORE,  /* the equaliser's */
+    CMD_PRESETS_BACK, CMD_PRESETS_SAVE, CMD_PRESETS_DELETE, CMD_PRESETS_MORE,  /* the equaliser's */
     CMD_PRESET_NEW, CMD_PRESET_FROM_EQF, CMD_PRESET_TO_EQF, CMD_ALWAYS_ON_TOP, CMD_REPLAYGAIN,
     CMD_DEVICES, CMD_DEVICE_DEFAULT, CMD_DOUBLE_SIZE, CMD_STOP_AFTER, CMD_FADE_STOP,
     CMD_DEVICE_FIRST = 1300,        /* + index into device_names */
@@ -193,13 +193,13 @@ enum {
     CMD_USER_SAVE_FIRST = 5000,
     CMD_USER_DELETE_FIRST = 6000
 };
-enum { MENU_MAIN, MENU_SKINS, MENU_SIZES, MENU_PRESETS, MENU_PRESETS_LOAD, MENU_PRESETS_SAVE,
+enum { MENU_MAIN, MENU_SKINS, MENU_SIZES, MENU_PRESETS, MENU_PRESETS_SAVE,
        MENU_PRESETS_DELETE, MENU_COLORS, MENU_REPLAYGAIN, MENU_DEVICES, MENU_TRACK, MENU_VIS,
        MENU_ADD, MENU_REMOVE, MENU_SELECT, MENU_MISC, MENU_LIST };   /* the playlist's buttons, in order */
 
 static const int size_choices[] = { 100, 125, 150, 175, 200, 250, 300, 400 };
 #define SIZE_COUNT ARRAY_LEN(size_choices)
-#define MENU_MAX  40      /* the equaliser's Load menu at its longest */
+#define MENU_MAX  40      /* the equaliser's PRESETS menu at its longest */
 #define SKIN_PAGE 16
 #define DEVICES_MAX 32    /* listed in the output device menu */
 
@@ -228,6 +228,7 @@ static char presets_path[1100];     /* empty: nowhere to save */
 static int prompt_preset;           /* the Open location window asks for a preset's name instead */
 
 static void add_path(const char *path, int depth);
+static void menu_command(int id);
 static void play_track(int index);
 static void keep_on_screen(int *x, int *y, int w, int h);
 static void apply_auto_preset(void);
@@ -1153,7 +1154,7 @@ static void delete_user_preset(int index)
         eqf_save(presets_path, user_presets, user_preset_count);
 }
 
-/* From EQF: the first preset in the first file chosen. */
+/* Load EQF file: the first preset in the first file chosen. */
 static void preset_from_dialog(const char *path, void *user)
 {
     int *done = user;
@@ -2341,18 +2342,20 @@ static void open_menu(int which)
         menu_add("New list (Ctrl+N)", CMD_LIST_NEW, 0);
         menu_add("Open list... (Ctrl+O)", CMD_LIST_OPEN, 0);
         menu_add("Save list... (Ctrl+S)", CMD_LIST_SAVE, 0);
-    } else if (which == MENU_PRESETS) {
-        menu_add("Load...", CMD_PRESETS_LOAD, 0);
-        menu_add("Save...", CMD_PRESETS_SAVE, 0);
-        if (user_preset_count)
-            menu_add("Delete...", CMD_PRESETS_DELETE, 0);
-    } else if (which == MENU_PRESETS_LOAD || which == MENU_PRESETS_SAVE || which == MENU_PRESETS_DELETE) {
-        int first = which == MENU_PRESETS_LOAD ? CMD_USER_LOAD_FIRST :
+    } else if (which == MENU_PRESETS || which == MENU_PRESETS_SAVE || which == MENU_PRESETS_DELETE) {
+        int first = which == MENU_PRESETS ? CMD_USER_LOAD_FIRST :
                     which == MENU_PRESETS_SAVE ? CMD_USER_SAVE_FIRST : CMD_USER_DELETE_FIRST;
 
-        menu_add("< Back", CMD_PRESETS_BACK, 0);
+        if (which == MENU_PRESETS) {    /* a click on a preset loads it */
+            menu_add("Save...", CMD_PRESETS_SAVE, 0);
+            if (user_preset_count)
+                menu_add("Delete...", CMD_PRESETS_DELETE, 0);
+            menu_add("Load EQF file...", CMD_PRESET_FROM_EQF, 0);
+        } else {
+            menu_add("< Back", CMD_PRESETS_BACK, 0);
+        }
         menu_add(NULL, 0, 0);
-        if (which == MENU_PRESETS_LOAD) {
+        if (which == MENU_PRESETS) {
             for (i = 0; i < preset_count; i++)
                 menu_add(presets[i].name, CMD_PRESET_FIRST + i, 0);
             if (user_preset_count)
@@ -2366,10 +2369,7 @@ static void open_menu(int which)
             menu_add(user_presets[i].name, first + i, 0);
         if (user_preset_count > (user_preset_page + 1) * USER_PRESET_PAGE)
             menu_add("More...", CMD_PRESETS_MORE, 0);
-        if (which == MENU_PRESETS_LOAD) {
-            menu_add(NULL, 0, 0);
-            menu_add("From EQF file...", CMD_PRESET_FROM_EQF, 0);
-        } else if (which == MENU_PRESETS_SAVE) {
+        if (which == MENU_PRESETS_SAVE) {
             menu_add(NULL, 0, 0);
             menu_add("To EQF file...", CMD_PRESET_TO_EQF, 0);
         }
@@ -2955,7 +2955,7 @@ static void do_action(int element)
         sync_position(&wins[WIN_EQ]);
         menu_sx = wins[WIN_EQ].x + to_real(EQ_PRESETS_X);
         menu_sy = wins[WIN_EQ].y + to_real(EQ_PRESETS_Y);
-        open_menu(MENU_PRESETS);
+        menu_command(CMD_PRESETS_BACK);
         break;
     case UI_EQ_ZERO:        /* resets the preamp as well */
         memset(eq_sliders, 0, sizeof eq_sliders);
@@ -3057,12 +3057,9 @@ static void menu_command(int id)
         set_output_device("");
         break;
     case CMD_PRESETS_BACK:
-        open_menu(MENU_PRESETS);
-        break;
-    case CMD_PRESETS_LOAD:
     case CMD_PRESETS_SAVE:
     case CMD_PRESETS_DELETE:
-        preset_menu = id == CMD_PRESETS_LOAD ? MENU_PRESETS_LOAD : id == CMD_PRESETS_SAVE ? MENU_PRESETS_SAVE : MENU_PRESETS_DELETE;
+        preset_menu = id == CMD_PRESETS_BACK ? MENU_PRESETS : id == CMD_PRESETS_SAVE ? MENU_PRESETS_SAVE : MENU_PRESETS_DELETE;
         user_preset_page = 0;
         open_menu(preset_menu);
         break;

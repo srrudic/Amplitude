@@ -230,9 +230,9 @@ do not all fit, and press Enter to play the highlighted track or Esc to cancel.
 Click the visualiser to switch between spectrum analyser, oscilloscope and
 off. Tracks follow each other without a gap.
 
-In the equaliser, PRESETS has three lists, as in Winamp. Load has the
-ready-made settings, then your own, then "From EQF file..." to open a
-preset saved by Winamp or another player. Save has "New preset...", which
+In the equaliser, PRESETS lists the ready-made settings, then your own; a
+click loads one. Above them, "Load EQF file..." opens a preset saved by
+Winamp or another player. Save has "New preset...", which
 asks for a name, then your own presets, to save over one of them, and
 "To EQF file..." to write the current setting to a file of its own. Delete
 removes one of your own. Loading one of your own or an EQF file sets the

@@ -125,8 +125,8 @@ drive click 2 111 268 0  popup yes  menu 400 5  popup no
 drive click 2 289 268 0  popup yes  menu 400 5  popup no
 
 echo "--- equaliser: preset, then reset with the 0 label"
-# PRESETS, Load..., then Rock (the 14th, after "< Back" and a separator)
-drive click 1 230 24 0  popup yes  menu 30 8  popup yes  menu 30 195  popup no  click 1 50 68 0
+# PRESETS, then Rock (the 14th, after "Save...", "Load EQF file..." and a separator)
+drive click 1 230 24 0  popup yes  menu 30 208  popup no  click 1 50 68 0
 
 echo "--- drag and drop onto the playlist, jump to file"
 drive drop 2 "file://$WORK/music/Album%20A/01%20alpha.wav"
@@ -566,18 +566,18 @@ Q1="$XDG_CONFIG_HOME/amplitude/amplitude.q1"
 mkdir -p "$XDG_CONFIG_HOME/amplitude"
 printf 'eq_visible=1\n' > "$INI"
 start --scale 1
-# Rock from Load..., then Save..., New preset..., named "mine"
-drive click 1 230 24 0  menu 30 8  menu 30 195  popup no
-drive click 1 230 24 0  menu 30 21  menu 30 26  size 5 275 76
+# Rock, then Save..., New preset..., named "mine"
+drive click 1 230 24 0  menu 30 208  popup no
+drive click 1 230 24 0  menu 30 8  menu 30 26  size 5 275 76
 drive key 5 m 0  key 5 i 0  key 5 n 0  key 5 e 0  key 5 Return 0  hidden 5
 ok "the preset was saved in Winamp's format" sh -c "[ \$(wc -c < '$Q1') -eq 299 ] && head -c 31 '$Q1' | grep -q 'Winamp EQ library file v1.1' && grep -q mine '$Q1'"
-# flat with the 0 label, then Load..., "mine" below the 18 built-ins and a separator
-drive click 1 50 68 0  click 1 230 24 0  menu 30 8  menu 30 265  popup no
+# flat with the 0 label, then "mine", below Save..., Delete..., Load EQF file..., the 18 built-ins and two separators
+drive click 1 50 68 0  click 1 230 24 0  menu 30 291  popup no
 quit
 ok "loading it brought back Rock's +8 dB at 60 Hz" grep -Eq '^eq=0,6[5-9][0-9],' "$INI"
 start --scale 1
 # Delete..., then "mine"
-drive click 1 230 24 0  menu 30 34  menu 30 26  popup no
+drive click 1 230 24 0  menu 30 21  menu 30 26  popup no
 quit
 ok "deleting it left an empty library" sh -c "[ \$(wc -c < '$Q1') -eq 31 ]"
 
