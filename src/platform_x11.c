@@ -1236,6 +1236,37 @@ static void dialog_wait(void)
     dialog_tick();
 }
 
+/* The folder of the last choice in a dialog, where the next one starts. The
+ * commands below get it through the environment, which needs no quoting. */
+#define DIALOG_DIR "AMPLITUDE_DIALOG_DIR"
+
+void plat_set_dialog_dir(const char *dir)
+{
+    setenv(DIALOG_DIR, dir, 1);
+}
+
+const char *plat_dialog_dir(void)
+{
+    const char *dir = getenv(DIALOG_DIR);
+
+    return dir ? dir : "";
+}
+
+static void remember_dialog_dir(const char *path)
+{
+    char dir[4096];
+    char *slash;
+
+    if (path[0] != '/' || strlen(path) >= sizeof dir)
+        return;
+    strcpy(dir, path);
+    if (!plat_is_dir(dir)) {
+        slash = strrchr(dir, '/');
+        slash[slash == dir] = '\0';     /* (the root keeps its slash) */
+    }
+    plat_set_dialog_dir(dir);
+}
+
 /* X11 has no native dialogs, so borrow the desktop's helper tool. Each
  * command prints one chosen path per line, when it closes. Returns the
  * number of lines. */
@@ -1244,6 +1275,8 @@ static int run_dialog(const char *const *commands, int command_count, PlatPathFn
     PlatWindow *win;
     int i, count = 0;
 
+    if (!plat_is_dir(plat_dialog_dir()))        /* none yet, or gone since */
+        unsetenv(DIALOG_DIR);
     /* The helper is another program's window, which the window manager keeps
      * below windows that are always on top: they give that up meanwhile. */
     for (win = windows; win; win = win->next)
@@ -1293,6 +1326,8 @@ static int run_dialog(const char *const *commands, int command_count, PlatPathFn
             if (end > line && end[-1] == '\r')
                 end[-1] = '\0';
             if (line[0]) {
+                if (!count)
+                    remember_dialog_dir(line);
                 fn(line, user);
                 count++;
             }
@@ -1311,8 +1346,8 @@ static int run_dialog(const char *const *commands, int command_count, PlatPathFn
 int plat_open_files_dialog(PlatPathFn fn, void *user)
 {
     static const char *const commands[] = {
-        "zenity --file-selection --multiple --separator='\n' --title='Add files' 2>/dev/null",
-        "kdialog --getopenfilename . --multiple --separate-output 2>/dev/null",
+        "zenity --file-selection --multiple --separator='\n' --title='Add files' ${" DIALOG_DIR ":+\"--filename=$" DIALOG_DIR "/\"} 2>/dev/null",
+        "kdialog --getopenfilename \"${" DIALOG_DIR ":-.}\" --multiple --separate-output 2>/dev/null",
     };
 
     return run_dialog(commands, 2, fn, user);
@@ -1333,8 +1368,8 @@ static void copy_path(const char *path, void *user)
 int plat_open_folder_dialog(char *out, size_t out_size)
 {
     static const char *const commands[] = {
-        "zenity --file-selection --directory --title='Add folder' 2>/dev/null",
-        "kdialog --getexistingdirectory . 2>/dev/null",
+        "zenity --file-selection --directory --title='Add folder' ${" DIALOG_DIR ":+\"--filename=$" DIALOG_DIR "/\"} 2>/dev/null",
+        "kdialog --getexistingdirectory \"${" DIALOG_DIR ":-.}\" 2>/dev/null",
     };
     PathBuffer buffer = { out, out_size };
 
@@ -1465,13 +1500,13 @@ void plat_show_in_folder(const char *path)
 int plat_save_file_dialog(char *out, size_t out_size, int kind)
 {
     static const char *const commands[2][2] = { {
-        "zenity --file-selection --save --confirm-overwrite --title='Save playlist' --filename=playlist.m3u8"
+        "zenity --file-selection --save --confirm-overwrite --title='Save playlist' --filename=\"${" DIALOG_DIR ":+$" DIALOG_DIR "/}playlist.m3u8\""
         " --file-filter='Playlists (*.m3u8, *.m3u) | *.m3u8 *.m3u' --file-filter='All files | *' 2>/dev/null",
-        "kdialog --title 'Save playlist' --getsavefilename ./playlist.m3u8 'Playlists (*.m3u8 *.m3u);;All files (*)' 2>/dev/null",
+        "kdialog --title 'Save playlist' --getsavefilename \"${" DIALOG_DIR ":-.}/playlist.m3u8\" 'Playlists (*.m3u8 *.m3u);;All files (*)' 2>/dev/null",
     }, {
-        "zenity --file-selection --save --confirm-overwrite --title='Save preset' --filename=preset.eqf"
+        "zenity --file-selection --save --confirm-overwrite --title='Save preset' --filename=\"${" DIALOG_DIR ":+$" DIALOG_DIR "/}preset.eqf\""
         " --file-filter='Equaliser presets (*.eqf) | *.eqf' --file-filter='All files | *' 2>/dev/null",
-        "kdialog --title 'Save preset' --getsavefilename ./preset.eqf 'Equaliser presets (*.eqf);;All files (*)' 2>/dev/null",
+        "kdialog --title 'Save preset' --getsavefilename \"${" DIALOG_DIR ":-.}/preset.eqf\" 'Equaliser presets (*.eqf);;All files (*)' 2>/dev/null",
     } };
     PathBuffer buffer = { out, out_size };
 

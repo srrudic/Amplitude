@@ -1827,6 +1827,8 @@ static void collect_config(void)
         config.eq[i] = (int)(eq_sliders[i] * 1000.0f + (eq_sliders[i] < 0 ? -0.5f : 0.5f));
     config.track = track_index;
     config.vis_mode = vis_mode;
+    if (plat_dialog_dir()[0])       /* (a folder that is only away for now is kept) */
+        snprintf(config.dialog_dir, sizeof config.dialog_dir, "%s", plat_dialog_dir());
     config.time_remaining = time_remaining;
     config.pl_w = wins[WIN_PL].w;
     config.pl_h = pl_full_h;
@@ -4251,6 +4253,7 @@ int main(int argc, char **argv)
         if (user_preset_count < 0)
             user_preset_count = 0;
         config_load(&config, config_path);
+        plat_set_dialog_dir(config.dialog_dir);
     }
     /* A scale given on the command line is remembered; "auto" forgets it. */
     if (arg_scale == 0 || (arg_scale >= SCALE_MIN && arg_scale <= SCALE_MAX))

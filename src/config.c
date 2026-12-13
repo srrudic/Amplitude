@@ -75,6 +75,8 @@ int config_load(Config *config, const char *path)
             snprintf(config->skin, sizeof config->skin, "%s", value);
         } else if (strcmp(line, "output_device") == 0) {
             snprintf(config->output_device, sizeof config->output_device, "%s", value);
+        } else if (strcmp(line, "dialog_dir") == 0) {
+            snprintf(config->dialog_dir, sizeof config->dialog_dir, "%s", value);
         } else if (strcmp(line, "color") == 0) {
             /* "#RRGGBB", with or without the "#"; anything else is ignored. */
             char *end;
@@ -123,5 +125,6 @@ int config_save(const Config *config, const char *path)
             config->main_shade, config->eq_shade, config->pl_shade);
     fprintf(f, "double_size=%d\n", config->double_size);
     fprintf(f, "replaygain=%d\noutput_device=%s\n", config->replaygain, config->output_device);
+    fprintf(f, "dialog_dir=%s\n", config->dialog_dir);
     return save_end(f, 1, temp, path);
 }

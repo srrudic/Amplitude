@@ -74,9 +74,11 @@ mkdir -p "$WORK/music/Album A" "$WORK/music/Album B/CD2" "$WORK/more" "$WORK/bin
 echo notes > "$WORK/music/Album A/notes.txt"
 echo cover > "$WORK/music/cover.jpg"
 
-# Stands in for the desktop's file dialogs with fixed answers.
+# Stands in for the desktop's file dialogs with fixed answers, and notes
+# what it was asked.
 cat > "$WORK/bin/zenity" <<FAKE
 #!/bin/sh
+echo "\$*" | tr "\n" " " >> "$WORK/dialogs"; echo >> "$WORK/dialogs"
 case "\$*" in *--directory*) echo "$WORK/more" ;; *) echo "$WORK/more/extra one.wav" ;; esac
 FAKE
 chmod +x "$WORK/bin/zenity"
@@ -157,6 +159,30 @@ ok "window layout saved" sh -c "grep -qx eq_visible=1 '$INI' && grep -qx pl_visi
 # the record, but is not a failure.
 ok "the player reported no errors" sh -c "! grep -q '^amplitude:' '$WORK/stderr'"
 if [ -s "$WORK/stderr" ]; then echo "      (stderr had:)"; sed 's/^/      /' "$WORK/stderr" | head -20; fi
+
+echo "--- a file dialog starts in the folder of the last choice"
+export XDG_CONFIG_HOME="$WORK/config-dialog"
+INI="$XDG_CONFIG_HOME/amplitude/amplitude.ini"
+rm -f "$WORK/dialogs"
+start --scale 1
+drive key 0 l 0  wait 500  key 0 l 0  wait 500
+quit
+ok "the first has no folder to start in" sh -c "sed -n 1p '$WORK/dialogs' | grep -qv -e --filename"
+ok "the second starts in the first one's" sh -c "sed -n 2p '$WORK/dialogs' | grep -q -e '--filename=$WORK/more/ '"
+ok "the folder was saved" setting "dialog_dir=$WORK/more"
+start
+drive key 0 l 0  wait 500
+quit
+ok "it is where the first starts after a restart" sh -c "sed -n 3p '$WORK/dialogs' | grep -q -e '--filename=$WORK/more/ '"
+sed -i "s|^dialog_dir=.*|dialog_dir=$WORK/away|" "$INI"
+start
+drive key 0 j 4  key 3 Escape 0
+quit
+ok "a folder that is away is kept" setting "dialog_dir=$WORK/away"
+start
+drive key 0 l 0  wait 500
+quit
+ok "but not started in" sh -c "sed -n 4p '$WORK/dialogs' | grep -q title && ! sed -n 4p '$WORK/dialogs' | grep -q -e --filename"
 
 echo "--- enqueueing: into the play queue, and into the list only if new"
 export XDG_CONFIG_HOME="$WORK/config-enqueue"

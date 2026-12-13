@@ -916,6 +916,16 @@ void plat_set_dialog_tick(void (*tick)(void), int every_ms)
     dialog_tick_ms = every_ms;
 }
 
+void plat_set_dialog_dir(const char *dir)
+{
+    (void)dir;
+}
+
+const char *plat_dialog_dir(void)
+{
+    return "";
+}
+
 static VOID CALLBACK on_dialog_timer(HWND hwnd, UINT msg, UINT_PTR id, DWORD time)
 {
     (void)hwnd;

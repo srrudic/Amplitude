@@ -624,7 +624,9 @@ four times with growing pauses (`reconnect_ms`), while the buffer plays out. The
     separate player. On Windows it finds the main window by title.
   - X11 window positions come from `ConfigureNotify`, not from querying the
     server, because the window manager applies moves asynchronously.
-  - X11 file dialogs shell out to `zenity` or `kdialog`.
+  - X11 file dialogs shell out to `zenity` or `kdialog`. They start in the
+    folder of the last choice, saved as `dialog_dir`; Windows' own dialogs
+    remember theirs.
 
 ## 9. Rules for the Windows build
 
