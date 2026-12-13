@@ -40,7 +40,7 @@ and folders; on Windows the installer adds the same entry.
 
 Files, folders and `.wsz` skins can also be dragged onto the windows.
 Dropping on the playlist only adds; dropping elsewhere also starts playing.
-Right-click any window, or click the cog button in the main window, for the menu: add files or a folder, show or hide
+Right-click any window, or click the cog button in the main window, for the menu: open files or a folder, show or hide
 the equaliser and playlist, keep the player above other windows ("Always
 on top", which is remembered), double the size, shuffle, repeat, and choose
 a skin, a size or a colour; and "Stop after current" and "Stop with
@@ -72,7 +72,8 @@ their setting is on.
 | Ctrl+V     | Stop after the current track (again: no longer) |
 | Shift+V    | Stop with fade-out |
 | B          | Next track      |
-| L          | Open file       |
+| L          | Open files and play them (in the playlist: add them) |
+| Shift+L    | Open a folder and play it (in the playlist: add it) |
 | S          | Toggle shuffle  |
 | R          | Repeat: off, the list, one track |
 | J, Ctrl+J  | Jump to file    |

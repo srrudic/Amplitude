@@ -184,6 +184,31 @@ drive key 0 l 0  wait 500
 quit
 ok "but not started in" sh -c "sed -n 4p '$WORK/dialogs' | grep -q title && ! sed -n 4p '$WORK/dialogs' | grep -q -e --filename"
 
+echo "--- opening plays the first new track, adding in the playlist does not"
+export XDG_CONFIG_HOME="$WORK/config-open"
+INI="$XDG_CONFIG_HOME/amplitude/amplitude.ini"
+M3U="$XDG_CONFIG_HOME/amplitude/amplitude.m3u8"
+start --scale 1 "$WORK/music/Album A/01 alpha.wav"
+drive key 0 l 1  wait 500                   # Shift+L: the folder's two
+quit
+ok "Shift+L added the folder" tracks 3
+ok "and played it" setting "track=1"
+start
+drive key 2 l 1  wait 500                   # in the playlist
+quit
+ok "Shift+L in the playlist added the folder" tracks 5
+ok "and left the track alone" setting "track=1"
+start
+drive rclick 0 50 50 500 300  menu 30 21  wait 500      # Open folder...
+quit
+ok "the menu's Open folder added it" tracks 7
+ok "and played it" setting "track=5"
+start
+drive rclick 0 50 50 500 300  menu 30 8  wait 500       # Open files...
+quit
+ok "the menu's Open files added the file" tracks 8
+ok "and played it" setting "track=7"
+
 echo "--- enqueueing: into the play queue, and into the list only if new"
 export XDG_CONFIG_HOME="$WORK/config-enqueue"
 INI="$XDG_CONFIG_HOME/amplitude/amplitude.ini"

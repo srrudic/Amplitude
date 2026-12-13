@@ -170,7 +170,7 @@ static int pl_full_h = PL_MIN_H;    /* the playlist's height out of windowshade 
 /* Menu commands share do_action() with the UI_* element ids, so they start
  * well clear of them. */
 enum {
-    CMD_ADD_FILES = 1000, CMD_ADD_FOLDER, CMD_EQ, CMD_PL, CMD_SHUFFLE, CMD_REPEAT,
+    CMD_ADD_FILES = 1000, CMD_ADD_FOLDER, CMD_OPEN_FOLDER, CMD_EQ, CMD_PL, CMD_SHUFFLE, CMD_REPEAT,
     CMD_SKINS, CMD_SKIN_BUILTIN, CMD_SKIN_MORE, CMD_BACK, CMD_EXIT, CMD_SIZES, CMD_SIZE_AUTO,
     CMD_COLORS,
     CMD_REMOVE_SELECTED, CMD_CROP, CMD_REMOVE_ALL, CMD_REMOVE_MISSING,
@@ -2407,8 +2407,8 @@ static void open_menu(int which)
         menu_add("Oscilloscope", CMD_VIS_FIRST + VIS_SCOPE, vis_mode == VIS_SCOPE);
         menu_add("Off", CMD_VIS_FIRST + VIS_OFF, vis_mode == VIS_OFF);
     } else if (which == MENU_MAIN) {
-        menu_add("Add files... (L)", CMD_ADD_FILES, 0);
-        menu_add("Add folder...", CMD_ADD_FOLDER, 0);
+        menu_add("Open files... (L)", UI_OPEN, 0);
+        menu_add("Open folder... (Shift+L)", CMD_OPEN_FOLDER, 0);
         menu_add("Open location... (Ctrl+L)", CMD_OPEN_URL, 0);
         menu_add("Play audio CD", CMD_PLAY_CD, 0);
         menu_add("Jump to file... (Ctrl+J)", CMD_JUMP, 0);
@@ -2818,9 +2818,12 @@ static void do_action(int element)
         if (element == UI_OPEN && playlist_count() > before)
             play_track(before);
         break;
+    case CMD_OPEN_FOLDER:
     case CMD_ADD_FOLDER:
         if (plat_open_folder_dialog(path, sizeof path))
             add_path(path, 0);
+        if (element == CMD_OPEN_FOLDER && playlist_count() > before)
+            play_track(before);
         break;
     case CMD_REMOVE_SELECTED:
         remove_selected(0);
@@ -3235,7 +3238,7 @@ static void handle_key(int win, int key, int mods)
             do_action(UI_STOP);
         break;
     case 'B': do_action(UI_NEXT); break;
-    case 'L': do_action(mods & PMOD_CTRL ? CMD_OPEN_URL : UI_OPEN); break;
+    case 'L': do_action(mods & PMOD_CTRL ? CMD_OPEN_URL : mods & PMOD_SHIFT ? CMD_OPEN_FOLDER : UI_OPEN); break;
     case 'S': do_action(UI_SHUFFLE); break;
     case 'R': do_action(UI_REPEAT); break;
     case 'G': do_action(UI_EQ_TOGGLE); break;
