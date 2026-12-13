@@ -1,3 +1,20 @@
+amplitude (0.2.15) unstable; urgency=medium
+
+  * Shift+L opens a folder and plays it. The main menu has "Open files" and
+    "Open folder", which play what was chosen, in place of "Add files" and
+    "Add folder"; the playlist's ADD button still only adds.
+  * The equaliser's PRESETS menu shows the presets directly, one step less
+    to load one.
+  * The playlist and the menus have larger text at 300%.
+  * Fixed: an address pasted into "Open location" lost its spaces, so files
+    with spaces in their names did not play.
+  * Linux: the file and folder dialogs start in the folder of the last
+    choice, also after a restart.
+  * Fixed (Linux): with monitors of different heights, windows on the second
+    one snapped to a line away from its edge.
+
+ -- Srđan Rudić <blaster7th@gmail.com>  Sun, 13 Dec 2026 22:22:23 +0100
+
 amplitude (0.2.14) unstable; urgency=medium
 
   * The default skin has Winamp's clutter bar too (O, A, I, D and V, left

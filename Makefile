@@ -27,7 +27,7 @@
 # Generated files (src/font_data.c, src/icon_data.c, the icons) are kept in
 # the tree; tools/genfont.py and tools/genlogo.py recreate them.
 
-VERSION        := 0.2.14
+VERSION        := 0.2.15
 # The date of the newest packaging/changelog entry, as YYYY-MM-DD: read from
 # its sign-off line's text, so the build machine's time zone cannot move it.
 RELEASE_DATE   := $(shell sed -n '/^ -- /{s/.*, *\([0-9]*\) \([A-Z][a-z][a-z]\) \([0-9]*\) .*/\3 \2 \1/p;q;}' packaging/changelog | \
@@ -171,7 +171,7 @@ $(eval $(call PLATFORM_RULES,$(WIN_DIR),$(WIN_CC) $(WIN_CRT_CFLAGS),))
 $(eval $(call PLATFORM_RULES,$(WIN64_DIR),$(WIN64_CC),))
 
 # The version number is compiled into these, so they follow the Makefile.
-$(foreach dir,$(LINUX_DIR) $(WIN_DIR) $(WIN64_DIR),$(dir)/ui_about.o $(dir)/stream.o): Makefile
+$(foreach dir,$(LINUX_DIR) $(WIN_DIR) $(WIN64_DIR),$(dir)/main.o $(dir)/cdnames.o $(dir)/stream.o $(dir)/ui_about.o): Makefile
 
 # Plain "make" builds for the machine it runs on; "make all" builds every
 # release file.
