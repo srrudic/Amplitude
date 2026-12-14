@@ -208,7 +208,7 @@ static void shot_colors(int scale)
 static void shot_jump(int scale)
 {
     static const MenuItem items[] = {
-        { "Add files... (L)", 1, 0, 0 }, { "Add folder...", 2, 0, 0 }, { "Open location... (Ctrl+L)", 3, 0, 0 },
+        { "Open files... (L)", 1, 0, 0 }, { "Open folder... (Shift+L)", 2, 0, 0 }, { "Open location... (Ctrl+L)", 3, 0, 0 },
         { "Play audio CD", 4, 0, 0 }, { "Jump to file... (Ctrl+J)", 5, 0, 0 }, { NULL, 0, 0, 0 },
         { "Equalizer (G)", 6, 1, 0 }, { "Playlist (E)", 7, 1, 0 }, { "Always on top (Ctrl+A)", 8, 0, 0 },
         { "Double size (Ctrl+D)", 9, 0, 0 }, { NULL, 0, 0, 0 },
