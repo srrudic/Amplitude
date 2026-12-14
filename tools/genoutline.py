@@ -1,15 +1,28 @@
 #!/usr/bin/env python3
 """Cuts a TrueType font down to what the player needs, as src/outline_data.c.
 
-    tools/genoutline.py DejaVuSansMono.ttf 6x10.bdf > src/outline_data.c
+    tools/genoutline.py DejaVuSansMono-Bold.ttf > src/outline_data.c
 
-Keeps the characters that the BDF font has too (the larger sizes then show
-what the pixel fonts do), without the hinting instructions, kerning and
-names, which stb_truetype does not use. The result is still a TrueType file.
+Keeps the characters in CHARS that the font has, without the hinting
+instructions, kerning and names, which stb_truetype does not use. The result
+is still a TrueType file.
 """
-import re
 import struct
 import sys
+
+CHARS = [
+    (0x0020, 0x017F), (0x018F, 0x0192), (0x01A0, 0x01B6), (0x01CD, 0x021B),     # Latin
+    (0x0259, 0x0259), (0x02BC, 0x02DD),
+    (0x0300, 0x036F),   # accents on their own
+    (0x0370, 0x04FF),   # Greek, Cyrillic
+    (0x1E00, 0x1FFF),   # more accented Latin and Greek
+    (0x2000, 0x2195),   # punctuation, currencies, letterlike signs, numbers, arrows
+    (0x2200, 0x2265),   # maths
+    (0x2500, 0x25FF),   # lines, blocks, shapes
+    (0x263A, 0x2642), (0x2660, 0x266F),     # faces, card suits, notes
+    (0xFB01, 0xFB02),   # fi, fl
+    (0xFFFD, 0xFFFD),   # the placeholder
+]
 
 
 def tables(d):
@@ -73,11 +86,10 @@ def strip_hints(g):
     return bytes(g)
 
 
-def main(ttf, bdf):
+def main(ttf):
     t = tables(open(ttf, "rb").read())
-    want = {int(c) for c in re.findall(r"^ENCODING (\d+)", open(bdf, encoding="latin-1").read(), re.M)}
     cmap = read_cmap(t["cmap"])
-    chars = sorted(c for c in want if 0x20 <= c < 0xFFFF and c in cmap)
+    chars = [c for first, last in CHARS for c in range(first, last + 1) if c in cmap]
     nglyphs = struct.unpack_from(">H", t["maxp"], 4)[0]
     long_loca = struct.unpack_from(">h", t["head"], 50)[0]
     loca = struct.unpack_from(f">{nglyphs + 1}{'L' if long_loca else 'H'}", t["loca"])

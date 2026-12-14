@@ -15,7 +15,6 @@ Needs only the Python standard library.
 """
 import math
 import os
-import re
 import shutil
 import struct
 import sys
@@ -25,9 +24,6 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, "website", "img")
 
 BACKDROP = (0x12, 0x15, 0x1F)
-ACCENT = (0x6C, 0xC4, 0xFF)
-MUTED = (0x8A, 0x94, 0xAC)
-TAGLINE = "Inspired by the past. Built for the future."
 
 
 def read_ppm(path):
@@ -64,28 +60,11 @@ def write_png(path, width, height, pixels):
                            chunk(b"IDAT", zlib.compress(rows, 9)) + chunk(b"IEND", b""))
 
 
-class Font:
-    """Just enough of a BDF reader to set a line of text."""
-
-    def __init__(self, path):
-        text = open(path, encoding="latin-1").read()
-        self.width, self.height = map(int, re.search(r"^FONTBOUNDINGBOX (\d+) (\d+)", text, re.M).groups())
-        self.glyphs = {}
-        for char in text.split("STARTCHAR")[1:]:
-            code = int(re.search(r"^ENCODING (-?\d+)", char, re.M).group(1))
-            if 32 <= code < 127:
-                rows = char.split("BITMAP\n")[1].split("ENDCHAR")[0].split()
-                self.glyphs[code] = [int(row, 16) << 16 >> (len(row) * 4) for row in rows]
-
-    def draw(self, pixels, canvas_width, x, y, text, colour, k):
-        """Each font pixel becomes a k*k block."""
-        for i, ch in enumerate(text):
-            for row, bits in enumerate(self.glyphs.get(ord(ch), [])):
-                for col in range(self.width):
-                    if bits & (0x8000 >> col):
-                        for dy in range(k):
-                            start = ((y + row * k + dy) * canvas_width + x + (i * self.width + col) * k) * 3
-                            pixels[start:start + 3 * k] = bytes(colour) * k
+def paste(pixels, canvas_width, x, y, picture):
+    width, height, source = picture
+    for row in range(height):
+        at = ((y + row) * canvas_width + x) * 3
+        pixels[at:at + width * 3] = source[row * width * 3:(row + 1) * width * 3]
 
 
 def background_svg():
@@ -107,7 +86,6 @@ def social_card(shots):
     """Logo, name and tagline above the player screenshot."""
     width, height = 1200, 630
     pixels = bytearray(bytes(BACKDROP) * (width * height))
-    font = Font(os.path.join(ROOT, "third_party", "fonts", "10x20.bdf"))
 
     icon_w, icon_h, icon = read_png_rgba(os.path.join(ROOT, "assets", "icons", "amplitude-128.png"))
     left, top = 50, 26
@@ -116,8 +94,8 @@ def social_card(shots):
             r, g, b, a = icon[y][x * 4:x * 4 + 4]
             at = ((top + y) * width + left + x) * 3
             pixels[at:at + 3] = bytes((c * a + bg * (255 - a)) // 255 for c, bg in zip((r, g, b), BACKDROP))
-    font.draw(pixels, width, 200, 34, "AMPLITUDE PLAYER", ACCENT, 4)
-    font.draw(pixels, width, 202, 118, TAGLINE, MUTED, 1)
+    paste(pixels, width, 200, 34, read_ppm(os.path.join(shots, "name.ppm")))
+    paste(pixels, width, 202, 118, read_ppm(os.path.join(shots, "tagline.ppm")))
 
     shot_w, shot_h, shot = read_ppm(os.path.join(shots, "player.ppm"))
     left, top = (width - shot_w) // 2, 166

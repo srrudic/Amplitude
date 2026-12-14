@@ -68,6 +68,5 @@ Bundled third-party code keeps its own licence:
 | minimp4     | MP4 container       | CC0                        |
 | Apple ALAC decoder | Apple Lossless | Apache 2.0              |
 | libxmp-lite | tracker modules     | MIT                        |
-| misc-fixed fonts | small text     | public domain              |
-| DejaVu Sans Mono | larger text    | Bitstream Vera licence     |
+| DejaVu Sans Mono | text           | Bitstream Vera licence     |
 | stb_truetype | drawing it         | public domain / MIT        |

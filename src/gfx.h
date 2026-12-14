@@ -10,7 +10,7 @@
 
 #include <stdint.h>
 
-#define GFX_FONT_W 5
+/* Labels: the height of their capitals, and the width of a cell. */
 #define GFX_FONT_H 7
 #define GFX_FONT_ADVANCE 6
 
@@ -33,22 +33,8 @@ typedef struct {
     int w, h;
 } Bitmap;
 
-/* Fixed-cell Unicode bitmap font (see font_data.c). Glyphs are sorted by
- * code point; each is `h` rows of (w + 7) / 8 bytes, leftmost pixel in the
- * most significant bit. */
-typedef struct {
-    int w, h;
-    int ascent;                 /* rows above the baseline */
-    int cap_height;             /* height of a capital letter */
-    int count;
-    const unsigned short *codes;
-    const unsigned char *rows;
-} GfxFont;
-
-extern const GfxFont font_5x7, font_6x10, font_7x13;
-
-/* A TrueType font for all larger text (see outline_data.c), every character
- * equally wide. The measures are in the font's units. */
+/* The TrueType font all text is drawn with (see outline_data.c), every
+ * character equally wide. The measures are in the font's units. */
 typedef struct {
     const unsigned char *data;
     int ascent, descent;        /* above and below the baseline */
@@ -58,10 +44,16 @@ typedef struct {
 
 extern const OutlineFont font_outline;
 
-/* The two text sizes of the layout, named by their size at 100%. At other
- * magnifications gfx_utext() draws with whatever fits the height. */
-#define font_small font_5x7     /* main window title */
-#define font_list  font_6x10    /* playlist, menus */
+/* A text size of the layout, in pixels at 100%. */
+typedef struct {
+    int h;                      /* the whole line */
+    int ascent;                 /* the part above the baseline */
+    int cap_height;
+    int advance;
+} TextSize;
+
+extern const TextSize font_small;       /* main window title, small numbers */
+extern const TextSize font_list;        /* playlist, menus */
 
 /* `px` must hold GFX_SCALED(w) x GFX_SCALED(h) pixels. */
 void gfx_init(Canvas *c, uint32_t *px, int w, int h, int scale);
@@ -97,7 +89,7 @@ void gfx_polyline(Canvas *c, const float *points, int count, float width, uint32
 /* An "x" inside the size*size square at (x, y). */
 void gfx_cross(Canvas *c, int x, int y, int size, uint32_t color);
 
-/* For UI labels: chunky uppercase ASCII (lowercase letters are folded) in
+/* For UI labels: uppercase ASCII (lowercase letters are folded) in
  * 6-pixel-wide cells. */
 /* The real pixels a logical rectangle covers (x1/y1 exclusive), unclipped. */
 void gfx_real_rect(const Canvas *c, int x, int y, int w, int h, int *x0, int *y0, int *x1, int *y1);
@@ -106,15 +98,15 @@ void gfx_text(Canvas *c, int x, int y, const char *text, uint32_t color);
 int  gfx_text_width(const char *text);
 /* For titles: draws UTF-8 text. Characters the font lacks fall back to an
  * unaccented letter where one exists, otherwise to a placeholder. */
-void gfx_utext(Canvas *c, const GfxFont *font, int x, int y, const char *text, uint32_t color);
+void gfx_utext(Canvas *c, const TextSize *size, int x, int y, const char *text, uint32_t color);
 /* The plain letter behind an accented Latin one ("e" for an e-acute, "d"
  * for a d-stroke) and plain forms of typographic quotes and dashes; other
  * characters are returned unchanged. */
 unsigned long gfx_unaccent(unsigned long cp);
 /* Logical width that text takes at a given magnification, and the exact
  * number of real pixels. */
-int  gfx_utext_width(int scale, const GfxFont *font, const char *text);
-int  gfx_utext_real_width(int scale, const GfxFont *font, const char *text);
+int  gfx_utext_width(int scale, const TextSize *size, const char *text);
+int  gfx_utext_real_width(int scale, const TextSize *size, const char *text);
 
 /* Copies a w*h region of src at (sx, sy) to (dx, dy), magnified to the
  * canvas scale: pixels are replicated at whole factors and averaged by area

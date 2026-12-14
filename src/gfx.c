@@ -5,66 +5,6 @@
 
 #include "../third_party/stb_truetype.h"
 
-/* 5x7 font covering ASCII 32..95. One byte per row, bit 4 = leftmost pixel. */
-static const unsigned char font[64][GFX_FONT_H] = {
-    ['!' - 32] = { 0x04, 0x04, 0x04, 0x04, 0x04, 0x00, 0x04 },
-    ['"' - 32] = { 0x0A, 0x0A, 0x00, 0x00, 0x00, 0x00, 0x00 },
-    ['#' - 32] = { 0x0A, 0x0A, 0x1F, 0x0A, 0x1F, 0x0A, 0x0A },
-    ['%' - 32] = { 0x18, 0x19, 0x02, 0x04, 0x08, 0x13, 0x03 },
-    ['&' - 32] = { 0x0C, 0x12, 0x14, 0x08, 0x15, 0x12, 0x0D },
-    ['\'' - 32] = { 0x04, 0x04, 0x08, 0x00, 0x00, 0x00, 0x00 },
-    ['(' - 32] = { 0x02, 0x04, 0x08, 0x08, 0x08, 0x04, 0x02 },
-    [')' - 32] = { 0x08, 0x04, 0x02, 0x02, 0x02, 0x04, 0x08 },
-    ['*' - 32] = { 0x00, 0x04, 0x15, 0x0E, 0x15, 0x04, 0x00 },
-    ['+' - 32] = { 0x00, 0x04, 0x04, 0x1F, 0x04, 0x04, 0x00 },
-    [',' - 32] = { 0x00, 0x00, 0x00, 0x00, 0x0C, 0x04, 0x08 },
-    ['-' - 32] = { 0x00, 0x00, 0x00, 0x1F, 0x00, 0x00, 0x00 },
-    ['.' - 32] = { 0x00, 0x00, 0x00, 0x00, 0x00, 0x0C, 0x0C },
-    ['/' - 32] = { 0x00, 0x01, 0x02, 0x04, 0x08, 0x10, 0x00 },
-    ['0' - 32] = { 0x0E, 0x11, 0x13, 0x15, 0x19, 0x11, 0x0E },
-    ['1' - 32] = { 0x04, 0x0C, 0x04, 0x04, 0x04, 0x04, 0x0E },
-    ['2' - 32] = { 0x0E, 0x11, 0x01, 0x02, 0x04, 0x08, 0x1F },
-    ['3' - 32] = { 0x1F, 0x02, 0x04, 0x02, 0x01, 0x11, 0x0E },
-    ['4' - 32] = { 0x02, 0x06, 0x0A, 0x12, 0x1F, 0x02, 0x02 },
-    ['5' - 32] = { 0x1F, 0x10, 0x1E, 0x01, 0x01, 0x11, 0x0E },
-    ['6' - 32] = { 0x06, 0x08, 0x10, 0x1E, 0x11, 0x11, 0x0E },
-    ['7' - 32] = { 0x1F, 0x01, 0x02, 0x04, 0x08, 0x08, 0x08 },
-    ['8' - 32] = { 0x0E, 0x11, 0x11, 0x0E, 0x11, 0x11, 0x0E },
-    ['9' - 32] = { 0x0E, 0x11, 0x11, 0x0F, 0x01, 0x02, 0x0C },
-    [':' - 32] = { 0x00, 0x0C, 0x0C, 0x00, 0x0C, 0x0C, 0x00 },
-    ['=' - 32] = { 0x00, 0x00, 0x1F, 0x00, 0x1F, 0x00, 0x00 },
-    ['?' - 32] = { 0x0E, 0x11, 0x01, 0x02, 0x04, 0x00, 0x04 },
-    ['A' - 32] = { 0x0E, 0x11, 0x11, 0x1F, 0x11, 0x11, 0x11 },
-    ['B' - 32] = { 0x1E, 0x11, 0x11, 0x1E, 0x11, 0x11, 0x1E },
-    ['C' - 32] = { 0x0E, 0x11, 0x10, 0x10, 0x10, 0x11, 0x0E },
-    ['D' - 32] = { 0x1E, 0x11, 0x11, 0x11, 0x11, 0x11, 0x1E },
-    ['E' - 32] = { 0x1F, 0x10, 0x10, 0x1E, 0x10, 0x10, 0x1F },
-    ['F' - 32] = { 0x1F, 0x10, 0x10, 0x1E, 0x10, 0x10, 0x10 },
-    ['G' - 32] = { 0x0E, 0x11, 0x10, 0x17, 0x11, 0x11, 0x0F },
-    ['H' - 32] = { 0x11, 0x11, 0x11, 0x1F, 0x11, 0x11, 0x11 },
-    ['I' - 32] = { 0x0E, 0x04, 0x04, 0x04, 0x04, 0x04, 0x0E },
-    ['J' - 32] = { 0x07, 0x02, 0x02, 0x02, 0x02, 0x12, 0x0C },
-    ['K' - 32] = { 0x11, 0x12, 0x14, 0x18, 0x14, 0x12, 0x11 },
-    ['L' - 32] = { 0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x1F },
-    ['M' - 32] = { 0x11, 0x1B, 0x15, 0x15, 0x11, 0x11, 0x11 },
-    ['N' - 32] = { 0x11, 0x19, 0x15, 0x13, 0x11, 0x11, 0x11 },
-    ['O' - 32] = { 0x0E, 0x11, 0x11, 0x11, 0x11, 0x11, 0x0E },
-    ['P' - 32] = { 0x1E, 0x11, 0x11, 0x1E, 0x10, 0x10, 0x10 },
-    ['Q' - 32] = { 0x0E, 0x11, 0x11, 0x11, 0x15, 0x12, 0x0D },
-    ['R' - 32] = { 0x1E, 0x11, 0x11, 0x1E, 0x14, 0x12, 0x11 },
-    ['S' - 32] = { 0x0F, 0x10, 0x10, 0x0E, 0x01, 0x01, 0x1E },
-    ['T' - 32] = { 0x1F, 0x04, 0x04, 0x04, 0x04, 0x04, 0x04 },
-    ['U' - 32] = { 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x0E },
-    ['V' - 32] = { 0x11, 0x11, 0x11, 0x11, 0x11, 0x0A, 0x04 },
-    ['W' - 32] = { 0x11, 0x11, 0x11, 0x15, 0x15, 0x1B, 0x11 },
-    ['X' - 32] = { 0x11, 0x11, 0x0A, 0x04, 0x0A, 0x11, 0x11 },
-    ['Y' - 32] = { 0x11, 0x11, 0x0A, 0x04, 0x04, 0x04, 0x04 },
-    ['Z' - 32] = { 0x1F, 0x01, 0x02, 0x04, 0x08, 0x10, 0x1F },
-    ['[' - 32] = { 0x0E, 0x08, 0x08, 0x08, 0x08, 0x08, 0x0E },
-    [']' - 32] = { 0x0E, 0x02, 0x02, 0x02, 0x02, 0x02, 0x0E },
-    ['_' - 32] = { 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x1F },
-};
-
 /* --- Coordinates ------------------------------------------------------------ */
 
 /* Logical coordinate -> real pixel, rounding to the nearest edge. Because
@@ -374,23 +314,6 @@ static unsigned long utf8_next(const char **text)
     return cp;
 }
 
-static const unsigned char *find_glyph(const GfxFont *font, unsigned long cp)
-{
-    int lo = 0, hi = font->count - 1;
-
-    while (lo <= hi) {
-        int mid = (lo + hi) / 2;
-
-        if (font->codes[mid] == cp)
-            return font->rows + mid * font->h * ((font->w + 7) / 8);
-        if (font->codes[mid] < cp)
-            lo = mid + 1;
-        else
-            hi = mid - 1;
-    }
-    return NULL;
-}
-
 unsigned long gfx_unaccent(unsigned long cp)
 {
     /* U+00C0..U+00FF and U+0100..U+017F with their accents removed. */
@@ -414,89 +337,14 @@ unsigned long gfx_unaccent(unsigned long cp)
     return cp;
 }
 
-/* Draws one glyph with its cell's top left corner at a real pixel position,
- * each font pixel becoming a k*k block. */
-static void draw_bits(Canvas *c, const GfxFont *font, int k, int x, int y, const unsigned char *glyph, uint32_t color)
-{
-    int row_bytes = (font->w + 7) / 8, row, col;
-
-    for (row = 0; row < font->h; row++)
-        for (col = 0; col < font->w; col++)
-            if (glyph[row * row_bytes + col / 8] & (0x80 >> col % 8))
-                fill(c, x + col * k, y + row * k, x + (col + 1) * k, y + (row + 1) * k, color);
-}
-
 static int in_sight(const Canvas *c, int x, int y, int w, int h)
 {
     return x < c->clip_x1 && x + w > c->clip_x0 && y < c->clip_y1 && y + h > c->clip_y0;
 }
 
-static void draw_glyph(Canvas *c, const GfxFont *font, int k, int x, int y, unsigned long cp, uint32_t color)
-{
-    const unsigned char *glyph;
-
-    if (!in_sight(c, x, y, font->w * k, font->h * k))
-        return;     /* most of a long scrolling title is */
-    glyph = find_glyph(font, cp);
-    if (!glyph)
-        glyph = find_glyph(font, gfx_unaccent(cp));
-    if (!glyph)
-        glyph = find_glyph(font, 0xFFFD);   /* replacement character */
-    if (!glyph)
-        glyph = find_glyph(font, '?');
-    if (glyph)
-        draw_bits(c, font, k, x, y, glyph, color);
-}
-
-static const GfxFont *const fonts[] = { &font_5x7, &font_6x10, &font_7x13 };
-
-/* Picks the font for text that should be `target` real pixels high (cell
- * height, or capital height with `by_caps`), optionally limited to `max_w`
- * pixels per character. These fonts are made of whole pixels:
- *
- * - A font used at its own size is preferred, since that is as sharp as a
- *   bitmap font gets, as long as it reaches most of the height wanted.
- * - Otherwise a smaller font is magnified by a whole factor (`*multiple`),
- *   which fills the height but looks blocky. */
-static const GfxFont *pick_font(int target, int by_caps, int max_w, int *multiple)
-{
-    const GfxFont *best = fonts[0], *best_plain = NULL;
-    int best_size = 0, best_k = 1, plain_size = 0, k;
-    size_t i;
-
-    for (i = 0; i < sizeof fonts / sizeof fonts[0]; i++) {
-        int unit = by_caps ? fonts[i]->cap_height : fonts[i]->h;
-
-        if (unit <= target && unit > plain_size && !(max_w && fonts[i]->w > max_w)) {
-            best_plain = fonts[i];
-            plain_size = unit;
-        }
-        k = target / unit;
-        while (k > 1 && max_w && fonts[i]->w * k > max_w)
-            k--;
-        if (k < 1 || (max_w && fonts[i]->w * k > max_w))
-            continue;
-        /* Prefer the larger size; between equals, the font needing less magnifying. */
-        if (unit * k > best_size || (unit * k == best_size && k < best_k)) {
-            best = fonts[i];
-            best_size = unit * k;
-            best_k = k;
-        }
-    }
-    if (best_plain && plain_size * 100 >= best_size * 67) {
-        best = best_plain;
-        best_k = 1;
-    }
-    *multiple = best_k;
-    return best;
-}
-
-/* --- The outline font --------------------------------------------------------
- * Text at least OUTLINE_MIN real pixels high is drawn from font_outline at
- * exactly the size wanted, with smooth edges. Anything smaller would only
- * be blurred by them, so it keeps to the pixel fonts. */
-
-#define OUTLINE_MIN 14
+/* Letters that fill the line at 100%, where there is little room for them. */
+const TextSize font_small = { 7, 6, 6, 5 };
+const TextSize font_list = { 10, 8, 7, 6 };
 
 /* Glyphs already drawn, each in the place its character and size lead to,
  * where the next one to come there replaces it: making one from its outline
@@ -546,15 +394,6 @@ static void draw_outline(Canvas *c, int cap, int advance, int x, int baseline, u
         return;     /* with room for what sticks out of its cell */
     g = outline_glyph(cp, cap, advance);
     if (g->missing) {
-        /* The pixel fonts have a few more characters. */
-        int k;
-        const GfxFont *font = pick_font(cap, 1, advance, &k);
-        const unsigned char *bits = find_glyph(font, cp);
-
-        if (bits) {
-            draw_bits(c, font, k, x + (advance - font->w * k) / 2, baseline - font->ascent * k, bits, color);
-            return;
-        }
         g = outline_glyph(gfx_unaccent(cp), cap, advance);
         if (g->missing)
             g = outline_glyph(0xFFFD, cap, advance);
@@ -577,56 +416,44 @@ static void draw_outline(Canvas *c, int cap, int advance, int x, int baseline, u
     }
 }
 
+static int at_least(int min, int v)
+{
+    return v < min ? min : v;
+}
+
 static int rounded(int a, int b, int divisor)
 {
     return (a * b + divisor / 2) / divisor;
 }
 
-/* The size at which a whole line of the outline font, accents and
- * descenders included, is `height` real pixels high. The height of capitals
- * and the width of a character are whole pixels, so that horizontal edges
- * are sharp and letters evenly spaced. */
-static void outline_size(int height, int *cap, int *advance, int *baseline)
+/* The size at which a whole line, accents and descenders included, is as
+ * high as the layout's line at this scale, but never smaller than at 100%:
+ * small letters may as well fill the line. The height of capitals and the
+ * width of a character are whole pixels, so that horizontal edges are sharp
+ * and letters evenly spaced. */
+static void outline_size(const TextSize *size, int scale, int *cap, int *advance, int *baseline)
 {
-    int line = font_outline.ascent + font_outline.descent;
+    int height = GFX_SCALED(size->h, scale), line = font_outline.ascent + font_outline.descent;
 
-    *cap = rounded(height, font_outline.cap_height, line);
-    *advance = rounded(height, font_outline.advance, line);
-    *baseline = rounded(height, font_outline.ascent, line);
+    *cap = at_least(size->cap_height, rounded(height, font_outline.cap_height, line));
+    *advance = at_least(size->advance, rounded(height, font_outline.advance, line));
+    *baseline = at_least(size->ascent, rounded(height, font_outline.ascent, line));
 }
 
-void gfx_utext(Canvas *c, const GfxFont *font, int x, int y, const char *text, uint32_t color)
+void gfx_utext(Canvas *c, const TextSize *size, int x, int y, const char *text, uint32_t color)
 {
-    int target = GFX_SCALED(font->h, c->scale);
-    int rx = real(c, c->ox + x) + c->shift_x, ry = real(c, c->oy + y);
+    int rx = real(c, c->ox + x) + c->shift_x, ry = real(c, c->oy + y), cap, advance, baseline;
 
-    if (target >= OUTLINE_MIN) {
-        int cap, advance, baseline;
-
-        outline_size(target, &cap, &advance, &baseline);
-        for (; *text; rx += advance)
-            draw_outline(c, cap, advance, rx, ry + baseline, utf8_next(&text), color);
-    } else {
-        int k;
-        const GfxFont *actual = pick_font(target, 0, 0, &k);
-
-        ry += (target - actual->h * k) / 2;     /* centred in the logical row */
-        for (; *text; rx += actual->w * k)
-            draw_glyph(c, actual, k, rx, ry, utf8_next(&text), color);
-    }
+    outline_size(size, c->scale, &cap, &advance, &baseline);
+    for (; *text; rx += advance)
+        draw_outline(c, cap, advance, rx, ry + baseline, utf8_next(&text), color);
 }
 
-int gfx_utext_real_width(int scale, const GfxFont *font, const char *text)
+int gfx_utext_real_width(int scale, const TextSize *size, const char *text)
 {
-    int target = GFX_SCALED(font->h, scale), k, advance, unused, count = 0;
+    int cap, advance, baseline, count = 0;
 
-    if (target >= OUTLINE_MIN) {
-        outline_size(target, &unused, &advance, &unused);
-    } else {
-        const GfxFont *actual = pick_font(target, 0, 0, &k);
-
-        advance = actual->w * k;
-    }
+    outline_size(size, scale, &cap, &advance, &baseline);
     while (*text) {
         utf8_next(&text);
         count++;
@@ -634,44 +461,25 @@ int gfx_utext_real_width(int scale, const GfxFont *font, const char *text)
     return count * advance;
 }
 
-int gfx_utext_width(int scale, const GfxFont *font, const char *text)
+int gfx_utext_width(int scale, const TextSize *size, const char *text)
 {
-    return (gfx_utext_real_width(scale, font, text) * 100 + scale - 1) / scale;
+    return (gfx_utext_real_width(scale, size, text) * 100 + scale - 1) / scale;
 }
 
 void gfx_text(Canvas *c, int x, int y, const char *text, uint32_t color)
 {
-    /* The chunky label font is used at 100% only. Magnified, its pixels
-     * would show as blocks, so a regular font with capitals of about the
-     * same height stands in, set in the same 6-pixel-wide cells so layouts
-     * still fit: the outline font where titles and lists have it too. */
-    int cap = GFX_SCALED(GFX_FONT_H, c->scale), cell_w = GFX_SCALED(GFX_FONT_ADVANCE, c->scale), k = 0, i;
-    int outline = GFX_SCALED(font_list.h, c->scale) >= OUTLINE_MIN;
+    /* Capitals GFX_FONT_H high, each in the middle of its cell. */
+    int cap = GFX_SCALED(GFX_FONT_H, c->scale), i;
     int advance = rounded(cap, font_outline.advance, font_outline.cap_height);
-    const GfxFont *substitute = c->scale != 100 && !outline ? pick_font(cap, 1, cell_w, &k) : NULL;
+    int baseline = real(c, c->oy + y + GFX_FONT_H);
 
     for (i = 0; text[i]; i++) {
-        int ch = (unsigned char)text[i], lx = x + i * GFX_FONT_ADVANCE, row, col;
+        int ch = (unsigned char)text[i], lx = c->ox + x + i * GFX_FONT_ADVANCE;
+        int x0 = real(c, lx), x1 = real(c, lx + GFX_FONT_ADVANCE);
 
         if (ch >= 'a' && ch <= 'z')
             ch -= 'a' - 'A';
-        if (outline || substitute) {
-            int cell_x0 = real(c, c->ox + lx), cell_x1 = real(c, c->ox + lx + GFX_FONT_ADVANCE);
-            int baseline = real(c, c->oy + y + GFX_FONT_H);
-
-            if (outline)
-                draw_outline(c, cap, advance, cell_x0 + (cell_x1 - cell_x0 - advance) / 2, baseline, (unsigned long)ch, color);
-            else
-                draw_glyph(c, substitute, k, cell_x0 + (cell_x1 - cell_x0 - substitute->w * k) / 2,
-                           baseline - substitute->ascent * k, (unsigned long)ch, color);
-            continue;
-        }
-        if (ch < 32 || ch > 95)
-            ch = '_';
-        for (row = 0; row < GFX_FONT_H; row++)
-            for (col = 0; col < GFX_FONT_W; col++)
-                if (font[ch - 32][row] & (0x10 >> col))
-                    gfx_rect(c, lx + col, y + row, 1, 1, color);
+        draw_outline(c, cap, advance, x0 + (x1 - x0 - advance) / 2, baseline, (unsigned long)ch, color);
     }
 }
 

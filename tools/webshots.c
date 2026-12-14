@@ -252,6 +252,18 @@ static void shot_jump(int scale)
     image_save(&img, "details");
 }
 
+/* A line of text for the link preview, `height` pixels high. */
+static void shot_text(const char *name, const char *text, int height, uint32_t color)
+{
+    int scale = height * 100 / font_list.h, w = gfx_utext_width(scale, &font_list, text);
+    Image img = image_new(GFX_SCALED(w, scale), height);
+    Canvas c;
+
+    gfx_init(&c, img.px, w, font_list.h, scale);
+    gfx_utext(&c, &font_list, 0, 0, text, color);
+    image_save(&img, name);
+}
+
 int main(int argc, char **argv)
 {
     if (argc != 2) {
@@ -263,6 +275,8 @@ int main(int argc, char **argv)
     shot_player(200);
     shot_colors(150);
     shot_jump(200);
+    shot_text("name", "AMPLITUDE PLAYER", 80, THEME_DEFAULT_COLOR);
+    shot_text("tagline", "Inspired by the past. Built for the future.", 20, 0x8A94AC);
     playlist_free();
     return 0;
 }

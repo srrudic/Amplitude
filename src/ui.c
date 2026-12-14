@@ -224,9 +224,9 @@ static void draw_title(Canvas *c, const Skin *skin, const UiModel *m)
     static const char separator[] = "  ***  ";
     const Rect *r = &title_field;
     int unicode = !skin_font_covers(c, skin, m->title), pass;
-    /* Our own fonts are taller than the classic 6px slot: the 7px one sits a
+    /* Our own text is taller than the classic 6px slot: the 7px size sits a
      * row higher, and the built-in skin's display has room for the 10px one. */
-    const GfxFont *font = skin->builtin[SKIN_MAIN] ? &font_list : &font_small;
+    const TextSize *font = skin->builtin[SKIN_MAIN] ? &font_list : &font_small;
     int y = !unicode ? r->y : skin->builtin[SKIN_MAIN] ? r->y - 2 : r->y - 1;
     int width = unicode ? gfx_utext_width(c->scale, font, m->title)
                         : (int)strlen(m->title) * skin->text_w;

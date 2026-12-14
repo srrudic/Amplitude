@@ -113,13 +113,11 @@ static void test_text_metrics(void)
     int s;
 
     CHECK_INT(gfx_text_width("ABC"), 3 * GFX_FONT_ADVANCE);
-    /* At 100% the design fonts are used as they are. */
     CHECK_INT(gfx_utext_width(100, &font_list, "abcd"), 4 * 6);
     CHECK_INT(gfx_utext_width(100, &font_small, "abcd"), 4 * 5);
     /* Width counts characters, not bytes. */
     CHECK_INT(gfx_utext_width(100, &font_list, "Šećer"), 5 * 6);
-    /* From about 140% on the outline font is used: 10 real pixels a letter
-     * at 200%, and twice as many at twice the size. */
+    /* 10 real pixels a letter at 200%, and twice as many at twice the size. */
     CHECK_INT(gfx_utext_width(200, &font_list, "abcd"), 4 * 5);
     for (s = 140; s <= 200; s++) {
         int once = gfx_utext_real_width(s, &font_list, "a"), twice = gfx_utext_real_width(2 * s, &font_list, "a");
@@ -152,11 +150,10 @@ static int ink(const char *text, uint32_t *px, int w, int h)
     return n;
 }
 
-/* The outline font has the letters, the pixel fonts stand in for what it
- * lacks, and what neither has is a placeholder. */
+/* The font has the letters of Europe; what it lacks is a placeholder. */
 static void test_outline_font(void)
 {
-    static const char *const letters[] = { "A", "g", "\u0160", "\u0111", "\u0416", "\u03a9", "\u20ac" };
+    static const char *const letters[] = { "A", "g", "\u0160", "\u0111", "\u0416", "\u03a9", "\u20ac", "\u0259" };
     static uint32_t a[40 * 40], b[40 * 40];
     int i, unknown = ink("\u4e00", b, 20, 20), solid = 0, soft = 0;
 
@@ -166,7 +163,8 @@ static void test_outline_font(void)
         CHECK(memcmp(a, b, sizeof a) != 0);
     }
     CHECK_INT(ink(" ", a, 20, 20), 0);
-    CHECK(ink("\u05d0", a, 20, 20) > 0 && memcmp(a, b, sizeof a) != 0);     /* Hebrew: from a pixel font */
+    ink("\u05d0", a, 20, 20);               /* Hebrew */
+    CHECK(memcmp(a, b, sizeof a) == 0);
     /* Smooth edges, around strokes in the full colour */
     ink("H", a, 20, 20);
     for (i = 0; i < 40 * 40; i++) {

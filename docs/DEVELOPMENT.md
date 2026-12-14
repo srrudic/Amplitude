@@ -70,7 +70,7 @@ system, Windows 95 to 11 and the Linux distributions, follows
     make rpm        # build/amplitude-<version>-1.<arch>.rpm
     make test       # unit tests (section 10)
     make test-gui   # end-to-end test of the real player; needs an X display
-    make fonts      # regenerate src/font_data.c and src/outline_data.c
+    make fonts      # regenerate src/outline_data.c
     make clean
 
 The Linux build needs only `gcc` and `make`. Nothing is downloaded at build
@@ -161,8 +161,7 @@ for the two symbols the library still references.
 
 | File | Generator | Input |
 |---|---|---|
-| `src/font_data.c` | `tools/genfont.py` (`make fonts`) | the public-domain misc-fixed BDF fonts in `third_party/fonts/` |
-| `src/outline_data.c` | `tools/genoutline.py` (`make fonts`) | DejaVu Sans Mono, in the same folder |
+| `src/outline_data.c` | `tools/genoutline.py` (`make fonts`) | DejaVu Sans Mono Bold, in `third_party/fonts/` |
 | `src/icon_data.c`, `assets/`, `packaging/amplitude.ico` | `tools/genlogo.py` | numbers at the top of the script |
 
 ## 4. Architecture
@@ -173,7 +172,7 @@ for the two symbols the library still references.
       |       draw each window from a small "model" struct; hit testing
       |         |
       |         +-- skin.c / skin_default.c   sprites: bitmaps or drawing code
-      |         +-- gfx.c / font_data.c       shapes, text, bitmap scaling
+      |         +-- gfx.c / outline_data.c    shapes, text, bitmap scaling
       |
       +-- audio.c       output device, gapless slots, equaliser, visualiser tap
       |     +-- codec.c, codec_*.c   decoders miniaudio lacks
@@ -206,7 +205,7 @@ Rules that keep this manageable:
 | `ui.c` | 750 | main window |
 | `playlist.c` | 730 | track list, playlist files |
 | `tags.c` | 710 | tag parsers and text conversion |
-| `gfx.c` | 630 | drawing primitives, font selection, scaled blit |
+| `gfx.c` | 630 | drawing primitives, text, scaled blit |
 | `codec_aac.c` | 570 | AAC from MP4 or ADTS |
 | `skin.c`, `zip.c` | 560, 370 | `.wsz` loading: ZIP, inflate, BMP |
 | `cdnames.c` | 540 | CD track names: CD-Text, MusicBrainz, gnudb |
@@ -215,7 +214,7 @@ Rules that keep this manageable:
 | `net_win32.c`, `net_posix.c` | 380, 330 | connections and threads |
 | the rest | under 340 each | see "Source layout" below |
 
-(Counted on 10 December 2026, `font_data.c` aside, which is generated.)
+(Counted on 10 December 2026, `outline_data.c` aside, which is generated.)
 
 ### Source layout
 
@@ -224,8 +223,7 @@ Rules that keep this manageable:
     src/platform_win32.c  Windows backend (Unicode on NT-based systems, ANSI on 9x)
     src/audio.c           playback engine (miniaudio) and equaliser DSP
     src/gfx.c             resolution-independent drawing and text rendering
-    src/font_data.c       generated Unicode bitmap fonts (public domain)
-    src/outline_data.c    generated outline font, for larger text
+    src/outline_data.c    generated font, DejaVu Sans Mono Bold
     src/skin.c            .wsz skin loading (BMP decoding, viscolor.txt)
     src/skin_default.c    built-in skin, as drawing code
     src/zip.c             ZIP reader and inflate
@@ -287,31 +285,24 @@ logical coordinates and maps them itself:
 
 There are two text functions.
 
-- `gfx_utext` draws UTF-8 titles. The caller names a design font
-  (`font_small` = 5x7, `font_list` = 6x10), which sets the height.
-- `gfx_text` draws the labels of the built-in skin: at 100% in a chunky
-  uppercase font of its own, at any other scale in a regular font matched
-  on capital height and set in the same 6-pixel cells.
+- `gfx_utext` draws UTF-8 titles. The caller names a text size
+  (`font_small` or `font_list`, 7 and 10 pixels a line at 100%).
+- `gfx_text` draws the labels of the built-in skin: uppercase, in
+  6-pixel-wide cells.
 
-Both draw with one of two kinds of font:
+Both draw with one font, DejaVu Sans Mono Bold, through `stb_truetype` and at
+exactly the height wanted. Bold, because the strokes of the regular weight
+are thinner than a pixel at 100% and come out dim. `outline_size()` rounds
+the height of capitals and the width of a character to whole pixels, so that
+horizontal edges are sharp and letters evenly spaced. Making a letter from
+its outline is slow, so the last 512 or so are remembered
+(`outline_glyph()`).
 
-- **Pixel fonts** (5x7, 6x10, 7x13; `font_data.c`) for text less than
-  `OUTLINE_MIN` (14) real pixels high, which smooth edges would only blur.
-  `pick_font()` takes the one that fits best. Lists and menus use them up to
-  about 140%.
-- **The outline font** for the rest: DejaVu Sans Mono, drawn by
-  `stb_truetype` at exactly the height wanted. `outline_size()` rounds the
-  height of capitals and the width of a character to whole pixels, so that
-  horizontal edges are sharp and letters evenly spaced. Making a letter
-  from its outline is slow, so the last 512 or so are remembered
-  (`outline_glyph()`).
-
-`outline_data.c` is the font cut down to the characters of the 6x10 font
-and without its hinting instructions: 73 KB instead of 340. It lacks some
-that the pixel fonts have (Hebrew, runes, braille), and those are then drawn
-from a pixel font. A character no font has falls back to its unaccented
-letter (`gfx_unaccent`), then to a placeholder. The fonts cover Latin, Greek
-and Cyrillic; there is no CJK, Arabic or right-to-left support.
+`outline_data.c` is the font cut down to the characters listed in
+`tools/genoutline.py` and without its hinting instructions: about 100 KB
+instead of 330. A character it lacks falls back to its unaccented letter
+(`gfx_unaccent`), then to a placeholder. It covers Latin, Greek and Cyrillic;
+there is no Hebrew, CJK or Arabic, and no right-to-left support.
 `gfx_utext_width` returns the logical width for a given scale.
 
 ### Skins

@@ -84,14 +84,12 @@ fetch_tree alac "https://github.com/macosforge/alac/archive/$ALAC.tar.gz" \
 mv alac/codec/* alac/ && rmdir alac/codec
 patch -s -p0 < alac-denshift.patch
 
-# Font sources for tools/genfont.py and tools/genoutline.py (see fonts/SOURCE.md).
-echo "fetching fonts"
+# The font for tools/genoutline.py (see fonts/SOURCE.md).
+echo "fetching the font"
 mkdir -p fonts
-curl -fsSL https://www.cl.cam.ac.uk/~mgk25/download/ucs-fonts.tar.gz |
-    tar -xz -C fonts 5x7.bdf 6x10.bdf 7x13.bdf README
 curl -fsSL "https://github.com/dejavu-fonts/dejavu-fonts/releases/download/version_$(echo $DEJAVU | tr . _)/dejavu-fonts-ttf-$DEJAVU.tar.bz2" |
-    tar -xj -C fonts --strip-components=1 --wildcards '*/LICENSE' '*/ttf/DejaVuSansMono.ttf'
+    tar -xj -C fonts --strip-components=1 --wildcards '*/LICENSE' '*/ttf/DejaVuSansMono-Bold.ttf'
 mv fonts/LICENSE fonts/LICENSE.DejaVu
-mv fonts/ttf/DejaVuSansMono.ttf fonts/ && rmdir fonts/ttf
+mv fonts/ttf/DejaVuSansMono-Bold.ttf fonts/ && rmdir fonts/ttf
 
 echo "done"
