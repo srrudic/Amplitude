@@ -1,3 +1,17 @@
+amplitude (0.2.16) unstable; urgency=medium
+
+  * Text is drawn with a scalable font, DejaVu Sans Mono Bold, with smooth
+    edges and at exactly the size wanted, instead of with pixel fonts that
+    came in a few sizes only. Hebrew letters are no longer shown.
+  * Jump to file, open location, save preset, file info and About use the
+    skin too, if it has the pictures for them (gen.bmp and genex.bmp).
+  * The search box of jump to file has a cursor and is edited as the one of
+    "Open location" is; in both, Ctrl+Left and Ctrl+Right move by words.
+  * Fixed: with a classic skin, the small clock in the playlist showed a
+    second colon after the time.
+
+ -- Srđan Rudić <blaster7th@gmail.com>  Mon, 14 Dec 2026 12:24:35 +0100
+
 amplitude (0.2.15) unstable; urgency=medium
 
   * Shift+L opens a folder and plays it. The main menu has "Open files" and
