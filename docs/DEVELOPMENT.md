@@ -345,7 +345,7 @@ the related shades from it (dim, peak, display background, grid,
 highlight, and the "on" label colour). The `COL_*` macros for those read
 the current theme at draw time, so a change shows at once; `set_color` in
 `main.c` also rebuilds the skin, because the skin struct caches a few
-colours. The menu and the jump window use the same theme.
+colours. The menus use the same theme.
 
 Loading a `.wsz` (`skin.c`) uses our own ZIP reader and inflate (`zip.c`)
 and BMP decoder (1/4/8/16/24/32-bit, RLE4/RLE8). It also reads
@@ -357,10 +357,24 @@ tolerate truncated files.
 
 Each window has a draw function taking a framebuffer, the scale, the skin
 and a model struct, and a hit function returning a `UI_*` element id
-(`ui.h`). Ids are unique across windows. The menu and the small windows
-(jump to file, open location, About, file info) use the built-in look and
-ignore the skin; the small windows share their frame, title bar and text
-box (`ui_dialog.c`; its editing keys are `field_input()` in `main.c`).
+(`ui.h`). Ids are unique across windows. The popup menus use the built-in
+look and ignore the skin.
+
+**The small windows** (jump to file, open location and save preset, About,
+file info) share their frame, title bar, buttons and text box
+(`ui_dialog.c`; the box's editing keys are `field_input()` in `main.c`).
+Two sheets skin them: `gen.bmp` has the frame, title bar and the letters of
+the caption, and `genex.bmp` the buttons, the scrollbar's handle and, as
+single pixels in its top row, the colours (`read_dialog_colors()` in
+`skin.c`, into `Skin.dialog`). Each falls back on its own: without
+`gen.bmp` the frame is the built-in one, and without `genex.bmp` the
+buttons are, and the lists take their colours from `pledit.txt`.
+
+The frame in `gen.bmp` is thicker. The windows are laid out for the
+built-in one, and `dialog_frame()` and `dialog_hit()` move the inside. Open
+location and file info are then 19 higher, and About also 25 wider
+(`size_dialogs()` in `main.c`); jump to file keeps its size, to line up
+with the main windows, and shows 14 rows instead of 16.
 
 **Windowshade mode** rolls the main window, equaliser or playlist up to a
 14-pixel bar (`UI_SHADE_H`), as in Winamp, with the positions and sprites
@@ -883,45 +897,6 @@ and 16x32, added to the current fonts. It gives sharp text at 175%, 250%,
 300% and 350% without new drawing code, but adds about 240 KB, has thin
 strokes at 175% and 250%, draws some Cyrillic letters in another shape, and
 has only 1,156 of the characters in 6x10.
-
-### Planned: skinned small windows
-
-Planned for the release candidate, before 1.0.0. The details are still open.
-
-**The problem.** The small windows (jump to file, open location and save
-preset, file info, About) are always drawn in the built-in look, so they
-look out of place next to a classic skin.
-
-**The idea.** Draw them from two more bitmaps that a classic skin may have.
-What they hold, as seen in the base 2.91 skin:
-
-- `gen.bmp` (194x109): the window frame. A title bar 20 pixels high in
-  pieces, active and inactive, with the close button; the side and bottom
-  edges; and the letters A to Z for the caption, active and inactive. The
-  letters vary in width, with a background-coloured column between them.
-- `genex.bmp` (130x75): a button, normal and pressed; scrollbar arrows and
-  handles; and the dialog colours (item background, item text, window
-  background and so on) as 18 single pixels in the top row, at every second
-  x from 48. Winamp's source explains their order in `wa_dlg.h`.
-
-**To settle first:**
-
-- Skins without these files. The simplest is to keep the built-in look; the
-  playlist colours from `pledit.txt` would be a partial match.
-- The title bar is 20 pixels high instead of 14 (`DIALOG_TITLE_H`), and the
-  frame has thicker edges, so the layouts and hit tests have to depend on
-  the skin, as the playlist's already do (`pl_set_skin`).
-- The draw functions don't get the skin now, and have their colours from
-  `theme.h`.
-- Whether the popup menus follow too, or stay as they are.
-- What Winamp 2 itself did with these windows (not confirmed; they may have
-  been plain Windows dialogs).
-- All these windows have to be checked by hand again, with and without a
-  skin.
-
-**The smaller alternative:** only take the colours of the text fields and
-lists from `pledit.txt`, and leave frames and buttons grey. Little work, but
-mostly thrown away if the full version follows.
 
 ## 13. Recipes
 

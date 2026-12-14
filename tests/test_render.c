@@ -2,7 +2,7 @@
  * (every pixel written, nothing outside the buffer); run with a directory
  * argument to also save the images as PPM files for looking at:
  *
- *     build/test/test_render tests/media /tmp/renders
+ *     build/test/test_render tests/media /tmp/renders [skin.wsz]
  */
 #include "playlist.h"
 #include "theme.h"
@@ -107,20 +107,114 @@ static void test_sprite_cache(const Skin *skin, int scale)
     skin_cache_disabled = 0;
 }
 
+/* Jump to file, open location, About and file info. */
+static void render_dialogs(const Skin *skin, int scale, const char *prefix)
+{
+    static const int matches[] = { 0, 2, 3 };
+    static int many[40];
+    char query_text[] = "bala šećer";
+    TextField query = { query_text, sizeof query_text, 0, 5, 0, 0 };     /* "bala " selected */
+    JumpModel jump;
+    uint32_t *px;
+    char name[64];
+    int i, extra_h = dialog_extra_h(skin);
+
+    memset(&jump, 0, sizeof jump);
+    jump.query = &query;
+    jump.cursor_on = 1;
+    jump.matches = matches;
+    jump.focused = 1;
+    jump.match_count = 3;
+    jump.selected = 1;
+    px = make_buffer(JUMP_W, JUMP_H, scale);
+    jump_draw(px, scale, skin, &jump);
+    snprintf(name, sizeof name, "%s-jump", prefix);
+    finish(px, JUMP_W, JUMP_H, scale, name);
+
+    /* More matches than fit: the scrollbar, at the end of its travel. */
+    for (i = 0; i < ARRAY_LEN(many); i++)
+        many[i] = i % 4;
+    jump.matches = many;
+    jump.match_count = ARRAY_LEN(many);
+    jump.scroll = ARRAY_LEN(many) - jump_visible_rows(skin);
+    jump.selected = jump.scroll + 1;
+    jump.pressed = UI_JUMP_SCROLL;
+    px = make_buffer(JUMP_W, JUMP_H, scale);
+    jump_draw(px, scale, skin, &jump);
+    snprintf(name, sizeof name, "%s-jumpscroll", prefix);
+    finish(px, JUMP_W, JUMP_H, scale, name);
+
+    /* File info with every field a tagged file can have: it all fits. */
+    {
+        static const struct { const char *label, *value; int lines; } fields[] = {
+            { "Title", "Hopp\xC3\xADpolla", 2 }, { "Artist", "Sigur R\xC3\xB3s", 1 }, { "Album", "Takk...", 1 },
+            { "Year", "2005", 1 }, { "Track", "2 of 11", 1 }, { "Genre", "Post-Rock", 1 },
+            { "Comment", "Recorded at Sundlaugin, a former swimming pool near Mosfellsb\xC3\xA6r", 2 },
+            { "Path", "/home/someone/Music/Sigur R\xC3\xB3s/2005 - Takk/02 - Hopp\xC3\xADpolla.flac", 3 },
+            { "Format", "FLAC", 1 }, { "Length", "6:47", 1 }, { "Bitrate", "912 kbit/s (average)", 1 },
+            { "Sample rate", "44100 Hz", 1 }, { "Channels", "Stereo", 1 },
+            { "File size", "44.3 MB (46448128 bytes)", 1 }, { "ReplayGain", "track -6.48 dB, album -7.10 dB", 1 },
+            { "Note", "The file could not be opened for reading.", 2 },
+        };
+        static InfoModel info;
+        size_t k;
+
+        memset(&info, 0, sizeof info);
+        for (k = 0; k < sizeof fields / sizeof fields[0]; k++) {
+            info.label[k] = fields[k].label;
+            snprintf(info.value[k], sizeof info.value[k], "%s", fields[k].value);
+            info.lines[k] = fields[k].lines;
+        }
+        info.count = (int)k;
+        info.keep_end[7] = 1;
+        info.separator_after = 6;
+        px = make_buffer(INFO_W, INFO_H + extra_h, scale);
+        info_draw(px, scale, skin, &info, 1, UI_NONE);
+        snprintf(name, sizeof name, "%s-info", prefix);
+        finish(px, INFO_W, INFO_H + extra_h, scale, name);
+    }
+
+    for (i = 0; i < 2; i++) {       /* as open location, then as save preset, inactive, a button down */
+        px = make_buffer(URL_W, URL_H + extra_h, scale);
+        url_draw(px, scale, skin, i, &query, !i, i ? UI_URL_OPEN : UI_NONE, 1);
+        snprintf(name, sizeof name, "%s-url%d", prefix, i);
+        finish(px, URL_W, URL_H + extra_h, scale, name);
+        px = make_buffer(about_w(skin), ABOUT_H + extra_h, scale);
+        about_draw(px, scale, skin, !i, i ? UI_ABOUT_CLOSE : UI_NONE);
+        snprintf(name, sizeof name, "%s-about%d", prefix, i);
+        finish(px, about_w(skin), ABOUT_H + extra_h, scale, name);
+    }
+}
+
+/* Adds to a skin a gen.bmp and a genex.bmp that hold one colour each, apart
+ * from the columns between the letters. */
+static void add_dialog_sheets(Skin *skin)
+{
+    static const struct { int sheet, w, h; uint32_t color; } sheets[] = {
+        { SKIN_GEN, 194, 109, 0x303050 }, { SKIN_GENEX, 130, 75, 0x808080 } };
+    int i, k;
+
+    for (i = 0; i < ARRAY_LEN(sheets); i++) {
+        Bitmap *b = &skin->sheet[sheets[i].sheet];
+
+        b->w = sheets[i].w;
+        b->h = sheets[i].h;
+        b->px = malloc(sizeof *b->px * (size_t)(b->w * b->h));
+        for (k = 0; k < b->w * b->h; k++)
+            b->px[k] = i == 0 && k >= 88 * b->w && k % b->w % 7 == 0 ? 0x00C6FF : sheets[i].color;
+        skin->builtin[sheets[i].sheet] = 0;
+    }
+}
+
 static void render_all(const Skin *skin, int scale, const char *prefix)
 {
     static const MenuItem items[] = {
         { "Add files...", 1, 0, 0 }, { NULL, 0, 0, 0 }, { "Equalizer", 2, 1, 0 },
         { "Skin: Ünïcödé Имя", 3, 0, 0xFFB347 + 1 } };
-    static const int matches[] = { 0, 2, 3 };
-    static int many[40];
     static float vis[AUDIO_VIS_SAMPLES];
     UiModel ui;
     EqModel eq;
     PlModel pl;
-    JumpModel jump;
-    char query_text[] = "bala šećer";
-    TextField query = { query_text, sizeof query_text, 0, 5, 0, 0 };     /* "bala " selected */
     uint32_t *px;
     char name[64];
     int i, state, menu_w, menu_h;
@@ -205,59 +299,7 @@ static void render_all(const Skin *skin, int scale, const char *prefix)
         finish(px, w, UI_SHADE_H, scale, name);
     }
 
-    memset(&jump, 0, sizeof jump);
-    jump.query = &query;
-    jump.cursor_on = 1;
-    jump.matches = matches;
-    jump.match_count = 3;
-    jump.selected = 1;
-    px = make_buffer(JUMP_W, JUMP_H, scale);
-    jump_draw(px, scale, &jump);
-    snprintf(name, sizeof name, "%s-jump", prefix);
-    finish(px, JUMP_W, JUMP_H, scale, name);
-
-    /* More matches than fit: the scrollbar, at the end of its travel. */
-    for (i = 0; i < ARRAY_LEN(many); i++)
-        many[i] = i % 4;
-    jump.matches = many;
-    jump.match_count = ARRAY_LEN(many);
-    jump.scroll = ARRAY_LEN(many) - JUMP_ROWS;
-    jump.selected = jump.scroll + 1;
-    jump.pressed = UI_JUMP_SCROLL;
-    px = make_buffer(JUMP_W, JUMP_H, scale);
-    jump_draw(px, scale, &jump);
-    snprintf(name, sizeof name, "%s-jumpscroll", prefix);
-    finish(px, JUMP_W, JUMP_H, scale, name);
-
-    /* File info with every field a tagged file can have: it all fits. */
-    {
-        static const struct { const char *label, *value; int lines; } fields[] = {
-            { "Title", "Hopp\xC3\xADpolla", 2 }, { "Artist", "Sigur R\xC3\xB3s", 1 }, { "Album", "Takk...", 1 },
-            { "Year", "2005", 1 }, { "Track", "2 of 11", 1 }, { "Genre", "Post-Rock", 1 },
-            { "Comment", "Recorded at Sundlaugin, a former swimming pool near Mosfellsb\xC3\xA6r", 2 },
-            { "Path", "/home/someone/Music/Sigur R\xC3\xB3s/2005 - Takk/02 - Hopp\xC3\xADpolla.flac", 3 },
-            { "Format", "FLAC", 1 }, { "Length", "6:47", 1 }, { "Bitrate", "912 kbit/s (average)", 1 },
-            { "Sample rate", "44100 Hz", 1 }, { "Channels", "Stereo", 1 },
-            { "File size", "44.3 MB (46448128 bytes)", 1 }, { "ReplayGain", "track -6.48 dB, album -7.10 dB", 1 },
-            { "Note", "The file could not be opened for reading.", 2 },
-        };
-        static InfoModel info;
-        size_t k;
-
-        memset(&info, 0, sizeof info);
-        for (k = 0; k < sizeof fields / sizeof fields[0]; k++) {
-            info.label[k] = fields[k].label;
-            snprintf(info.value[k], sizeof info.value[k], "%s", fields[k].value);
-            info.lines[k] = fields[k].lines;
-        }
-        info.count = (int)k;
-        info.keep_end[7] = 1;
-        info.separator_after = 6;
-        px = make_buffer(INFO_W, INFO_H, scale);
-        info_draw(px, scale, &info, UI_NONE);
-        snprintf(name, sizeof name, "%s-info", prefix);
-        finish(px, INFO_W, INFO_H, scale, name);
-    }
+    render_dialogs(skin, scale, prefix);
 
     menu_measure(items, 4, scale, &menu_w, &menu_h);
     CHECK(menu_w >= 100 && menu_h > 30);
@@ -536,13 +578,13 @@ static void test_hit_testing(const Skin *skin)
         CHECK_INT(ui_hit(skin, 0, 13, 58), UI_CLUTTER_V);
         CHECK_INT(ui_hit(skin, 0, 20, 35), UI_NONE);
     }
-    CHECK_INT(about_hit(ABOUT_W - 6, 7), UI_ABOUT_CLOSE);
-    CHECK_INT(about_hit(100, 7), UI_ABOUT_TITLEBAR);
-    CHECK_INT(about_hit(100, 60), UI_NONE);
-    CHECK_INT(about_hit(60, 127), UI_ABOUT_LINK);
-    CHECK_INT(info_hit(INFO_W - 6, 7), UI_INFO_CLOSE);
-    CHECK_INT(info_hit(100, 7), UI_INFO_TITLEBAR);
-    CHECK_INT(info_hit(100, 60), UI_NONE);
+    CHECK_INT(about_hit(skin, ABOUT_W - 6, 7), UI_ABOUT_CLOSE);
+    CHECK_INT(about_hit(skin, 100, 7), UI_ABOUT_TITLEBAR);
+    CHECK_INT(about_hit(skin, 100, 60), UI_NONE);
+    CHECK_INT(about_hit(skin, 60, 127), UI_ABOUT_LINK);
+    CHECK_INT(info_hit(skin, INFO_W - 6, 7), UI_INFO_CLOSE);
+    CHECK_INT(info_hit(skin, 100, 7), UI_INFO_TITLEBAR);
+    CHECK_INT(info_hit(skin, 100, 60), UI_NONE);
     CHECK_INT(ui_hit(skin, 0, 230, 64), UI_EQ_TOGGLE);
     CHECK_INT(ui_hit(skin, 0, 60, 50), UI_VIS);
     CHECK_INT(ui_hit(skin, 0, 140, 76), UI_SEEK);
@@ -619,23 +661,49 @@ static void test_hit_testing(const Skin *skin)
     CHECK_INT(pl_scroll_at(0, 100), 0);
     CHECK_INT(pl_scroll_at(1000, 100), 82);
 
-    CHECK_INT(jump_hit(16, 268, 7), UI_JUMP_CLOSE);
-    CHECK_INT(jump_hit(16, 100, 7), UI_JUMP_TITLEBAR);
-    CHECK_INT(jump_hit(16, 100, 27), UI_JUMP_TEXT);
-    CHECK_INT(jump_hit(16, 100, 60), UI_JUMP_LIST);
-    CHECK_INT(jump_hit(16, 100, 190), UI_JUMP_LIST);        /* the sixteenth row */
-    CHECK_INT(jump_hit(16, 20, JUMP_H - 17), UI_JUMP_PLAY);
-    CHECK_INT(jump_hit(16, 70, JUMP_H - 17), UI_JUMP_ENQUEUE);
-    CHECK_INT(jump_hit(16, 200, JUMP_H - 17), UI_NONE);
-    CHECK_INT(jump_hit(16, JUMP_W - 20, JUMP_H - 17), UI_JUMP_DISMISS);
-    CHECK_INT(jump_row_at(60), 2);
-    CHECK_INT(jump_hit(16, 262, 60), UI_JUMP_LIST);         /* sixteen fit: no scrollbar */
-    CHECK_INT(jump_hit(17, 262, 60), UI_JUMP_SCROLL);
-    CHECK_INT(jump_hit(17, 250, 60), UI_JUMP_LIST);
-    CHECK_INT(jump_scroll_at(0, 100), 0);
-    CHECK_INT(jump_scroll_at(1000, 100), 84);
-    CHECK_INT(jump_scroll_at(1000, 17), 1);
-    CHECK_INT(jump_scroll_at(1000, 16), 0);
+    CHECK_INT(jump_hit(skin, 16, 268, 7), UI_JUMP_CLOSE);
+    CHECK_INT(jump_hit(skin, 16, 100, 7), UI_JUMP_TITLEBAR);
+    CHECK_INT(jump_hit(skin, 16, 100, 27), UI_JUMP_TEXT);
+    CHECK_INT(jump_hit(skin, 16, 100, 60), UI_JUMP_LIST);
+    CHECK_INT(jump_hit(skin, 16, 100, 190), UI_JUMP_LIST);        /* the sixteenth row */
+    CHECK_INT(jump_hit(skin, 16, 20, JUMP_H - 17), UI_JUMP_PLAY);
+    CHECK_INT(jump_hit(skin, 16, 70, JUMP_H - 17), UI_JUMP_ENQUEUE);
+    CHECK_INT(jump_hit(skin, 16, 200, JUMP_H - 17), UI_NONE);
+    CHECK_INT(jump_hit(skin, 16, JUMP_W - 20, JUMP_H - 17), UI_JUMP_DISMISS);
+    CHECK_INT(jump_row_at(skin, 60), 2);
+    CHECK_INT(jump_hit(skin, 16, 262, 60), UI_JUMP_LIST);         /* sixteen fit: no scrollbar */
+    CHECK_INT(jump_hit(skin, 17, 262, 60), UI_JUMP_SCROLL);
+    CHECK_INT(jump_hit(skin, 17, 250, 60), UI_JUMP_LIST);
+    CHECK_INT(jump_scroll_at(skin, 0, 100), 0);
+    CHECK_INT(jump_scroll_at(skin, 1000, 100), 84);
+    CHECK_INT(jump_scroll_at(skin, 1000, 17), 1);
+    CHECK_INT(jump_scroll_at(skin, 1000, 16), 0);
+    {
+        /* With a classic skin's frame all of it is lower and further right,
+         * and the list has two rows less. */
+        Skin classic = *skin;
+
+        classic.builtin[SKIN_GEN] = classic.builtin[SKIN_GENEX] = 0;
+        CHECK_INT(jump_visible_rows(&classic), 14);
+        CHECK_INT(jump_hit(&classic, 14, 268, 7), UI_JUMP_CLOSE);
+        CHECK_INT(jump_hit(&classic, 14, 100, 18), UI_JUMP_TITLEBAR);
+        CHECK_INT(jump_hit(&classic, 14, 100, 33), UI_JUMP_TEXT);
+        CHECK_INT(jump_hit(&classic, 14, 12, 33), UI_NONE);             /* the edge */
+        CHECK_INT(jump_hit(&classic, 14, 100, 60), UI_JUMP_LIST);
+        CHECK_INT(jump_row_at(&classic, 45), 0);
+        CHECK_INT(jump_row_at(&classic, 66), 2);
+        CHECK_INT(jump_hit(&classic, 15, 255, 60), UI_JUMP_SCROLL);
+        CHECK_INT(jump_scroll_at(&classic, 0, 100), 0);
+        CHECK_INT(jump_scroll_at(&classic, 1000, 100), 86);
+        CHECK_INT(jump_hit(&classic, 14, 20, 200), UI_JUMP_PLAY);
+        CHECK_INT(jump_hit(&classic, 14, JUMP_W - 20, 200), UI_JUMP_DISMISS);
+        CHECK_INT(url_hit(&classic, 100, 43), UI_URL_TEXT);
+        CHECK_INT(url_hit(&classic, 20, 65), UI_URL_OPEN);
+        CHECK_INT(url_hit(&classic, URL_W - 20, 65), UI_URL_CANCEL);
+        CHECK_INT(about_hit(&classic, about_w(&classic) - 6, 7), UI_ABOUT_CLOSE);
+        CHECK_INT(about_hit(&classic, 74, 133), UI_ABOUT_LINK);
+        CHECK_INT(about_hit(&classic, 74, 122), UI_NONE);
+    }
 }
 
 int main(int argc, char **argv)
@@ -677,6 +745,21 @@ int main(int argc, char **argv)
     CHECK(skin.text_color == 0xFFB347 && skin.pl_normal == 0xFFB347);
     render_all(&skin, 187, "amber");
     skin_free(&skin);
+
+    /* The small windows with a classic skin's frame, and with a real skin
+     * if one is named, to look at. */
+    skin_init_default(&skin);
+    add_dialog_sheets(&skin);
+    for (i = 0; i < sizeof scales / sizeof scales[0]; i++)
+        render_dialogs(&skin, scales[i], "classic");
+    skin_free(&skin);
+    if (argc > 3) {
+        skin_init_default(&skin);
+        CHECK(skin_load(&skin, argv[3]) > 0);
+        for (i = 0; i < sizeof scales / sizeof scales[0]; i++)
+            render_dialogs(&skin, scales[i], "skin");
+        skin_free(&skin);
+    }
 
     playlist_free();
     return test_end();

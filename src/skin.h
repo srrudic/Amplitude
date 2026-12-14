@@ -25,6 +25,8 @@ enum {
     SKIN_EQMAIN,
     SKIN_PLEDIT,
     SKIN_EQ_EX,         /* the shaded equaliser; Winamp 2.9 and later skins */
+    SKIN_GEN,           /* the frame of the small windows, */
+    SKIN_GENEX,         /* and their buttons and colours: later skins only */
     SKIN_SHEET_COUNT
 };
 
@@ -43,6 +45,18 @@ typedef struct {
     int *points;        /* x, y of every corner, polygon after polygon, in the window's own pixels */
 } SkinRegion;
 
+/* The colours of the small windows (jump to file and the like). */
+typedef struct {
+    uint32_t body, text, label;         /* the window, its text, the names in front of values */
+    uint32_t link;
+    uint32_t item_body, item_text;      /* lists and text boxes */
+    uint32_t selected_body, selected_text;
+    uint32_t cursor;
+    uint32_t button_text;
+    uint32_t dark, light;               /* sunken edges and dividing lines */
+    uint32_t scroll_track;
+} SkinDialog;
+
 typedef struct {
     /* For a built-in sheet only the size is set and px is NULL. */
     Bitmap sheet[SKIN_SHEET_COUNT];
@@ -55,6 +69,7 @@ typedef struct {
     uint32_t vis[SKIN_VIS_COLORS];      /* visualiser palette (viscolor.txt) */
     /* Playlist colours (pledit.txt) */
     uint32_t pl_normal, pl_current, pl_background, pl_selected;
+    SkinDialog dialog;
     SkinRegion region[SKIN_REGION_COUNT];
 } Skin;
 

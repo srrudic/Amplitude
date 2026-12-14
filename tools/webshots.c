@@ -220,23 +220,28 @@ static void shot_jump(int scale)
     static const int matches[] = { 4, 5 };      /* what "chloe" finds: accents are ignored */
     int count = (int)(sizeof items / sizeof items[0]), menu_w, menu_h, gap = 24;
     int jw = GFX_SCALED(JUMP_W, scale), jh = GFX_SCALED(JUMP_H, scale), mw, mh;
+    char query_text[] = "chloe";
+    TextField query = { query_text, sizeof query_text, 5, 5, 0, 0 };
     JumpModel jump;
+    Skin skin;
     uint32_t *px;
     Image img;
 
     theme_set(THEME_DEFAULT_COLOR);
+    skin_init_default(&skin);
     menu_measure(items, count, scale, &menu_w, &menu_h);
     mw = GFX_SCALED(menu_w, scale);
     mh = GFX_SCALED(menu_h, scale);
     img = image_new(jw + gap + mw, jh > mh ? jh : mh);
 
     memset(&jump, 0, sizeof jump);
-    jump.query = "chloe";
+    jump.query = &query;
+    jump.cursor_on = jump.focused = 1;
     jump.matches = matches;
     jump.match_count = 2;
     jump.selected = 0;
     px = malloc(sizeof(uint32_t) * jw * jh);
-    jump_draw(px, scale, &jump);
+    jump_draw(px, scale, &skin, &jump);
     image_paste(&img, px, jw, jh, 0, 0);
     free(px);
 

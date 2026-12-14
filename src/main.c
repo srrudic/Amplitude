@@ -35,6 +35,7 @@
 #define SNAP_DISTANCE   10      /* screen pixels */
 #define DOCK_TOLERANCE  2       /* screen pixels between windows that count as touching */
 #define BALANCE_SNAP    0.15f   /* the balance slider sticks to the centre within this */
+#define DIALOG_GROWS    25      /* the most a skin adds to a small window's size; see size_dialogs() */
 #define JUMP_OFFSET     20      /* where the dialogs first open, from the main window's corner */
 #define ABOUT_OFFSET    12
 #define URL_OFFSET      16
@@ -591,6 +592,14 @@ static void clamp_scroll(void)
         pl_scroll = limit;
     if (pl_scroll < 0)
         pl_scroll = 0;
+}
+
+static void clamp_jump_scroll(void)
+{
+    if (jump_scroll > jump_count - jump_visible_rows(&skin))
+        jump_scroll = jump_count - jump_visible_rows(&skin);
+    if (jump_scroll < 0)
+        jump_scroll = 0;
 }
 
 static void scroll_into_view(int index)
@@ -1268,6 +1277,21 @@ static void keep_skin(char *path, size_t size)
     }
 }
 
+/* Gives the small windows the size that goes with the skin. Jump to file
+ * keeps its own, so that it lines up with the main windows. */
+static void size_dialogs(void)
+{
+    int i, extra_h = dialog_extra_h(&skin);
+
+    wins[WIN_ABOUT].w = about_w(&skin);
+    wins[WIN_ABOUT].h = ABOUT_H + extra_h;
+    wins[WIN_URL].h = URL_H + extra_h;
+    wins[WIN_INFO].h = INFO_H + extra_h;
+    for (i = WIN_ABOUT; i <= WIN_INFO; i++)     /* apply_scale() left room for either size */
+        if (wins[i].plat)
+            plat_window_resize(wins[i].plat, wins[i].w, wins[i].h);
+}
+
 /* Switches skin; NULL selects the built-in one. */
 static void set_skin(const char *path)
 {
@@ -1287,6 +1311,8 @@ static void set_skin(const char *path)
     shape_serial++;
     pl_set_skin(&skin);     /* the playlist's title bar height goes with the skin */
     clamp_scroll();
+    size_dialogs();
+    clamp_jump_scroll();    /* and the rows in its list */
     redraw_all();
 }
 
@@ -1630,9 +1656,10 @@ static int apply_scale(void)
 
     for (i = 0; i < WIN_COUNT; i++) {
         free(wins[i].fb);
-        /* Big enough for the window out of windowshade mode as well. */
-        wins[i].fb = i == WIN_PL ? NULL : malloc(sizeof(uint32_t) * to_real(wins[i].w) *
-                                                 to_real(i <= WIN_EQ ? unshaded_h(i) : wins[i].h));
+        /* Big enough for the window out of windowshade mode as well, and for
+         * a small one with any skin's frame. */
+        wins[i].fb = i == WIN_PL ? NULL : malloc(sizeof(uint32_t) * to_real(wins[i].w + DIALOG_GROWS) *
+                                                 to_real(i <= WIN_EQ ? unshaded_h(i) : wins[i].h + DIALOG_GROWS));
     }
     resize_playlist(pl->w, pl_full_h);  /* allocates its own, after checking the size */
     redraw_all();
@@ -1905,7 +1932,7 @@ static int field_click(TextField *f, const PlatEvent *ev)
     static const TextField *last_field;
     static uint32_t last_ticks;
     static size_t last_at;
-    size_t at = field_at(scale, f, ev->x);
+    size_t at = field_at(&skin, scale, f, ev->x);
     int twice = f == last_field && at == last_at && plat_ticks_ms() - last_ticks < DOUBLE_CLICK_MS;
 
     f->ticks = last_ticks = plat_ticks_ms();
@@ -2071,20 +2098,12 @@ static int jump_matches_title(const unsigned long *query, int query_len, const c
     return 1;
 }
 
-static void clamp_jump_scroll(void)
-{
-    if (jump_scroll > jump_count - JUMP_ROWS)
-        jump_scroll = jump_count - JUMP_ROWS;
-    if (jump_scroll < 0)
-        jump_scroll = 0;
-}
-
 static void jump_scroll_to_selection(void)
 {
     if (jump_selected < jump_scroll)
         jump_scroll = jump_selected;
-    else if (jump_selected >= jump_scroll + JUMP_ROWS)
-        jump_scroll = jump_selected - JUMP_ROWS + 1;
+    else if (jump_selected >= jump_scroll + jump_visible_rows(&skin))
+        jump_scroll = jump_selected - jump_visible_rows(&skin) + 1;
     clamp_jump_scroll();
 }
 
@@ -2250,8 +2269,8 @@ static void jump_input(const PlatEvent *ev)
         switch (ev->key) {
         case PK_UP:        jump_selected--; break;
         case PK_DOWN:      jump_selected++; break;
-        case PK_PAGE_UP:   jump_selected -= JUMP_ROWS - 1; break;
-        case PK_PAGE_DOWN: jump_selected += JUMP_ROWS - 1; break;
+        case PK_PAGE_UP:   jump_selected -= jump_visible_rows(&skin) - 1; break;
+        case PK_PAGE_DOWN: jump_selected += jump_visible_rows(&skin) - 1; break;
         case PK_HOME:      jump_selected = 0; break;
         default:           jump_selected = jump_count - 1; break;
         }
@@ -3316,10 +3335,10 @@ static int hit_test(int win, int x, int y, int *slider)
     switch (win) {
     case WIN_EQ: return eq_hit(wins[WIN_EQ].shaded, x, y, slider);
     case WIN_PL: return pl_hit(&skin, wins[WIN_PL].shaded, x, y);
-    case WIN_JUMP: return jump_hit(jump_count, x, y);
-    case WIN_ABOUT: return about_hit(x, y);
-    case WIN_URL: return url_hit(x, y);
-    case WIN_INFO: return info_hit(x, y);
+    case WIN_JUMP: return jump_hit(&skin, jump_count, x, y);
+    case WIN_ABOUT: return about_hit(&skin, x, y);
+    case WIN_URL: return url_hit(&skin, x, y);
+    case WIN_INFO: return info_hit(&skin, x, y);
     default:     return ui_hit(&skin, wins[WIN_MAIN].shaded, x, y);
     }
 }
@@ -3369,10 +3388,10 @@ static void track_mouse(const PlatEvent *ev)
         update_drag(ev);
         break;
     case UI_URL_TEXT:
-        url_field.cursor = field_at(scale, &url_field, ev->x);
+        url_field.cursor = field_at(&skin, scale, &url_field, ev->x);
         break;
     case UI_JUMP_TEXT:
-        jump_field.cursor = field_at(scale, &jump_field, ev->x);
+        jump_field.cursor = field_at(&skin, scale, &jump_field, ev->x);
         break;
     case UI_VOLUME:
         set_volume(ui_slider_value(UI_VOLUME, ev->x));
@@ -3398,7 +3417,7 @@ static void track_mouse(const PlatEvent *ev)
         pl_scroll = pl_scroll_at(ev->y, playlist_count());
         break;
     case UI_JUMP_SCROLL:
-        jump_scroll = jump_scroll_at(ev->y, jump_count);
+        jump_scroll = jump_scroll_at(&skin, ev->y, jump_count);
         break;
     case UI_PL_LIST:
         /* Dragging tracks: they follow the pointer a row at a time. */
@@ -3455,6 +3474,8 @@ static void handle_event(const PlatEvent *ev)
     if (ev->type == PEV_ACTIVATE) {
         if (win >= 0)
             wins[win].focused = ev->flags;
+        if (win > WIN_PL)
+            wins[win].redraw = 1;   /* the others' models say so */
         return;
     }
     if (menu_win) {
@@ -3578,7 +3599,7 @@ static void handle_event(const PlatEvent *ev)
         pressed = hit_test(win, ev->x, ev->y, &slider);
         pressed_slider = slider;
         if (pressed == UI_JUMP_LIST) {
-            int row = jump_scroll + jump_row_at(ev->y);
+            int row = jump_scroll + jump_row_at(&skin, ev->y);
             uint32_t now = plat_ticks_ms();
 
             if (row < jump_count) {
@@ -3929,7 +3950,8 @@ static void render(void)
             jump_model.scroll = jump_scroll;
             jump_model.pressed = pressed;
             jump_model.cursor_on = now.cursor_on;
-            jump_draw(wins[WIN_JUMP].fb, scale, &jump_model);
+            jump_model.focused = wins[WIN_JUMP].focused;
+            jump_draw(wins[WIN_JUMP].fb, scale, &skin, &jump_model);
             plat_window_present(wins[WIN_JUMP].plat, wins[WIN_JUMP].fb);
             shown = now;
             wins[WIN_JUMP].redraw = 0;
@@ -3943,7 +3965,7 @@ static void render(void)
 
         if (wins[WIN_URL].redraw || pressed != shown_pressed || cursor_on != shown_cursor ||
             url_field.cursor != shown_at || url_field.anchor != shown_anchor || strcmp(url_text, shown_text) != 0) {
-            url_draw(wins[WIN_URL].fb, scale, prompt_preset, &url_field, pressed, cursor_on);
+            url_draw(wins[WIN_URL].fb, scale, &skin, prompt_preset, &url_field, wins[WIN_URL].focused, pressed, cursor_on);
             plat_window_present(wins[WIN_URL].plat, wins[WIN_URL].fb);
             snprintf(shown_text, sizeof shown_text, "%s", url_text);
             shown_at = url_field.cursor;
@@ -3959,7 +3981,7 @@ static void render(void)
         static int shown_pressed;
 
         if (wins[WIN_ABOUT].redraw || pressed != shown_pressed) {
-            about_draw(wins[WIN_ABOUT].fb, scale, pressed);
+            about_draw(wins[WIN_ABOUT].fb, scale, &skin, wins[WIN_ABOUT].focused, pressed);
             plat_window_present(wins[WIN_ABOUT].plat, wins[WIN_ABOUT].fb);
             shown_pressed = pressed;
             wins[WIN_ABOUT].redraw = 0;
@@ -3971,7 +3993,7 @@ static void render(void)
         static int shown_pressed;
 
         if (wins[WIN_INFO].redraw || pressed != shown_pressed) {
-            info_draw(wins[WIN_INFO].fb, scale, &info_model, pressed);
+            info_draw(wins[WIN_INFO].fb, scale, &skin, &info_model, wins[WIN_INFO].focused, pressed);
             plat_window_present(wins[WIN_INFO].plat, wins[WIN_INFO].fb);
             shown_pressed = pressed;
             wins[WIN_INFO].redraw = 0;

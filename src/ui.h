@@ -232,14 +232,26 @@ int  pl_row_at(int y);
 /* Scroll position for a scrollbar drag at y, given the track count. */
 int  pl_scroll_at(int y, int count);
 
-/* --- Small windows in the built-in look ------------------------------------ */
+/* --- Small windows --------------------------------------------------------- */
 
-#define DIALOG_TITLE_H 14
-
+/* Jump to file, open location, About and file info share a frame and title
+ * bar: the built-in look's thin ones, or those in a classic skin's gen.bmp,
+ * which are thicker. What is inside is laid out for the built-in frame; in
+ * the other, dialog_frame() moves the canvas and dialog_hit() the point
+ * accordingly, and the inside is dialog_inner_w() wide, margins included,
+ * and dialog_extra_h() lower than the window. */
+int  dialog_inner_w(const Skin *skin, int w);
+int  dialog_extra_h(const Skin *skin);
 /* Body, border and title bar with a caption and a close button. */
-void dialog_frame(Canvas *c, int w, int h, const char *caption, int close_pressed);
+void dialog_frame(Canvas *c, const Skin *skin, int w, int h, const char *caption, int focused, int close_pressed);
 /* The given element id for the title bar or the close button, else UI_NONE. */
-int  dialog_hit(int w, int x, int y, int titlebar, int close);
+int  dialog_hit(const Skin *skin, int w, int *x, int *y, int titlebar, int close);
+
+#define DIALOG_TITLE_H  14      /* the built-in one */
+#define DIALOG_BUTTON_H 18
+void dialog_button(Canvas *c, const Skin *skin, int x, int y, int w, const char *label, int pressed);
+/* A dividing line. */
+void dialog_line(Canvas *c, const Skin *skin, int x, int y, int w);
 
 /* A line of text to type into, with a cursor and a selection. */
 typedef struct {
@@ -254,16 +266,15 @@ typedef struct {
 #define FIELD_X 8           /* the box, as wide as the window allows */
 #define FIELD_H 14
 
-/* The box with its top edge at y, in a window `w` wide. */
-void field_draw(Canvas *c, int scale, int w, int y, TextField *field, int cursor_on);
+/* The box with its top edge at y, in a window `w` wide inside. */
+void field_draw(Canvas *c, const Skin *skin, int w, int y, TextField *field, int cursor_on);
 /* The cursor position nearest to `x`, in the text as it was last drawn. */
-size_t field_at(int scale, const TextField *field, int x);
+size_t field_at(const Skin *skin, int scale, const TextField *field, int x);
 
 /* --- Jump to file window -------------------------------------------------- */
 
 #define JUMP_W    275
 #define JUMP_H    232       /* twice the main window */
-#define JUMP_ROWS 16
 
 typedef struct {
     TextField *query;       /* the text typed so far */
@@ -273,23 +284,27 @@ typedef struct {
     int scroll;             /* first visible match */
     int pressed;
     int cursor_on;
+    int focused;            /* active: a classic title bar says so */
 } JumpModel;
 
-void jump_draw(uint32_t *framebuffer, int scale, const JumpModel *model);
-int  jump_hit(int match_count, int x, int y);
+void jump_draw(uint32_t *framebuffer, int scale, const Skin *skin, const JumpModel *model);
+int  jump_hit(const Skin *skin, int match_count, int x, int y);
+/* Rows in the list: a classic skin's frame leaves room for fewer. */
+int  jump_visible_rows(const Skin *skin);
 /* Row (0 = first visible) under a y coordinate inside UI_JUMP_LIST. */
-int  jump_row_at(int y);
+int  jump_row_at(const Skin *skin, int y);
 /* Scroll position for a scrollbar drag at y, given the number of matches. */
-int  jump_scroll_at(int y, int match_count);
+int  jump_scroll_at(const Skin *skin, int y, int match_count);
 
 /* --- About window --------------------------------------------------------- */
 
-#define ABOUT_W   250
-#define ABOUT_H   138
+#define ABOUT_W   250       /* these and those below are for the built-in frame: */
+#define ABOUT_H   138       /* see about_w() and dialog_extra_h() */
 #define ABOUT_URL "https://amplitude.cr.rs"
 
-void about_draw(uint32_t *framebuffer, int scale, int pressed);
-int  about_hit(int x, int y);
+int  about_w(const Skin *skin);
+void about_draw(uint32_t *framebuffer, int scale, const Skin *skin, int focused, int pressed);
+int  about_hit(const Skin *skin, int x, int y);
 
 /* --- File info window ----------------------------------------------------- */
 
@@ -307,8 +322,8 @@ typedef struct {
     int separator_after;        /* a dividing line under this field; -1 for none */
 } InfoModel;
 
-void info_draw(uint32_t *framebuffer, int scale, const InfoModel *model, int pressed);
-int  info_hit(int x, int y);
+void info_draw(uint32_t *framebuffer, int scale, const Skin *skin, const InfoModel *model, int focused, int pressed);
+int  info_hit(const Skin *skin, int x, int y);
 
 /* --- Open location window ------------------------------------------------- */
 
@@ -316,8 +331,9 @@ int  info_hit(int x, int y);
 #define URL_H     76
 
 /* `preset`: asks for the name of an equaliser preset to save instead. */
-void url_draw(uint32_t *framebuffer, int scale, int preset, TextField *field, int pressed, int cursor_on);
-int  url_hit(int x, int y);
+void url_draw(uint32_t *framebuffer, int scale, const Skin *skin, int preset, TextField *field, int focused, int pressed,
+              int cursor_on);
+int  url_hit(const Skin *skin, int x, int y);
 
 /* --- Popup menu ----------------------------------------------------------- */
 

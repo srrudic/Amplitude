@@ -25,6 +25,8 @@ static const char *const sheet_files[SKIN_SHEET_COUNT] = {
     [SKIN_EQMAIN]   = "eqmain.bmp",
     [SKIN_PLEDIT]   = "pledit.bmp",
     [SKIN_EQ_EX]    = "eq_ex.bmp",
+    [SKIN_GEN]      = "gen.bmp",
+    [SKIN_GENEX]    = "genex.bmp",
 };
 
 /* --- Painted sprites, remembered -------------------------------------------
@@ -435,6 +437,24 @@ static uint32_t text_foreground(const Bitmap *sheet)
     return best;
 }
 
+/* The colours in genex.bmp: single pixels in its top row, at every second
+ * x from 48. The last of them came with Winamp 5; a skin made before that
+ * has the sheet's background there, as at 111. */
+static void read_dialog_colors(SkinDialog *d, const Bitmap *sheet)
+{
+    const uint32_t *top = sheet->px;
+
+    d->item_body = top[48];
+    d->item_text = d->cursor = top[50];
+    d->body = top[52];
+    d->button_text = top[54];
+    d->text = d->label = d->link = top[56];
+    d->dark = d->light = top[58];
+    d->scroll_track = top[82];
+    d->selected_text = top[84] != top[111] ? top[84] : top[56];
+    d->selected_body = top[86] != top[111] ? top[86] : top[60];
+}
+
 static int load_sheet(Skin *skin, const ZipArchive *zip, int sheet, const char *name)
 {
     Bitmap bmp;
@@ -448,6 +468,11 @@ static int load_sheet(Skin *skin, const ZipArchive *zip, int sheet, const char *
     free(data);
     if (!ok)
         return 0;
+    /* The small windows are put together from all over these two. */
+    if ((sheet == SKIN_GEN && (bmp.w < 178 || bmp.h < 103)) || (sheet == SKIN_GENEX && (bmp.w < 112 || bmp.h < 59))) {
+        free(bmp.px);
+        return 0;
+    }
     free(skin->sheet[sheet].px);
     skin->sheet[sheet] = bmp;
     skin->builtin[sheet] = 0;
@@ -738,7 +763,13 @@ int skin_load(Skin *skin, const char *path)
         parse_pledit_color((const char *)text, "normalbg", &skin->pl_background);
         parse_pledit_color((const char *)text, "selectedbg", &skin->pl_selected);
         free(text);
+        /* The lists of the small windows match, if the skin says no more. */
+        skin->dialog.item_body = skin->pl_background;
+        skin->dialog.item_text = skin->dialog.selected_text = skin->dialog.cursor = skin->pl_normal;
+        skin->dialog.selected_body = skin->pl_selected;
     }
+    if (!skin->builtin[SKIN_GENEX])
+        read_dialog_colors(&skin->dialog, &skin->sheet[SKIN_GENEX]);
     zip_close(&zip);
     return loaded;
 }

@@ -40,6 +40,8 @@ static const struct { int w, h; } sheet_sizes[SKIN_SHEET_COUNT] = {
     [SKIN_EQMAIN]   = { 275, 315 },
     [SKIN_PLEDIT]   = { 280, 186 },
     [SKIN_EQ_EX]    = { 275, 56 },
+    [SKIN_GEN]      = { 194, 109 },    /* these two are not painted: ui_dialog.c draws its own */
+    [SKIN_GENEX]    = { 130, 75 },
 };
 
 static void button(Canvas *c, int x, int y, int w, int h, int pressed)
@@ -883,4 +885,13 @@ void skin_init_default(Skin *skin)
     skin->pl_current = COL_TEXT_ON;
     skin->pl_background = COL_LCD_BG;
     skin->pl_selected = theme_get()->highlight;
+
+    skin->dialog.body = skin->dialog.scroll_track = COL_BODY;
+    skin->dialog.text = skin->dialog.item_text = skin->dialog.selected_text = skin->dialog.button_text = COL_TEXT;
+    skin->dialog.label = skin->dialog.cursor = COL_ICON;
+    skin->dialog.link = COL_TEXT_ON;
+    skin->dialog.item_body = COL_LCD_BG;
+    skin->dialog.selected_body = theme_get()->highlight;
+    skin->dialog.dark = COL_DARK;
+    skin->dialog.light = COL_LIGHT;
 }

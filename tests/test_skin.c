@@ -276,6 +276,7 @@ static void test_skin_load(void)
     add_bmp(&writer, "TEXT.BMP", 155, 18, -8);
     add_bmp(&writer, "titlebar.bmp", 344, 87, 16);
     add_bmp(&writer, "volume.bmp", 68, 433, 32);
+    add_bmp(&writer, "gen.bmp", 100, 109, 24);      /* too narrow: not used */
     zip_add(&writer, "posbar.bmp", 0, "BM this is not a bitmap", 23, 23);
     zip_add(&writer, "VISCOLOR.TXT", 0, viscolor, sizeof viscolor - 1, sizeof viscolor - 1);
     zip_add(&writer, "pledit.txt", 0, pledit, sizeof pledit - 1, sizeof pledit - 1);
@@ -303,6 +304,25 @@ static void test_skin_load(void)
     CHECK(skin.vis[0] == 0x010203 && skin.vis[1] == 0x0A141E && skin.vis[2] == 0xFFFFFF);
     CHECK(skin.pl_normal == 0x00FF00 && skin.pl_current == 0xFFFFFF);
     CHECK(skin.pl_background == 0x102030 && skin.pl_selected == 0x0000C6);
+    /* The small windows: no frame and no colours of their own, so the
+     * built-in ones, with the playlist's colours in the lists. */
+    CHECK(skin.builtin[SKIN_GEN] && skin.builtin[SKIN_GENEX]);
+    CHECK(skin.dialog.item_body == 0x102030 && skin.dialog.item_text == 0x00FF00);
+    CHECK(skin.dialog.body == skin.dialog.scroll_track && skin.dialog.body != 0x102030);
+    skin_free(&skin);
+
+    /* With them */
+    memset(&writer, 0, sizeof writer);
+    add_bmp(&writer, "GEN.BMP", 194, 109, 24);
+    add_bmp(&writer, "GENEX.BMP", 130, 75, 24);
+    zip_add(&writer, "pledit.txt", 0, pledit, sizeof pledit - 1, sizeof pledit - 1);
+    zip_save(&writer, path);
+    skin_init_default(&skin);
+    CHECK_INT(skin_load(&skin, path), 2);
+    check_sheet(&skin, SKIN_GEN, 194, 109);
+    check_sheet(&skin, SKIN_GENEX, 130, 75);
+    CHECK(skin.dialog.item_body == pattern(48, 0) && skin.dialog.item_text == pattern(50, 0));
+    CHECK(skin.dialog.body == pattern(52, 0) && skin.dialog.text == pattern(56, 0));
     skin_free(&skin);
 
     /* Unusable files leave the skin fully built-in. */

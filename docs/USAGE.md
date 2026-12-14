@@ -365,6 +365,9 @@ inside the settings directory, and the menu lists the skins there: one
 stays in it after switching to another, and even if the original file is
 gone. Skins can also be put into that folder by hand; to take one out of
 the menu, delete its file there.
+Jump to file, open location, save preset, file info and About use the skin
+too, if it has the pictures for such windows (`gen.bmp` and
+`genex.bmp`); many older skins do not.
 Parts a skin does not provide fall back to the built-in look. A skin
 that shapes its windows (rounded or cut-away corners, in its
 `region.txt`) gets those shapes for the main window and the equaliser,
