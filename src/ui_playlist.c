@@ -192,13 +192,21 @@ static void draw_times(Canvas *c, const Skin *skin, const PlModel *m)
     gfx_reset_clip(c);
 
     if (m->position >= 0) {
-        int d[4], hundreds = ui_clock_digits(m->position, d);
+        int d[4], hundreds = ui_clock_digits(m->position, d), y = pl_h - 15;
+        char minutes[16], seconds[16];
 
-        if (hundreds)
-            snprintf(text, sizeof text, "%d%d%d:%d%d", hundreds, d[0], d[1], d[2], d[3]);
-        else
-            snprintf(text, sizeof text, "%d%d:%d%d", d[0], d[1], d[2], d[3]);
-        gfx_utext(c, &font_small, RIGHT_X + 66, pl_h - 15, text, skin->pl_normal);
+        snprintf(minutes, sizeof minutes, "%02d", hundreds * 100 + d[0] * 10 + d[1]);
+        snprintf(seconds, sizeof seconds, "%d%d", d[2], d[3]);
+        if (skin->builtin[SKIN_PLEDIT]) {
+            snprintf(text, sizeof text, "%s:%s", minutes, seconds);
+            gfx_utext(c, &font_small, RIGHT_X + 66, y, text, skin->pl_normal);
+        } else {
+            /* A classic skin has the colon painted: the digits go around it. */
+            int minutes_w = gfx_utext_width(c->scale, &font_small, minutes);
+
+            gfx_utext(c, &font_small, RIGHT_X + 83 - minutes_w, y, minutes, skin->pl_normal);
+            gfx_utext(c, &font_small, RIGHT_X + 86, y, seconds, skin->pl_normal);
+        }
     }
 }
 

@@ -4,8 +4,7 @@
 The fonts are the public-domain "misc-fixed" Unicode fonts maintained by
 Markus Kuhn: https://www.cl.cam.ac.uk/~mgk25/ucs-fonts.html
 
-    tools/genfont.py 5x7=5x7.bdf 6x10=6x10.bdf 7x13=7x13.bdf:6x10.bdf 9x15=9x15.bdf:6x10.bdf \\
-        > src/font_data.c
+    tools/genfont.py 5x7=5x7.bdf 6x10=6x10.bdf 7x13=7x13.bdf:6x10.bdf > src/font_data.c
 
 "name=font.bdf:limit.bdf" keeps only the characters that limit.bdf also has,
 which stops the larger fonts from dragging in scripts the small ones lack.

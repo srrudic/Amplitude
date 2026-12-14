@@ -45,10 +45,21 @@ typedef struct {
     const unsigned char *rows;
 } GfxFont;
 
-extern const GfxFont font_5x7, font_6x10, font_7x13, font_9x15, font_10x20;
+extern const GfxFont font_5x7, font_6x10, font_7x13;
+
+/* A TrueType font for all larger text (see outline_data.c), every character
+ * equally wide. The measures are in the font's units. */
+typedef struct {
+    const unsigned char *data;
+    int ascent, descent;        /* above and below the baseline */
+    int cap_height;
+    int advance;                /* width of a character */
+} OutlineFont;
+
+extern const OutlineFont font_outline;
 
 /* The two text sizes of the layout, named by their size at 100%. At other
- * magnifications gfx_utext() substitutes whichever font fits best. */
+ * magnifications gfx_utext() draws with whatever fits the height. */
 #define font_small font_5x7     /* main window title */
 #define font_list  font_6x10    /* playlist, menus */
 

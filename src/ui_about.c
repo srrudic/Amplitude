@@ -56,5 +56,5 @@ void about_draw(uint32_t *framebuffer, int scale, const Skin *skin, int focused,
     gfx_utext(c, &font_list, 16, 111, "Provided as is, without warranty.", skin->dialog.text);
     /* The address is underlined, as a link: a click opens it. */
     gfx_utext(c, &font_list, LINK_X, LINK_Y, ABOUT_URL, skin->dialog.link);
-    gfx_hline(c, LINK_X, LINK_Y + 10, LINK_W, skin->dialog.link);
+    gfx_hline(c, LINK_X, LINK_Y + 10, gfx_utext_width(scale, &font_list, ABOUT_URL), skin->dialog.link);
 }

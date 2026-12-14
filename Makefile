@@ -19,13 +19,14 @@
 #                   (fetches rpmbuild first if not installed)
 #   make test       unit tests, built with sanitizers (plays a few seconds, muted)
 #   make test-gui   drives a real player window; needs a running X display
-#   make fonts      regenerate src/font_data.c from third_party/fonts
+#   make fonts      regenerate src/font_data.c and src/outline_data.c from third_party/fonts
 #   make website    regenerate the images in website/img
 #   make clean
 #
 # Third-party decoder sources live in third_party/ (see third_party/fetch.sh).
-# Generated files (src/font_data.c, src/icon_data.c, the icons) are kept in
-# the tree; tools/genfont.py and tools/genlogo.py recreate them.
+# Generated files (src/font_data.c, src/outline_data.c, src/icon_data.c, the icons)
+# are kept in the tree; tools/genfont.py, tools/genoutline.py and
+# tools/genlogo.py recreate them.
 
 VERSION        := 0.2.15
 # The date of the newest packaging/changelog entry, as YYYY-MM-DD: read from
@@ -35,7 +36,7 @@ RELEASE_DATE   := $(shell sed -n '/^ -- /{s/.*, *\([0-9]*\) \([A-Z][a-z][a-z]\) 
                            if (m) printf "%s-%02d-%02d", $$1, (m + 2) / 3, $$3 }')
 DEB_MAINTAINER ?= Srđan Rudić <blaster7th@gmail.com>
 
-COMMON_SRC := main.c config.c tags.c presets.c theme.c playlist.c ui.c ui_eq.c ui_playlist.c ui_jump.c ui_about.c ui_info.c ui_url.c ui_dialog.c ui_menu.c gfx.c font_data.c audio.c stream.c cd.c cdnames.c \
+COMMON_SRC := main.c config.c tags.c presets.c theme.c playlist.c ui.c ui_eq.c ui_playlist.c ui_jump.c ui_about.c ui_info.c ui_url.c ui_dialog.c ui_menu.c gfx.c font_data.c outline_data.c audio.c stream.c cd.c cdnames.c \
               skin.c skin_default.c zip.c \
               codec.c codec_vorbis.c codec_opus.c codec_aac.c codec_alac.c codec_mod.c codec_cd.c
 HEADERS    := $(wildcard src/*.h)
@@ -52,7 +53,7 @@ include $(TP)/opus/celt_sources.mk $(TP)/opus/silk_sources.mk $(TP)/opus/opus_so
 OPUS_SRC := $(CELT_SOURCES) $(SILK_SOURCES) $(SILK_SOURCES_FLOAT) \
             $(filter-out %_encoder.c,$(OPUS_SOURCES))
 ALAC_SRC := alac/ag_dec.c alac/dp_dec.c alac/ALACBitUtilities.c
-TP_SRC := stb_vorbis.c minimp4.c ogg/src/bitwise.c ogg/src/framing.c \
+TP_SRC := stb_vorbis.c stb_truetype.c minimp4.c ogg/src/bitwise.c ogg/src/framing.c \
           $(addprefix opus/,$(OPUS_SRC)) \
           opusfile/src/info.c opusfile/src/internal.c opusfile/src/opusfile.c \
           $(patsubst $(TP)/%,%,$(wildcard $(TP)/libxmp-lite/src/*.c $(TP)/libxmp-lite/src/loaders/*.c)) \
@@ -394,13 +395,14 @@ FONT_DIR := third_party/fonts
 
 fonts:
 	tools/genfont.py 5x7=$(FONT_DIR)/5x7.bdf 6x10=$(FONT_DIR)/6x10.bdf \
-	    7x13=$(FONT_DIR)/7x13.bdf:$(FONT_DIR)/6x10.bdf 9x15=$(FONT_DIR)/9x15.bdf:$(FONT_DIR)/6x10.bdf \
-	    10x20=$(FONT_DIR)/10x20.bdf:$(FONT_DIR)/6x10.bdf > src/font_data.c
+	    7x13=$(FONT_DIR)/7x13.bdf:$(FONT_DIR)/6x10.bdf > src/font_data.c
+	tools/genoutline.py $(FONT_DIR)/DejaVuSansMono.ttf $(FONT_DIR)/6x10.bdf > src/outline_data.c
 
 # The images in website/img: screenshots rendered by the player's own drawing
 # code (no display needed), plus the background, link preview and logo copies.
 WEBSHOT_SRC := tools/webshots.c tests/stubs.c src/cd.c src/cd_linux.c $(addprefix src/,ui.c ui_eq.c ui_playlist.c ui_jump.c ui_dialog.c \
-    ui_menu.c playlist.c tags.c theme.c gfx.c font_data.c skin.c skin_default.c zip.c)
+    ui_menu.c playlist.c tags.c theme.c gfx.c font_data.c outline_data.c skin.c skin_default.c zip.c) \
+    third_party/stb_truetype.c
 
 website: $(WEBSHOT_SRC)
 	@mkdir -p build/website

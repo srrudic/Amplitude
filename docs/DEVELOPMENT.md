@@ -70,7 +70,7 @@ system, Windows 95 to 11 and the Linux distributions, follows
     make rpm        # build/amplitude-<version>-1.<arch>.rpm
     make test       # unit tests (section 10)
     make test-gui   # end-to-end test of the real player; needs an X display
-    make fonts      # regenerate src/font_data.c
+    make fonts      # regenerate src/font_data.c and src/outline_data.c
     make clean
 
 The Linux build needs only `gcc` and `make`. Nothing is downloaded at build
@@ -131,6 +131,7 @@ tree.
 |---|---|---|
 | miniaudio | 0.11.22 | audio output; WAV, AIFF, FLAC, MP3 and MP2 decoding |
 | stb_vorbis | (miniaudio's copy) | Ogg Vorbis |
+| stb_truetype | 1.28 | drawing larger text |
 | libogg, libopus, opusfile | 1.3.5, 1.5.2, 0.12 | Opus |
 | libfaad2 | 2.11.1 | AAC |
 | minimp4 | pinned commit | MP4 container |
@@ -161,6 +162,7 @@ for the two symbols the library still references.
 | File | Generator | Input |
 |---|---|---|
 | `src/font_data.c` | `tools/genfont.py` (`make fonts`) | the public-domain misc-fixed BDF fonts in `third_party/fonts/` |
+| `src/outline_data.c` | `tools/genoutline.py` (`make fonts`) | DejaVu Sans Mono, in the same folder |
 | `src/icon_data.c`, `assets/`, `packaging/amplitude.ico` | `tools/genlogo.py` | numbers at the top of the script |
 
 ## 4. Architecture
@@ -223,6 +225,7 @@ Rules that keep this manageable:
     src/audio.c           playback engine (miniaudio) and equaliser DSP
     src/gfx.c             resolution-independent drawing and text rendering
     src/font_data.c       generated Unicode bitmap fonts (public domain)
+    src/outline_data.c    generated outline font, for larger text
     src/skin.c            .wsz skin loading (BMP decoding, viscolor.txt)
     src/skin_default.c    built-in skin, as drawing code
     src/zip.c             ZIP reader and inflate
@@ -285,20 +288,31 @@ logical coordinates and maps them itself:
 There are two text functions.
 
 - `gfx_utext` draws UTF-8 titles. The caller names a design font
-  (`font_small` = 5x7, `font_list` = 6x10); the function picks, from four
-  embedded sizes (5x7, 6x10, 7x13, 9x15, 10x20), the one that best fits the
-  scaled height. A font at its own size is preferred, as long as it reaches
-  just over two thirds of the height wanted; only beyond that (from roughly
-  300%) is a smaller font magnified by a whole factor, which looks blocky.
-  Text is therefore always made of whole pixels. `gfx_utext_width` returns the logical width for a given scale.
-- `gfx_text` draws the chunky uppercase label font of the built-in skin. It
-  is used as drawn at 100% only; at any other scale one of the embedded
-  fonts stands in, matched on capital height and set in the same 6-pixel
-  cells.
+  (`font_small` = 5x7, `font_list` = 6x10), which sets the height.
+- `gfx_text` draws the labels of the built-in skin: at 100% in a chunky
+  uppercase font of its own, at any other scale in a regular font matched
+  on capital height and set in the same 6-pixel cells.
 
-A character without a glyph falls back to its unaccented letter
-(`gfx_unaccent`), then to a placeholder. The fonts cover Latin, Greek and
-Cyrillic; there is no CJK, Arabic or right-to-left support.
+Both draw with one of two kinds of font:
+
+- **Pixel fonts** (5x7, 6x10, 7x13; `font_data.c`) for text less than
+  `OUTLINE_MIN` (14) real pixels high, which smooth edges would only blur.
+  `pick_font()` takes the one that fits best. Lists and menus use them up to
+  about 140%.
+- **The outline font** for the rest: DejaVu Sans Mono, drawn by
+  `stb_truetype` at exactly the height wanted. `outline_size()` rounds the
+  height of capitals and the width of a character to whole pixels, so that
+  horizontal edges are sharp and letters evenly spaced. Making a letter
+  from its outline is slow, so the last 512 or so are remembered
+  (`outline_glyph()`).
+
+`outline_data.c` is the font cut down to the characters of the 6x10 font
+and without its hinting instructions: 73 KB instead of 340. It lacks some
+that the pixel fonts have (Hebrew, runes, braille), and those are then drawn
+from a pixel font. A character no font has falls back to its unaccented
+letter (`gfx_unaccent`), then to a placeholder. The fonts cover Latin, Greek
+and Cyrillic; there is no CJK, Arabic or right-to-left support.
+`gfx_utext_width` returns the logical width for a given scale.
 
 ### Skins
 
@@ -847,56 +861,6 @@ Known limitations:
 Before a public release:
 
 - Check the name "Amplitude" for trademark conflicts.
-
-### Planned: a scalable font
-
-Planned for the release candidate, before 1.0.0. The details are still open.
-
-**The problem.** There are only five bitmap fonts, so neighbouring sizes
-share one: in the playlist and menus, 150% and 175% both use 9x15, and 200%
-and 250% both use 10x20. Double size (Ctrl+D) therefore does not always
-double the text (125% to 250% goes from 13 to 20 pixels), and 350% (175%
-doubled) uses 5x7 enlarged five times, which is very blocky. The misc-fixed
-family cannot fill the gaps: the letters of its 9x18 are no taller than
-those of 9x15, and it has nothing above 10x20.
-
-**The idea.** Draw text from DejaVu Sans Mono with `stb_truetype` (public
-domain, one header), at the exact height for each scale. All its letters
-have the same width, as in the current fonts, so the layouts should need the
-least change.
-
-**Program size** (measured on 13 December 2026, Linux program 1,158 KB):
-
-| Part | Size |
-|---|---|
-| `stb_truetype`, compiled with `-Os` | +20 KB |
-| DejaVu Sans Mono, complete file (3,322 characters) | +335 KB |
-| the five bitmap fonts, if removed | -174 KB |
-| total | +181 KB |
-
-Cut down to the 1,600 or so characters of the current fonts, the font file
-should be about half as big (an estimate, not measured), which leaves the
-program about as big as it is now.
-
-**To settle first:**
-
-- Whether the pixel fonts stay for 100%, where smooth edges blur small text
-  the most.
-- A cache of drawn letters, for speed on Windows 95-era machines.
-- Blending: `draw_glyph` in `gfx.c` only sets whole pixels, and smooth edges
-  have to be mixed with the background.
-- `gfx_utext_width`, `gfx_utext_real_width` and `gfx_text` (the labels of
-  the built-in skin) all rely on `pick_font`, so they change with it.
-- That DejaVu Sans Mono has every character the current fonts have, and
-  what its licence asks for (its text has to be included).
-- Text changes in every window at every size, so all of it has to be
-  checked by hand again.
-
-**The alternative tried:** the bitmap font Terminus at 10x18, 12x24, 14x28
-and 16x32, added to the current fonts. It gives sharp text at 175%, 250%,
-300% and 350% without new drawing code, but adds about 240 KB, has thin
-strokes at 175% and 250%, draws some Cyrillic letters in another shape, and
-has only 1,156 of the characters in 6x10.
 
 ## 13. Recipes
 

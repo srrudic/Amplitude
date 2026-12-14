@@ -3,6 +3,8 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "../third_party/stb_truetype.h"
+
 /* 5x7 font covering ASCII 32..95. One byte per row, bit 4 = leftmost pixel. */
 static const unsigned char font[64][GFX_FONT_H] = {
     ['!' - 32] = { 0x04, 0x04, 0x04, 0x04, 0x04, 0x00, 0x04 },
@@ -147,7 +149,14 @@ void gfx_real_rect(const Canvas *c, int x, int y, int w, int h, int *x0, int *y0
 
 /* --- Shapes ----------------------------------------------------------------- */
 
-static uint32_t mix(uint32_t a, uint32_t b, unsigned w);
+/* Blends two pixels; w is the weight of b out of 256. */
+static uint32_t mix(uint32_t a, uint32_t b, unsigned w)
+{
+    uint32_t rb = ((a & 0xFF00FF) * (256 - w) + (b & 0xFF00FF) * w) >> 8 & 0xFF00FF;
+    uint32_t g = ((a & 0x00FF00) * (256 - w) + (b & 0x00FF00) * w) >> 8 & 0x00FF00;
+
+    return rb | g;
+}
 
 /* Fills a rectangle given in real pixels (x1/y1 exclusive). */
 static void fill(Canvas *c, int x0, int y0, int x1, int y1, uint32_t color)
@@ -407,13 +416,27 @@ unsigned long gfx_unaccent(unsigned long cp)
 
 /* Draws one glyph with its cell's top left corner at a real pixel position,
  * each font pixel becoming a k*k block. */
+static void draw_bits(Canvas *c, const GfxFont *font, int k, int x, int y, const unsigned char *glyph, uint32_t color)
+{
+    int row_bytes = (font->w + 7) / 8, row, col;
+
+    for (row = 0; row < font->h; row++)
+        for (col = 0; col < font->w; col++)
+            if (glyph[row * row_bytes + col / 8] & (0x80 >> col % 8))
+                fill(c, x + col * k, y + row * k, x + (col + 1) * k, y + (row + 1) * k, color);
+}
+
+static int in_sight(const Canvas *c, int x, int y, int w, int h)
+{
+    return x < c->clip_x1 && x + w > c->clip_x0 && y < c->clip_y1 && y + h > c->clip_y0;
+}
+
 static void draw_glyph(Canvas *c, const GfxFont *font, int k, int x, int y, unsigned long cp, uint32_t color)
 {
     const unsigned char *glyph;
-    int row_bytes = (font->w + 7) / 8, row, col;
 
-    if (x >= c->clip_x1 || x + font->w * k <= c->clip_x0 || y >= c->clip_y1 || y + font->h * k <= c->clip_y0)
-        return;     /* out of sight: most of a long scrolling title is */
+    if (!in_sight(c, x, y, font->w * k, font->h * k))
+        return;     /* most of a long scrolling title is */
     glyph = find_glyph(font, cp);
     if (!glyph)
         glyph = find_glyph(font, gfx_unaccent(cp));
@@ -421,17 +444,15 @@ static void draw_glyph(Canvas *c, const GfxFont *font, int k, int x, int y, unsi
         glyph = find_glyph(font, 0xFFFD);   /* replacement character */
     if (!glyph)
         glyph = find_glyph(font, '?');
-    for (row = 0; glyph && row < font->h; row++)
-        for (col = 0; col < font->w; col++)
-            if (glyph[row * row_bytes + col / 8] & (0x80 >> col % 8))
-                fill(c, x + col * k, y + row * k, x + (col + 1) * k, y + (row + 1) * k, color);
+    if (glyph)
+        draw_bits(c, font, k, x, y, glyph, color);
 }
 
-static const GfxFont *const fonts[] = { &font_5x7, &font_6x10, &font_7x13, &font_9x15, &font_10x20 };
+static const GfxFont *const fonts[] = { &font_5x7, &font_6x10, &font_7x13 };
 
 /* Picks the font for text that should be `target` real pixels high (cell
  * height, or capital height with `by_caps`), optionally limited to `max_w`
- * pixels per character. Text is always made of whole pixels:
+ * pixels per character. These fonts are made of whole pixels:
  *
  * - A font used at its own size is preferred, since that is as sharp as a
  *   bitmap font gets, as long as it reaches most of the height wanted.
@@ -470,29 +491,147 @@ static const GfxFont *pick_font(int target, int by_caps, int max_w, int *multipl
     return best;
 }
 
+/* --- The outline font --------------------------------------------------------
+ * Text at least OUTLINE_MIN real pixels high is drawn from font_outline at
+ * exactly the size wanted, with smooth edges. Anything smaller would only
+ * be blurred by them, so it keeps to the pixel fonts. */
+
+#define OUTLINE_MIN 14
+
+/* Glyphs already drawn, each in the place its character and size lead to,
+ * where the next one to come there replaces it: making one from its outline
+ * is far too slow to repeat for every letter of every frame. */
+#define GLYPHS 512
+
+typedef struct {
+    unsigned long cp;           /* 0: nothing here yet */
+    int cap, advance;           /* the size, in real pixels */
+    int missing;                /* the font has no such character */
+    int x, y, w, h;             /* the picture's place, from the pen's on the baseline */
+    unsigned char *coverage;    /* 0..255; NULL if there is nothing to see */
+} OutlineGlyph;
+
+static const OutlineGlyph *outline_glyph(unsigned long cp, int cap, int advance)
+{
+    static OutlineGlyph glyphs[GLYPHS];
+    static stbtt_fontinfo font;
+    OutlineGlyph *g = &glyphs[(cp + (unsigned long)cap * 97 + (unsigned long)advance * 31) % GLYPHS];
+    int index;
+
+    if (g->cp == cp && g->cap == cap && g->advance == advance)
+        return g;
+    if (!font.data)
+        stbtt_InitFont(&font, font_outline.data, 0);
+    stbtt_FreeBitmap(g->coverage, NULL);
+    memset(g, 0, sizeof *g);
+    g->cp = cp;
+    g->cap = cap;
+    g->advance = advance;
+    index = stbtt_FindGlyphIndex(&font, (int)cp);
+    g->missing = index == 0;
+    if (index)
+        g->coverage = stbtt_GetGlyphBitmap(&font, (float)advance / (float)font_outline.advance,
+                                           (float)cap / (float)font_outline.cap_height, index, &g->w, &g->h, &g->x, &g->y);
+    return g;
+}
+
+/* Draws one character with its left edge at x and standing on `baseline`,
+ * capitals being `cap` high. */
+static void draw_outline(Canvas *c, int cap, int advance, int x, int baseline, unsigned long cp, uint32_t color)
+{
+    const OutlineGlyph *g;
+    int row, col;
+
+    if (!in_sight(c, x - advance, baseline - 2 * cap, 3 * advance, 3 * cap))
+        return;     /* with room for what sticks out of its cell */
+    g = outline_glyph(cp, cap, advance);
+    if (g->missing) {
+        /* The pixel fonts have a few more characters. */
+        int k;
+        const GfxFont *font = pick_font(cap, 1, advance, &k);
+        const unsigned char *bits = find_glyph(font, cp);
+
+        if (bits) {
+            draw_bits(c, font, k, x + (advance - font->w * k) / 2, baseline - font->ascent * k, bits, color);
+            return;
+        }
+        g = outline_glyph(gfx_unaccent(cp), cap, advance);
+        if (g->missing)
+            g = outline_glyph(0xFFFD, cap, advance);
+    }
+    for (row = 0; g->coverage && row < g->h; row++) {
+        int real_y = baseline + g->y + row;
+
+        if (real_y < c->clip_y0 || real_y >= c->clip_y1)
+            continue;
+        for (col = 0; col < g->w; col++) {
+            int real_x = x + g->x + col;
+            unsigned covered = g->coverage[row * g->w + col];
+
+            if (covered && real_x >= c->clip_x0 && real_x < c->clip_x1) {
+                uint32_t *px = &c->px[real_y * c->w + real_x];
+
+                *px = mix(*px, color, covered + covered / 255);
+            }
+        }
+    }
+}
+
+static int rounded(int a, int b, int divisor)
+{
+    return (a * b + divisor / 2) / divisor;
+}
+
+/* The size at which a whole line of the outline font, accents and
+ * descenders included, is `height` real pixels high. The height of capitals
+ * and the width of a character are whole pixels, so that horizontal edges
+ * are sharp and letters evenly spaced. */
+static void outline_size(int height, int *cap, int *advance, int *baseline)
+{
+    int line = font_outline.ascent + font_outline.descent;
+
+    *cap = rounded(height, font_outline.cap_height, line);
+    *advance = rounded(height, font_outline.advance, line);
+    *baseline = rounded(height, font_outline.ascent, line);
+}
+
 void gfx_utext(Canvas *c, const GfxFont *font, int x, int y, const char *text, uint32_t color)
 {
-    int target = GFX_SCALED(font->h, c->scale), k;
-    const GfxFont *actual = pick_font(target, 0, 0, &k);
-    int rx = real(c, c->ox + x) + c->shift_x;
-    int ry = real(c, c->oy + y) + (target - actual->h * k) / 2;    /* centred in the logical row */
+    int target = GFX_SCALED(font->h, c->scale);
+    int rx = real(c, c->ox + x) + c->shift_x, ry = real(c, c->oy + y);
 
-    while (*text) {
-        draw_glyph(c, actual, k, rx, ry, utf8_next(&text), color);
-        rx += actual->w * k;
+    if (target >= OUTLINE_MIN) {
+        int cap, advance, baseline;
+
+        outline_size(target, &cap, &advance, &baseline);
+        for (; *text; rx += advance)
+            draw_outline(c, cap, advance, rx, ry + baseline, utf8_next(&text), color);
+    } else {
+        int k;
+        const GfxFont *actual = pick_font(target, 0, 0, &k);
+
+        ry += (target - actual->h * k) / 2;     /* centred in the logical row */
+        for (; *text; rx += actual->w * k)
+            draw_glyph(c, actual, k, rx, ry, utf8_next(&text), color);
     }
 }
 
 int gfx_utext_real_width(int scale, const GfxFont *font, const char *text)
 {
-    int k, count = 0;
-    const GfxFont *actual = pick_font(GFX_SCALED(font->h, scale), 0, 0, &k);
+    int target = GFX_SCALED(font->h, scale), k, advance, unused, count = 0;
 
+    if (target >= OUTLINE_MIN) {
+        outline_size(target, &unused, &advance, &unused);
+    } else {
+        const GfxFont *actual = pick_font(target, 0, 0, &k);
+
+        advance = actual->w * k;
+    }
     while (*text) {
         utf8_next(&text);
         count++;
     }
-    return count * actual->w * k;
+    return count * advance;
 }
 
 int gfx_utext_width(int scale, const GfxFont *font, const char *text)
@@ -502,27 +641,29 @@ int gfx_utext_width(int scale, const GfxFont *font, const char *text)
 
 void gfx_text(Canvas *c, int x, int y, const char *text, uint32_t color)
 {
-    int k = 0, i;
-    const GfxFont *substitute = NULL;
-
     /* The chunky label font is used at 100% only. Magnified, its pixels
      * would show as blocks, so a regular font with capitals of about the
      * same height stands in, set in the same 6-pixel-wide cells so layouts
-     * still fit. */
-    if (c->scale != 100)
-        substitute = pick_font(GFX_SCALED(GFX_FONT_H, c->scale), 1, GFX_SCALED(GFX_FONT_ADVANCE, c->scale), &k);
+     * still fit: the outline font where titles and lists have it too. */
+    int cap = GFX_SCALED(GFX_FONT_H, c->scale), cell_w = GFX_SCALED(GFX_FONT_ADVANCE, c->scale), k = 0, i;
+    int outline = GFX_SCALED(font_list.h, c->scale) >= OUTLINE_MIN;
+    int advance = rounded(cap, font_outline.advance, font_outline.cap_height);
+    const GfxFont *substitute = c->scale != 100 && !outline ? pick_font(cap, 1, cell_w, &k) : NULL;
 
     for (i = 0; text[i]; i++) {
         int ch = (unsigned char)text[i], lx = x + i * GFX_FONT_ADVANCE, row, col;
 
         if (ch >= 'a' && ch <= 'z')
             ch -= 'a' - 'A';
-        if (substitute) {
+        if (outline || substitute) {
             int cell_x0 = real(c, c->ox + lx), cell_x1 = real(c, c->ox + lx + GFX_FONT_ADVANCE);
             int baseline = real(c, c->oy + y + GFX_FONT_H);
 
-            draw_glyph(c, substitute, k, cell_x0 + (cell_x1 - cell_x0 - substitute->w * k) / 2,
-                       baseline - substitute->ascent * k, (unsigned long)ch, color);
+            if (outline)
+                draw_outline(c, cap, advance, cell_x0 + (cell_x1 - cell_x0 - advance) / 2, baseline, (unsigned long)ch, color);
+            else
+                draw_glyph(c, substitute, k, cell_x0 + (cell_x1 - cell_x0 - substitute->w * k) / 2,
+                           baseline - substitute->ascent * k, (unsigned long)ch, color);
             continue;
         }
         if (ch < 32 || ch > 95)
@@ -540,15 +681,6 @@ int gfx_text_width(const char *text)
 }
 
 /* --- Bitmaps ---------------------------------------------------------------- */
-
-/* Blends two pixels; w is the weight of b out of 256. */
-static uint32_t mix(uint32_t a, uint32_t b, unsigned w)
-{
-    uint32_t rb = ((a & 0xFF00FF) * (256 - w) + (b & 0xFF00FF) * w) >> 8 & 0xFF00FF;
-    uint32_t g = ((a & 0x00FF00) * (256 - w) + (b & 0x00FF00) * w) >> 8 & 0x00FF00;
-
-    return rb | g;
-}
 
 /* For output pixel i of `dst` covering a `src`-pixel-long strip: the source
  * pixel it starts in, and how much of it (out of 256) lies in the next one. */
