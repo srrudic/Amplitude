@@ -246,7 +246,7 @@ static void shot_jump(int scale)
     free(px);
 
     px = malloc(sizeof(uint32_t) * mw * mh);
-    menu_draw(px, menu_w, menu_h, scale, items, count, 20);
+    menu_draw(px, menu_w, menu_h, scale, &skin, items, count, 20);
     image_paste(&img, px, mw, mh, jw + gap, 0);
     free(px);
     image_save(&img, "details");

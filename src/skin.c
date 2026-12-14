@@ -713,7 +713,7 @@ int skin_load(Skin *skin, const char *path)
     ZipArchive zip;
     unsigned char *text;
     size_t size;
-    int i, loaded = 0, have_volume = 0, have_balance = 0;
+    int i, loaded = 0, have_volume = 0, have_balance = 0, has_list_colors = 0;
 
     if (!zip_open(&zip, path))
         return 0;
@@ -763,13 +763,22 @@ int skin_load(Skin *skin, const char *path)
         parse_pledit_color((const char *)text, "normalbg", &skin->pl_background);
         parse_pledit_color((const char *)text, "selectedbg", &skin->pl_selected);
         free(text);
+        has_list_colors = 1;
         /* The lists of the small windows match, if the skin says no more. */
         skin->dialog.item_body = skin->pl_background;
         skin->dialog.item_text = skin->dialog.selected_text = skin->dialog.cursor = skin->pl_normal;
         skin->dialog.selected_body = skin->pl_selected;
     }
-    if (!skin->builtin[SKIN_GENEX])
+    if (!skin->builtin[SKIN_GENEX]) {
         read_dialog_colors(&skin->dialog, &skin->sheet[SKIN_GENEX]);
+        has_list_colors = 1;
+    }
+    if (has_list_colors) {       /* the menus look like the lists */
+        skin->dialog.menu_body = skin->dialog.item_body;
+        skin->dialog.menu_text = skin->dialog.item_text;
+        skin->dialog.menu_selected_body = skin->dialog.selected_body;
+        skin->dialog.menu_selected_text = skin->dialog.selected_text;
+    }
     zip_close(&zip);
     return loaded;
 }

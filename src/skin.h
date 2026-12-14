@@ -45,12 +45,13 @@ typedef struct {
     int *points;        /* x, y of every corner, polygon after polygon, in the window's own pixels */
 } SkinRegion;
 
-/* The colours of the small windows (jump to file and the like). */
+/* The colours of the small windows (jump to file and the like) and the menus. */
 typedef struct {
     uint32_t body, text, label;         /* the window, its text, the names in front of values */
     uint32_t link;
     uint32_t item_body, item_text;      /* lists and text boxes */
     uint32_t selected_body, selected_text;
+    uint32_t menu_body, menu_text, menu_selected_body, menu_selected_text;
     uint32_t cursor;
     uint32_t button_text;
     uint32_t dark, light;               /* sunken edges and dividing lines */

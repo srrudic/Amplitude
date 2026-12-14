@@ -892,6 +892,9 @@ void skin_init_default(Skin *skin)
     skin->dialog.link = COL_TEXT_ON;
     skin->dialog.item_body = COL_LCD_BG;
     skin->dialog.selected_body = theme_get()->highlight;
+    skin->dialog.menu_body = COL_BODY;
+    skin->dialog.menu_text = skin->dialog.menu_selected_text = COL_TEXT;
+    skin->dialog.menu_selected_body = theme_get()->highlight;
     skin->dialog.dark = COL_DARK;
     skin->dialog.light = COL_LIGHT;
 }

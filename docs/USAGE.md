@@ -336,8 +336,8 @@ blue (the default), green, amber, yellow, red, pink, violet and white.
 
 Any other colour can be set by editing `color=#RRGGBB` in `amplitude.ini`
 while the player is closed. Classic skins keep their own artwork; the colour
-then only affects the menu, the jump-to-file window and titles drawn with
-the built-in font. The application icon does not change.
+then only affects the parts a skin does not provide. The application icon does
+not change.
 
 ## Titles
 
@@ -368,7 +368,8 @@ gone. Skins can also be put into that folder by hand; to take one out of
 the menu, delete its file there.
 Jump to file, open location, save preset, file info and About use the skin
 too, if it has the pictures for such windows (`gen.bmp` and
-`genex.bmp`); many older skins do not.
+`genex.bmp`); many older skins do not. The menus take the colours of the
+skin's lists.
 Parts a skin does not provide fall back to the built-in look. A skin
 that shapes its windows (rounded or cut-away corners, in its
 `region.txt`) gets those shapes for the main window and the equaliser,

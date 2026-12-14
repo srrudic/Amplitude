@@ -308,7 +308,7 @@ static void render_all(const Skin *skin, int scale, const char *prefix)
     CHECK_INT(menu_item_at(items, 4, menu_w, 10, 25), 2);
     CHECK_INT(menu_item_at(items, 4, menu_w, -1, 5), -1);
     px = make_buffer(menu_w, menu_h, scale);
-    menu_draw(px, menu_w, menu_h, scale, items, 4, 2);
+    menu_draw(px, menu_w, menu_h, scale, skin, items, 4, 2);
     snprintf(name, sizeof name, "%s-menu", prefix);
     finish(px, menu_w, menu_h, scale, name);
 }

@@ -4003,7 +4003,7 @@ static void render(void)
         static int shown_hover;
 
         if (menu_redraw || menu_hover != shown_hover) {
-            menu_draw(menu_fb, menu_w, menu_h, scale, menu_items, menu_count, menu_hover);
+            menu_draw(menu_fb, menu_w, menu_h, scale, &skin, menu_items, menu_count, menu_hover);
             plat_window_present(menu_win, menu_fb);
             shown_hover = menu_hover;
             menu_redraw = 0;

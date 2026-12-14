@@ -308,6 +308,8 @@ static void test_skin_load(void)
      * built-in ones, with the playlist's colours in the lists. */
     CHECK(skin.builtin[SKIN_GEN] && skin.builtin[SKIN_GENEX]);
     CHECK(skin.dialog.item_body == 0x102030 && skin.dialog.item_text == 0x00FF00);
+    CHECK(skin.dialog.menu_body == 0x102030 && skin.dialog.menu_text == 0x00FF00);
+    CHECK(skin.dialog.menu_selected_body == 0x0000C6 && skin.dialog.menu_selected_text == 0x00FF00);
     CHECK(skin.dialog.body == skin.dialog.scroll_track && skin.dialog.body != 0x102030);
     skin_free(&skin);
 
@@ -322,6 +324,7 @@ static void test_skin_load(void)
     check_sheet(&skin, SKIN_GEN, 194, 109);
     check_sheet(&skin, SKIN_GENEX, 130, 75);
     CHECK(skin.dialog.item_body == pattern(48, 0) && skin.dialog.item_text == pattern(50, 0));
+    CHECK(skin.dialog.menu_body == pattern(48, 0) && skin.dialog.menu_text == pattern(50, 0));
     CHECK(skin.dialog.body == pattern(52, 0) && skin.dialog.text == pattern(56, 0));
     skin_free(&skin);
 

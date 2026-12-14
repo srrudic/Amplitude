@@ -350,7 +350,7 @@ the related shades from it (dim, peak, display background, grid,
 highlight, and the "on" label colour). The `COL_*` macros for those read
 the current theme at draw time, so a change shows at once; `set_color` in
 `main.c` also rebuilds the skin, because the skin struct caches a few
-colours. The menus use the same theme.
+colours.
 
 Loading a `.wsz` (`skin.c`) uses our own ZIP reader and inflate (`zip.c`)
 and BMP decoder (1/4/8/16/24/32-bit, RLE4/RLE8). It also reads
@@ -362,8 +362,8 @@ tolerate truncated files.
 
 Each window has a draw function taking a framebuffer, the scale, the skin
 and a model struct, and a hit function returning a `UI_*` element id
-(`ui.h`). Ids are unique across windows. The popup menus use the built-in
-look and ignore the skin.
+(`ui.h`). Ids are unique across windows. The popup menus are our own
+plain lists, in the colours of the skin's lists (`Skin.dialog`).
 
 **The small windows** (jump to file, open location and save preset, About,
 file info) share their frame, title bar, buttons and text box

@@ -1,3 +1,9 @@
+amplitude (0.2.17) unstable; urgency=medium
+
+  * With a classic skin, the menus take the colours of the skin's lists.
+
+ -- Srđan Rudić <blaster7th@gmail.com>  Mon, 14 Dec 2026 13:25:21 +0100
+
 amplitude (0.2.16) unstable; urgency=medium
 
   * Text is drawn with a scalable font, DejaVu Sans Mono Bold, with smooth

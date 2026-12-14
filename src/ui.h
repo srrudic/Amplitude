@@ -346,7 +346,8 @@ typedef struct {
 
 /* Size in unscaled pixels; text widths depend on the magnification. */
 void menu_measure(const MenuItem *items, int count, int scale, int *w, int *h);
-void menu_draw(uint32_t *framebuffer, int w, int h, int scale, const MenuItem *items, int count, int hover);
+void menu_draw(uint32_t *framebuffer, int w, int h, int scale, const Skin *skin, const MenuItem *items, int count,
+               int hover);
 /* Index of the item under a point, or -1. */
 int  menu_item_at(const MenuItem *items, int count, int w, int x, int y);
 
