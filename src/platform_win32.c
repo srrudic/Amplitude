@@ -916,14 +916,19 @@ void plat_set_dialog_tick(void (*tick)(void), int every_ms)
     dialog_tick_ms = every_ms;
 }
 
+/* The last choice in the folder dialog, where the next one starts. The file
+ * dialog needs none: Windows remembers its folder. */
+static char dialog_dir[1024];
+
 void plat_set_dialog_dir(const char *dir)
 {
-    (void)dir;
+    if (strlen(dir) < sizeof dialog_dir)
+        strcpy(dialog_dir, dir);
 }
 
 const char *plat_dialog_dir(void)
 {
-    return "";
+    return dialog_dir;
 }
 
 static VOID CALLBACK on_dialog_timer(HWND hwnd, UINT msg, UINT_PTR id, DWORD time)
@@ -1164,6 +1169,28 @@ int plat_save_file_dialog(char *out, size_t out_size, int kind)
     return out[0] != '\0';
 }
 
+/* Selects the last choice when the folder dialog opens. One that is gone
+ * leaves the dialog at the top. */
+static int CALLBACK on_browse(HWND hwnd, UINT msg, LPARAM param, LPARAM data)
+{
+    (void)param;
+    (void)data;
+    if (msg != BFFM_INITIALIZED || !dialog_dir[0])
+        return 0;
+    if (unicode_os()) {
+        WCHAR wide[PATH_CHARS];
+
+        utf8_to_wide(dialog_dir, wide, PATH_CHARS);
+        SendMessageA(hwnd, BFFM_SETSELECTIONW, TRUE, (LPARAM)wide);
+    } else {
+        char ansi[MAX_PATH];
+
+        utf8_to_ansi(dialog_dir, ansi, sizeof ansi);
+        SendMessageA(hwnd, BFFM_SETSELECTIONA, TRUE, (LPARAM)ansi);
+    }
+    return 0;
+}
+
 int plat_open_folder_dialog(char *out, size_t out_size)
 {
     typedef LPITEMIDLIST (WINAPI *BrowseFn)(LPBROWSEINFOW);
@@ -1187,6 +1214,7 @@ int plat_open_folder_dialog(char *out, size_t out_size)
         info.hwndOwner = dialog_owner;
         info.lpszTitle = L"Add folder";
         info.ulFlags = BIF_RETURNONLYFSDIRS;
+        info.lpfn = on_browse;
         timer = dialog_begin();
         item = browse_wide(&info);
         dialog_end(timer);
@@ -1200,6 +1228,7 @@ int plat_open_folder_dialog(char *out, size_t out_size)
         info.hwndOwner = dialog_owner;
         info.lpszTitle = "Add folder";
         info.ulFlags = BIF_RETURNONLYFSDIRS;
+        info.lpfn = on_browse;
         timer = dialog_begin();
         item = SHBrowseForFolderA(&info);
         dialog_end(timer);
@@ -1213,6 +1242,7 @@ int plat_open_folder_dialog(char *out, size_t out_size)
     if (!path[0] || strlen(path) >= out_size)
         return 0;
     strcpy(out, path);
+    plat_set_dialog_dir(path);
     return 1;
 }
 

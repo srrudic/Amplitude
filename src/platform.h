@@ -167,8 +167,8 @@ uint32_t plat_ticks_ms(void);
  * main loop is held up, so `tick` (see plat_set_dialog_tick) is called
  * every so often instead: playback goes on meanwhile. Events wait. */
 void plat_set_dialog_tick(void (*tick)(void), int every_ms);
-/* The folder the dialogs start in: that of the last choice. Windows keeps
- * it by itself, so there the first does nothing and the second gives "". */
+/* The folder the dialogs start in: that of the last choice. On Windows it
+ * is for the folder dialog only; the file dialog's is kept by Windows. */
 void plat_set_dialog_dir(const char *dir);
 const char *plat_dialog_dir(void);
 int  plat_open_files_dialog(PlatPathFn fn, void *user);

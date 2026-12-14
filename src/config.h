@@ -22,7 +22,7 @@ typedef struct {
     int double_size;            /* everything at twice the chosen size, as Winamp's "D" */
     int replaygain;             /* REPLAYGAIN_*: 0 off, 1 track, 2 album */
     char output_device[256];    /* the sound device's name as the system gives it; empty = default */
-    char dialog_dir[1024];      /* where the file dialogs start (Linux); empty = not chosen yet */
+    char dialog_dir[1024];      /* where the dialogs start (Windows: the folder one); empty = not chosen yet */
     int main_shade, eq_shade, pl_shade;     /* windowshade mode */
     int pl_w, pl_h;             /* playlist window size, unscaled pixels */
     /* Window layout, in unscaled pixels. The equaliser and playlist are

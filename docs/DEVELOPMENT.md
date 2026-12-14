@@ -644,8 +644,9 @@ four times with growing pauses (`reconnect_ms`), while the buffer plays out. The
   - X11 window positions come from `ConfigureNotify`, not from querying the
     server, because the window manager applies moves asynchronously.
   - X11 file dialogs shell out to `zenity` or `kdialog`. They start in the
-    folder of the last choice, saved as `dialog_dir`; Windows' own dialogs
-    remember theirs.
+    folder of the last choice, saved as `dialog_dir`. On Windows only the
+    folder dialog uses that; the file dialog's folder is remembered by
+    Windows itself.
 
 ## 9. Rules for the Windows build
 
