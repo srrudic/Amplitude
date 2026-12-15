@@ -774,6 +774,8 @@ static void handle_dnd(PlatWindow *win, XClientMessageEvent *msg)
         if (msg->data.l[1] & 1) {       /* more than three types: ask the source */
             list = read_property(dnd_source, xdnd_type_list, False, &count, &type, &format);
             types = (Atom *)list;
+            if (!list || type != XA_ATOM || format != 32 || !count)
+                dnd_accept = 1;
         }
         for (i = 0; types && i < count; i++)
             if (types[i] == uri_list)
