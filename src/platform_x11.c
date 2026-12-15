@@ -4,6 +4,7 @@
 
 #include "icon.h"
 #include "mpris.h"
+#include "util.h"
 
 #include <X11/Xatom.h>
 #include <X11/Xlib.h>
@@ -1658,6 +1659,109 @@ void plat_screen_rect(int sx, int sy, int *x, int *y, int *w, int *h)
     }
     if (data)
         XFree(data);
+}
+
+/* Does the window manager come from Metacity (GNOME Shell's Mutter, and
+ * Muffin, Marco and Budgie's)? Those keep every window partly on the screen
+ * however it is moved, and each one separately. */
+static int wm_confines_windows(void)
+{
+    static int known, confines;
+    static const char *const names[] = { "GNOME", "Mutter", "Metacity", "Muffin", "Marco", "Budgie" };
+    Window root = DefaultRootWindow(dpy);
+    unsigned long count = 0;
+    Atom type;
+    int format;
+    unsigned char *check, *name = NULL;
+    size_t i;
+
+    if (known)
+        return confines;
+    check = read_property(root, XInternAtom(dpy, "_NET_SUPPORTING_WM_CHECK", False), False, &count, &type, &format);
+    if (check && format == 32 && count >= 1)
+        name = read_property((Window)*(long *)check, XInternAtom(dpy, "_NET_WM_NAME", False), False,
+                             &count, &type, &format);
+    if (name) {
+        for (i = 0; i < sizeof names / sizeof names[0]; i++)
+            confines |= format == 8 && strstr((char *)name, names[i]) != NULL;
+        XFree(name);
+        known = 1;      /* else it may not have started yet: ask again */
+    }
+    if (check)
+        XFree(check);
+    return confines;
+}
+
+/* Mutter's rule (constrain_partially_onscreen() in its constraints.c): the
+ * top of a window may not leave the usable area, and a quarter of its width
+ * and height, but 10 to 75 pixels, must stay inside it on the other sides.
+ * The area is each monitor's, and each two that meet, taken as one. */
+void plat_window_fit(int w, int h, int *x, int *y)
+{
+    enum { MAX_AREAS = 16 };
+    int areas[MAX_AREAS * MAX_AREAS][4], count = 0, monitors = 0, i, j;
+    int on_w = CLAMP(w / 4, 10, 75), on_h = CLAMP(h / 4, 10, 75);
+    int off_w = w - on_w > 0 ? w - on_w : 0, off_h = h - on_h > 0 ? h - on_h : 0;
+    long best = -1;
+    int best_dx = 0, best_dy = 0;
+    XineramaScreen *screens;
+
+    if (!wm_confines_windows())
+        return;
+    screens = query_monitors(&monitors);
+    if (!screens || monitors <= 0) {
+        plat_screen_rect(0, 0, &areas[0][0], &areas[0][1], &areas[0][2], &areas[0][3]);
+        count = 1;
+    }
+    for (i = 0; screens && i < monitors && i < MAX_AREAS; i++) {
+        int *a = areas[count++];
+
+        plat_screen_rect(screens[i].x_org + screens[i].width / 2, screens[i].y_org + screens[i].height / 2,
+                         &a[0], &a[1], &a[2], &a[3]);
+    }
+    if (screens)
+        XFree(screens);
+    /* Two that touch side by side, or one above the other, as one area
+     * where they overlap. */
+    for (i = 0, monitors = count; i < monitors; i++) {
+        for (j = i + 1; j < monitors; j++) {
+            const int *a = areas[i], *b = areas[j];
+            int left = MAX(a[0], b[0]), right = MIN(a[0] + a[2], b[0] + b[2]);
+            int top = MAX(a[1], b[1]), bottom = MIN(a[1] + a[3], b[1] + b[3]);
+
+            if (right > left && (a[1] + a[3] == b[1] || b[1] + b[3] == a[1])) {
+                int *c = areas[count++];
+
+                c[0] = left;
+                c[2] = right - left;
+                c[1] = MIN(a[1], b[1]);
+                c[3] = MAX(a[1] + a[3], b[1] + b[3]) - c[1];
+            } else if (bottom > top && (a[0] + a[2] == b[0] || b[0] + b[2] == a[0])) {
+                int *c = areas[count++];
+
+                c[1] = top;
+                c[3] = bottom - top;
+                c[0] = MIN(a[0], b[0]);
+                c[2] = MAX(a[0] + a[2], b[0] + b[2]) - c[0];
+            }
+        }
+    }
+    /* Into whichever area needs the least moving. */
+    for (i = 0; i < count; i++) {
+        int left = areas[i][0] - off_w, right = areas[i][0] + areas[i][2] + off_w;
+        int top = areas[i][1], bottom = areas[i][1] + areas[i][3] + off_h;
+        int dx = *x < left ? left - *x : *x + w > right ? right - (*x + w) : 0;
+        int dy = *y < top ? top - *y : *y + h > bottom ? MAX(bottom - (*y + h), top - *y) : 0;
+        long distance = (long)dx * dx + (long)dy * dy;
+
+        if (best < 0 || distance < best) {
+            best = distance;
+            best_dx = dx;
+            best_dy = dy;
+        }
+    }
+    *x += best_dx;
+    *y += best_dy;
 }
 
 /* $XDG_CONFIG_HOME/amplitude/, falling back to ~/.config/amplitude/. But a

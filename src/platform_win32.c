@@ -1626,6 +1626,15 @@ int plat_default_scale(void)
     return percent < 100 ? 100 : percent > 400 ? 400 : percent;
 }
 
+/* Windows lets a program put its windows anywhere. */
+void plat_window_fit(int w, int h, int *x, int *y)
+{
+    (void)w;
+    (void)h;
+    (void)x;
+    (void)y;
+}
+
 void plat_screen_rect(int sx, int sy, int *x, int *y, int *w, int *h)
 {
     /* The monitor functions arrived with Windows 98; without them there is

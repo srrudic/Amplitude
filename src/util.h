@@ -7,6 +7,8 @@
 #define PI_F 3.14159265f
 #define ARRAY_LEN(a) ((int)(sizeof (a) / sizeof (a)[0]))
 #define CLAMP(v, lo, hi) ((v) < (lo) ? (lo) : (v) > (hi) ? (hi) : (v))
+#define MIN(a, b) ((a) < (b) ? (a) : (b))
+#define MAX(a, b) ((a) > (b) ? (a) : (b))
 
 /* The part of a path after the last / or \. */
 static inline const char *path_basename(const char *path)

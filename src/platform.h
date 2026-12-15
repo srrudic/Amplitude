@@ -251,6 +251,11 @@ int  plat_default_scale(void);
  * continue from one to the next and can be negative, so the area does not
  * always start at 0,0. Call after plat_init(). */
 void plat_screen_rect(int sx, int sy, int *x, int *y, int *w, int *h);
+/* Moves (*x, *y) to where the window manager would put a w*h window (real
+ * pixels) that asked to be there, for those that keep windows on the
+ * screen; elsewhere it is left alone. Windows moved together can then be
+ * kept from being stopped one by one. */
+void plat_window_fit(int w, int h, int *x, int *y);
 /* Directory for the settings files, with a trailing separator; it is
  * created if necessary. Returns 0 if there is nowhere to store them. */
 int  plat_config_dir(char *out, size_t out_size);

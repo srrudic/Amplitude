@@ -511,7 +511,7 @@ static void update_drag(const PlatEvent *ev)
     int w = to_real(win->w), h = to_real(win->h);
     int x = drag_start_x[drag_win] + ev->sx - drag_sx;
     int y = drag_start_y[drag_win] + ev->sy - drag_sy;
-    int snapped_x = 0, snapped_y = 0, i;
+    int snapped_x = 0, snapped_y = 0, i, pass;
 
     for (i = 0; i < WIN_COUNT; i++) {
         const AppWindow *other = &wins[i];
@@ -558,6 +558,27 @@ static void update_drag(const PlatEvent *ev)
         if (!moved)
             moved = snap(bottom, sy + sh, &snapped_y) - bottom;
         y += moved;
+    }
+    /* Where the window manager would stop any one of them, all stop: else
+     * the others would carry on without it. A move that one needs may push
+     * another out, so this goes round until none needs any. */
+    for (pass = 0; pass < WIN_COUNT; pass++) {
+        int dx = 0, dy = 0;
+
+        for (i = 0; i < WIN_COUNT; i++) {
+            int ix = x + drag_start_x[i] - drag_start_x[drag_win], fx = ix;
+            int iy = y + drag_start_y[i] - drag_start_y[drag_win], fy = iy;
+
+            if (!drag_group[i] || !wins[i].visible)
+                continue;
+            plat_window_fit(to_real(wins[i].w), to_real(wins[i].h), &fx, &fy);
+            dx = abs(fx - ix) > abs(dx) ? fx - ix : dx;
+            dy = abs(fy - iy) > abs(dy) ? fy - iy : dy;
+        }
+        if (!dx && !dy)
+            break;
+        x += dx;
+        y += dy;
     }
     for (i = 0; i < WIN_COUNT; i++) {
         if (!drag_group[i])
