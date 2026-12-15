@@ -1,3 +1,14 @@
+amplitude (0.2.19) unstable; urgency=medium
+
+  * Fixed: on GNOME, the player opened very small the first time it was
+    started after logging in. With the size set to Automatic, it now also
+    follows changes to the desktop's scaling while it runs.
+  * Fixed: on GNOME, dragging the player against an edge of the screen
+    stopped the main window while the playlist and the equalizer carried
+    on over it. Docked windows now stop together.
+
+ -- Srđan Rudić <blaster7th@gmail.com>  Tue, 15 Dec 2026 17:16:48 +0100
+
 amplitude (0.2.18) unstable; urgency=medium
 
   * On Windows, "Open folder" starts in the folder chosen last, also after
