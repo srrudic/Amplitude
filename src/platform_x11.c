@@ -1662,8 +1662,8 @@ void plat_screen_rect(int sx, int sy, int *x, int *y, int *w, int *h)
 }
 
 /* Does the window manager come from Metacity (GNOME Shell's Mutter, and
- * Muffin, Marco and Budgie's)? Those keep every window partly on the screen
- * however it is moved, and each one separately. */
+ * Muffin, Marco and Budgie's)? Those keep each window on the screen
+ * separately, however it is asked to move. */
 static int wm_confines_windows(void)
 {
     static int known, confines;
@@ -1692,16 +1692,14 @@ static int wm_confines_windows(void)
     return confines;
 }
 
-/* Mutter's rule (constrain_partially_onscreen() in its constraints.c): the
- * top of a window may not leave the usable area, and a quarter of its width
- * and height, but 10 to 75 pixels, must stay inside it on the other sides.
- * The area is each monitor's, and each two that meet, taken as one. */
+/* A window that only its program has ever moved must stay entirely inside
+ * the usable area of a monitor (Mutter's constrain_fully_onscreen(); the
+ * looser rules in its constraints.c are for windows the user has moved
+ * through it). Measured under GNOME 50: a request for x = -300 put the
+ * window at the right of the dock, and one for y = -50 below the top bar. */
 void plat_window_fit(int w, int h, int *x, int *y)
 {
-    enum { MAX_AREAS = 16 };
-    int areas[MAX_AREAS * MAX_AREAS][4], count = 0, monitors = 0, i, j;
-    int on_w = CLAMP(w / 4, 10, 75), on_h = CLAMP(h / 4, 10, 75);
-    int off_w = w - on_w > 0 ? w - on_w : 0, off_h = h - on_h > 0 ? h - on_h : 0;
+    int monitors = 0, i, area[4];
     long best = -1;
     int best_dx = 0, best_dy = 0;
     XineramaScreen *screens;
@@ -1709,57 +1707,30 @@ void plat_window_fit(int w, int h, int *x, int *y)
     if (!wm_confines_windows())
         return;
     screens = query_monitors(&monitors);
-    if (!screens || monitors <= 0) {
-        plat_screen_rect(0, 0, &areas[0][0], &areas[0][1], &areas[0][2], &areas[0][3]);
-        count = 1;
-    }
-    for (i = 0; screens && i < monitors && i < MAX_AREAS; i++) {
-        int *a = areas[count++];
+    for (i = 0; i < (screens && monitors > 0 ? monitors : 1); i++) {
+        int dx, dy;
+        long distance;
 
-        plat_screen_rect(screens[i].x_org + screens[i].width / 2, screens[i].y_org + screens[i].height / 2,
-                         &a[0], &a[1], &a[2], &a[3]);
-    }
-    if (screens)
-        XFree(screens);
-    /* Two that touch side by side, or one above the other, as one area
-     * where they overlap. */
-    for (i = 0, monitors = count; i < monitors; i++) {
-        for (j = i + 1; j < monitors; j++) {
-            const int *a = areas[i], *b = areas[j];
-            int left = MAX(a[0], b[0]), right = MIN(a[0] + a[2], b[0] + b[2]);
-            int top = MAX(a[1], b[1]), bottom = MIN(a[1] + a[3], b[1] + b[3]);
-
-            if (right > left && (a[1] + a[3] == b[1] || b[1] + b[3] == a[1])) {
-                int *c = areas[count++];
-
-                c[0] = left;
-                c[2] = right - left;
-                c[1] = MIN(a[1], b[1]);
-                c[3] = MAX(a[1] + a[3], b[1] + b[3]) - c[1];
-            } else if (bottom > top && (a[0] + a[2] == b[0] || b[0] + b[2] == a[0])) {
-                int *c = areas[count++];
-
-                c[1] = top;
-                c[3] = bottom - top;
-                c[0] = MIN(a[0], b[0]);
-                c[2] = MAX(a[0] + a[2], b[0] + b[2]) - c[0];
-            }
-        }
-    }
-    /* Into whichever area needs the least moving. */
-    for (i = 0; i < count; i++) {
-        int left = areas[i][0] - off_w, right = areas[i][0] + areas[i][2] + off_w;
-        int top = areas[i][1], bottom = areas[i][1] + areas[i][3] + off_h;
-        int dx = *x < left ? left - *x : *x + w > right ? right - (*x + w) : 0;
-        int dy = *y < top ? top - *y : *y + h > bottom ? MAX(bottom - (*y + h), top - *y) : 0;
-        long distance = (long)dx * dx + (long)dy * dy;
-
+        if (screens && monitors > 0)
+            plat_screen_rect(screens[i].x_org + screens[i].width / 2, screens[i].y_org + screens[i].height / 2,
+                             &area[0], &area[1], &area[2], &area[3]);
+        else
+            plat_screen_rect(*x, *y, &area[0], &area[1], &area[2], &area[3]);
+        /* Too big for it, the window keeps its left or top edge inside. */
+        dx = *x + w > area[0] + area[2] ? area[0] + area[2] - (*x + w) : 0;
+        dx = *x + dx < area[0] ? area[0] - *x : dx;
+        dy = *y + h > area[1] + area[3] ? area[1] + area[3] - (*y + h) : 0;
+        dy = *y + dy < area[1] ? area[1] - *y : dy;
+        /* Into the monitor that needs the least moving. */
+        distance = (long)dx * dx + (long)dy * dy;
         if (best < 0 || distance < best) {
             best = distance;
             best_dx = dx;
             best_dy = dy;
         }
     }
+    if (screens)
+        XFree(screens);
     *x += best_dx;
     *y += best_dy;
 }
