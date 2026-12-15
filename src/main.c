@@ -1640,6 +1640,18 @@ static void scan_skins(void)
 
 /* --- Settings --------------------------------------------------------------- */
 
+/* The magnification the settings and the desktop ask for. */
+static int wanted_scale(void)
+{
+    /* Unless a size was chosen, the player is drawn at 1.2x on top of
+     * whatever scaling the desktop itself asks for. */
+    int percent = config.scale ? config.scale : BASE_SCALE * plat_default_scale() / 100;
+
+    if (config.double_size)
+        percent *= 2;
+    return CLAMP(percent, SCALE_MIN, SCALE_MAX);
+}
+
 /* Works out the magnification from the settings and sizes the framebuffers
  * for it. Returns 0 if memory runs out. */
 static int apply_scale(void)
@@ -1647,12 +1659,7 @@ static int apply_scale(void)
     AppWindow *pl = &wins[WIN_PL];
     int i;
 
-    /* Unless a size was chosen, the player is drawn at 1.2x on top of
-     * whatever scaling the desktop itself asks for. */
-    scale = config.scale ? config.scale : BASE_SCALE * plat_default_scale() / 100;
-    if (config.double_size)
-        scale *= 2;
-    scale = CLAMP(scale, SCALE_MIN, SCALE_MAX);
+    scale = wanted_scale();
 
     for (i = 0; i < WIN_COUNT; i++) {
         free(wins[i].fb);
@@ -3469,6 +3476,13 @@ static void handle_event(const PlatEvent *ev)
 
     if (ev->type == PEV_FOCUS_OUT) {
         close_menu();       /* a click elsewhere may never be reported; see the platform layers */
+        return;
+    }
+    if (ev->type == PEV_SCALE) {
+        /* Only an automatic size follows the desktop, and only a real
+         * change is worth rebuilding the windows for. */
+        if (!config.scale && wanted_scale() != scale)
+            set_scale(0);
         return;
     }
     if (ev->type == PEV_ACTIVATE) {

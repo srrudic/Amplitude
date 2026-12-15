@@ -172,6 +172,9 @@ int plat_init(void)
     snprintf(name, sizeof name, "_AMPLITUDE_INSTANCE_%08lX", hash & 0xFFFFFFFFul);
     instance_selection = XInternAtom(dpy, name, False);
     instance_command = XInternAtom(dpy, "_AMPLITUDE_COMMAND", False);
+    /* GNOME starts Xwayland only when the first X client connects, and
+     * publishes its scaling (Xft.dpi, below) a moment later: watch for it. */
+    XSelectInput(dpy, DefaultRootWindow(dpy), PropertyChangeMask);
     return 1;
 }
 
@@ -1040,6 +1043,14 @@ int plat_poll_event(PlatEvent *ev)
                     push_media_key(media_syms[i].key);
             continue;
         }
+        if (xev.type == PropertyNotify && xev.xany.window == DefaultRootWindow(dpy)) {
+            if (xev.xproperty.atom == XA_RESOURCE_MANAGER && main_window) {
+                ev->type = PEV_SCALE;
+                ev->win = main_window;
+                return 1;
+            }
+            continue;
+        }
         ev->win = find_window(xev.xany.window);
         if (!ev->win)
             continue;
@@ -1542,15 +1553,24 @@ int plat_list_dir(const char *path, PlatPathFn fn, void *user)
 
 /* Desktops publish their scaling to X clients as the Xft.dpi resource
  * (96 = 100%). Under XWayland it stays at 96 when the compositor scales
- * legacy windows itself, which is exactly when we should not. */
+ * legacy windows itself, which is exactly when we should not. It is read
+ * from the root window each time rather than from XResourceManagerString(),
+ * Xlib's copy from when the display was opened: it may not have been
+ * published yet then (see plat_init()). */
 int plat_default_scale(void)
 {
-    const char *resources = XResourceManagerString(dpy);
-    const char *entry = resources ? strstr(resources, "Xft.dpi:") : NULL;
+    unsigned long count = 0;
+    Atom type;
+    int format;
+    unsigned char *resources = read_property(DefaultRootWindow(dpy), XA_RESOURCE_MANAGER, False,
+                                             &count, &type, &format);
+    const char *entry = resources && format == 8 ? strstr((char *)resources, "Xft.dpi:") : NULL;
     const char *gdk_scale = getenv("GDK_SCALE");
     double dpi = entry ? atof(entry + 8) : gdk_scale ? 96.0 * atof(gdk_scale) : 96.0;
     int percent = (int)(dpi * 100.0 / 96.0 + 0.5);
 
+    if (resources)
+        XFree(resources);
     return percent < 100 ? 100 : percent > 400 ? 400 : percent;
 }
 

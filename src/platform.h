@@ -25,7 +25,8 @@ enum {
     PEV_TEXT,       /* a character was typed (follows the PEV_KEY_DOWN of the key) */
     PEV_FILE,       /* a file was dropped on a window or sent by another instance */
     PEV_FOCUS_OUT,  /* the user turned to another window or program */
-    PEV_ACTIVATE    /* ev.win became the active window (flags 1) or stopped being it (flags 0) */
+    PEV_ACTIVATE,   /* ev.win became the active window (flags 1) or stopped being it (flags 0) */
+    PEV_SCALE       /* the desktop's scaling changed: plat_default_scale() may differ */
 };
 
 /* Keys are reported as uppercase ASCII where possible, otherwise PK_*. */
