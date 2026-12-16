@@ -916,8 +916,7 @@ void plat_set_dialog_tick(void (*tick)(void), int every_ms)
     dialog_tick_ms = every_ms;
 }
 
-/* The last choice in the folder dialog, where the next one starts. The file
- * dialog needs none: Windows remembers its folder. */
+/* The folder of the last choice in a dialog, where the next one starts. */
 static char dialog_dir[1024];
 
 void plat_set_dialog_dir(const char *dir)
@@ -929,6 +928,22 @@ void plat_set_dialog_dir(const char *dir)
 const char *plat_dialog_dir(void)
 {
     return dialog_dir;
+}
+
+/* Remembers the folder of a chosen file. */
+static void remember_file_dir(const char *path)
+{
+    char dir[sizeof dialog_dir];
+    char *slash;
+
+    if (strlen(path) >= sizeof dir)
+        return;
+    strcpy(dir, path);
+    slash = strrchr(dir, '\\');
+    if (!slash)
+        return;
+    slash[slash > dir && slash[-1] == ':'] = '\0';     /* (a drive's root keeps its backslash) */
+    plat_set_dialog_dir(dir);
 }
 
 static VOID CALLBACK on_dialog_timer(HWND hwnd, UINT msg, UINT_PTR id, DWORD time)
@@ -973,10 +988,15 @@ int plat_open_files_dialog(PlatPathFn fn, void *user)
      * so the original size is given in both cases. */
     if (open_wide) {
         OPENFILENAMEW ofn;
+        WCHAR start[PATH_CHARS];
         const WCHAR *item;
 
         memset(&ofn, 0, sizeof ofn);
         wide[0] = 0;
+        if (dialog_dir[0] && plat_is_dir(dialog_dir)) {
+            utf8_to_wide(dialog_dir, start, PATH_CHARS);
+            ofn.lpstrInitialDir = start;
+        }
         ofn.lStructSize = OPENFILENAME_SIZE_VERSION_400W;
         ofn.hwndOwner = dialog_owner;
         ofn.lpstrFilter = FILTER(WIDE);
@@ -992,9 +1012,11 @@ int plat_open_files_dialog(PlatPathFn fn, void *user)
         wide_to_utf8(wide, dir, sizeof dir);
         item = wide + lstrlenW(wide) + 1;
         if (!*item) {
+            remember_file_dir(dir);
             fn(dir, user);
             return 1;
         }
+        plat_set_dialog_dir(dir);
         for (; *item; item += lstrlenW(item) + 1, count++) {
             wide_to_utf8(item, name, sizeof name);
             snprintf(path, sizeof path, "%s%s%s", dir, dir[strlen(dir) - 1] == '\\' ? "" : "\\", name);
@@ -1002,10 +1024,15 @@ int plat_open_files_dialog(PlatPathFn fn, void *user)
         }
     } else {
         OPENFILENAMEA ofn;
+        char start[MAX_PATH];
         const char *item;
 
         memset(&ofn, 0, sizeof ofn);
         ansi[0] = '\0';
+        if (dialog_dir[0] && plat_is_dir(dialog_dir)) {
+            utf8_to_ansi(dialog_dir, start, sizeof start);
+            ofn.lpstrInitialDir = start;
+        }
         ofn.lStructSize = OPENFILENAME_SIZE_VERSION_400A;
         ofn.hwndOwner = dialog_owner;
         ofn.lpstrFilter = FILTER(NARROW);
@@ -1020,9 +1047,11 @@ int plat_open_files_dialog(PlatPathFn fn, void *user)
         ansi_to_utf8(ansi, dir, sizeof dir);
         item = ansi + strlen(ansi) + 1;
         if (!*item) {
+            remember_file_dir(dir);
             fn(dir, user);
             return 1;
         }
+        plat_set_dialog_dir(dir);
         for (; *item; item += strlen(item) + 1, count++) {
             ansi_to_utf8(item, name, sizeof name);
             snprintf(path, sizeof path, "%s%s%s", dir, dir[strlen(dir) - 1] == '\\' ? "" : "\\", name);
@@ -1128,10 +1157,14 @@ int plat_save_file_dialog(char *out, size_t out_size, int kind)
 
     /* The original struct size again; see plat_open_files_dialog(). */
     if (save_wide) {
-        WCHAR wide[PATH_CHARS] = L"";
+        WCHAR wide[PATH_CHARS] = L"", start[PATH_CHARS];
         OPENFILENAMEW ofn;
 
         memset(&ofn, 0, sizeof ofn);
+        if (dialog_dir[0] && plat_is_dir(dialog_dir)) {
+            utf8_to_wide(dialog_dir, start, PATH_CHARS);
+            ofn.lpstrInitialDir = start;
+        }
         ofn.lStructSize = OPENFILENAME_SIZE_VERSION_400W;
         ofn.hwndOwner = dialog_owner;
         ofn.lpstrFilter = preset ? L"Equaliser presets (*.eqf)\0*.eqf\0All files\0*.*\0"
@@ -1147,10 +1180,14 @@ int plat_save_file_dialog(char *out, size_t out_size, int kind)
             return 0;
         wide_to_utf8(wide, out, out_size);
     } else {
-        char ansi[PATH_CHARS] = "";
+        char ansi[PATH_CHARS] = "", start[MAX_PATH];
         OPENFILENAMEA ofn;
 
         memset(&ofn, 0, sizeof ofn);
+        if (dialog_dir[0] && plat_is_dir(dialog_dir)) {
+            utf8_to_ansi(dialog_dir, start, sizeof start);
+            ofn.lpstrInitialDir = start;
+        }
         ofn.lStructSize = OPENFILENAME_SIZE_VERSION_400A;
         ofn.hwndOwner = dialog_owner;
         ofn.lpstrFilter = preset ? "Equaliser presets (*.eqf)\0*.eqf\0All files\0*.*\0"
@@ -1166,6 +1203,7 @@ int plat_save_file_dialog(char *out, size_t out_size, int kind)
             return 0;
         ansi_to_utf8(ansi, out, out_size);
     }
+    remember_file_dir(out);
     return out[0] != '\0';
 }
 
