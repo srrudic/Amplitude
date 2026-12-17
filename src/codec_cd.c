@@ -29,7 +29,7 @@
 #define CHUNK_SECTORS   15      /* read at a time: a fifth of a second */
 #define AHEAD_BYTES     ((size_t)AHEAD_SECTORS * CD_SECTOR)
 #define FRAME_BYTES     4
-#define START_SECTORS   38      /* in hand before sound is given out: half a second (see `starved`) */
+#define START_SECTORS   150     /* in hand before sound is given out: two seconds (see `starved`) */
 #define FIRST_WAIT_MS   8000    /* longest wait for a drive to deliver its first sound */
 #define READ_RETRIES    3
 
@@ -55,9 +55,11 @@ typedef struct {
 static void lock(CdTrackState *t)
 {
     /* Held only for a copy; but on a machine with one processor the holder
-     * cannot finish while we spin, so it is given the processor. */
+     * cannot finish while we spin, so it is given the processor. (Not with
+     * a sleep of 0: on Windows that passes over threads of lower priority,
+     * and the audio thread's is higher than the reader's.) */
     while (__sync_lock_test_and_set(&t->lock, 1))
-        plat_sleep_ms(0);
+        plat_sleep_ms(1);
 }
 
 static void unlock(CdTrackState *t)
@@ -74,7 +76,7 @@ static volatile int front_lock;
 static void set_front(CdTrackState *t, CdTrackState **instead_of)
 {
     while (__sync_lock_test_and_set(&front_lock, 1))
-        plat_sleep_ms(0);
+        plat_sleep_ms(1);
     if (!instead_of || front == *instead_of)
         front = t;
     __sync_lock_release(&front_lock);
@@ -86,7 +88,7 @@ static int others_turn(CdTrackState *t)
     int wait;
 
     while (__sync_lock_test_and_set(&front_lock, 1))
-        plat_sleep_ms(0);
+        plat_sleep_ms(1);
     /* (Its progress is read without its lock: a number a moment old is as good.) */
     wait = front && front != t && !front->quit && front->next < front->sectors &&
            strcmp(front->device, t->device) == 0;
@@ -162,7 +164,7 @@ int codec_cd_ahead(const char *device)
     int ahead = 1;
 
     while (__sync_lock_test_and_set(&front_lock, 1))
-        plat_sleep_ms(0);
+        plat_sleep_ms(1);
     /* (Its progress is read without its lock, as in others_turn.) */
     if (front && !front->quit && strcmp(front->device, device) == 0)
         ahead = front->next >= front->sectors || AHEAD_BYTES - front->fill < (size_t)CHUNK_SECTORS * CD_SECTOR;
