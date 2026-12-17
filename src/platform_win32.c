@@ -482,6 +482,10 @@ int plat_init(void)
     if (set_dpi_aware)
         set_dpi_aware();
 
+    /* Or Windows puts up a "no disk in the drive" box of its own whenever
+     * a CD drive turns out to be empty. The player copes with that itself. */
+    SetErrorMode(SetErrorMode(0) | SEM_FAILCRITICALERRORS);
+
     memset(&wc, 0, sizeof wc);
     wc.lpfnWndProc = wnd_proc;
     wc.hInstance = GetModuleHandleA(NULL);

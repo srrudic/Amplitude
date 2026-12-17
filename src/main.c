@@ -4116,7 +4116,9 @@ static void playback_news(void)
     if (audio_take_advanced() && playlist_get(queued_index))
         track_started(queued_index);
     if (audio_take_finished()) {
-        if (stop_after_current)
+        if (codec_cd_cut_short())
+            audio_stop();       /* the disc was taken out: the tracks after this one are gone too */
+        else if (stop_after_current)
             stop_after_this();
         else if (!play_next(1))
             audio_stop();

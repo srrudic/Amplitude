@@ -300,6 +300,8 @@ static void test_disc_gone(void)
     if (!codec.state)
         return;
     usleep(300 * 1000);         /* fifteen of them are read */
+    CHECK_INT((int)codec.read(codec.state, sound, PIECE), PIECE);
+    CHECK_INT(codec_cd_cut_short(), 0);
     cd_image_gone = 1;
     do {
         got = codec.read(codec.state, sound, PIECE);
@@ -308,6 +310,7 @@ static void test_disc_gone(void)
     } while (got && total < codec.length);
     CHECK(total >= 14 * CD_RATE && total < 17 * CD_RATE);
     CHECK_INT((int)codec.read(codec.state, sound, PIECE), 0);
+    CHECK_INT(codec_cd_cut_short(), 1);
     /* Moving elsewhere finds nothing either... */
     CHECK(codec.seek(codec.state, 5 * CD_RATE));
     CHECK_INT((int)codec.read(codec.state, sound, PIECE), 0);
@@ -315,6 +318,7 @@ static void test_disc_gone(void)
     cd_image_gone = 0;
     CHECK(codec.seek(codec.state, 0));
     CHECK_INT((int)codec.read(codec.state, sound, PIECE), PIECE);
+    CHECK_INT(codec_cd_cut_short(), 0);
     codec.close(codec.state);
     usleep(100 * 1000);
 }

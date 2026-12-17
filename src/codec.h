@@ -37,6 +37,9 @@ int codec_open_cd(const char *path, Codec *codec);      /* a track of an audio C
  * far ahead as it goes, so that it plays on meanwhile. */
 int codec_cd_ahead(const char *device);
 
+/* Did the CD track being listened to end early, its disc taken out? */
+int codec_cd_cut_short(void);
+
 /* Decoding from a stream (an internet radio station) rather than a file.
  * The input is fetched through `feed`, which returns the bytes it could
  * supply, fewer than asked when no more are to be had for now; reading then

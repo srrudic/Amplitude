@@ -50,6 +50,7 @@ typedef struct {
      * fallen behind is better waited for a moment than heard in scraps. */
     int starved;
     int gone;                   /* the disc was taken out: the track ends with what is in hand */
+    int cut_short;              /* and it has ended so */
     volatile int quit, released;
 } CdTrackState;
 
@@ -176,6 +177,17 @@ int codec_cd_ahead(const char *device)
     return ahead;
 }
 
+int codec_cd_cut_short(void)
+{
+    int cut_short;
+
+    while (__sync_lock_test_and_set(&front_lock, 1))
+        plat_sleep_ms(1);
+    cut_short = front && front->cut_short;
+    __sync_lock_release(&front_lock);
+    return cut_short;
+}
+
 /* Waits until the thread has enough to start playing on. Not
  * while the drive is another track's, though: this one is then only being
  * made ready, and will have its sound by the time its turn comes. */
@@ -223,6 +235,7 @@ static size_t cd_track_read(void *state, short *out, size_t frames)
         done += n & ~(size_t)(FRAME_BYTES - 1);
     }
     t->position += done;
+    t->cut_short = t->gone && done < want;
     if (t->gone)
         want = done;        /* no more will come: this is the end */
     if (done < want)
