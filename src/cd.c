@@ -165,6 +165,7 @@ const CdToc *cd_toc(const Cd *cd)
 
 long cd_image_jumps;
 int cd_image_delay_ms;
+volatile int cd_image_gone;
 
 int cd_read(Cd *cd, long sector, int count, void *out)
 {
@@ -177,8 +178,15 @@ int cd_read(Cd *cd, long sector, int count, void *out)
         plat_sleep_ms(cd_image_delay_ms);
     if (cd->drive)
         return plat_cd_read(cd->drive, sector, count, out);
-    return fseek(cd->image, sector * CD_SECTOR, SEEK_SET) == 0 &&
+    return !cd_image_gone && fseek(cd->image, sector * CD_SECTOR, SEEK_SET) == 0 &&
            fread(out, CD_SECTOR, (size_t)count, cd->image) == (size_t)count;
+}
+
+int cd_present(Cd *cd)
+{
+    CdToc toc;
+
+    return cd->drive ? plat_cd_toc(cd->drive, &toc) : !cd_image_gone;
 }
 
 void cd_close(Cd *cd)

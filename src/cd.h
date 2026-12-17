@@ -38,12 +38,16 @@ Cd  *cd_open(const char *device);
 const CdToc *cd_toc(const Cd *cd);
 /* Reads `count` sectors of sound, CD_SECTOR bytes each. Returns 1 if it could. */
 int  cd_read(Cd *cd, long sector, int count, void *out);
+/* Is there still a disc in the drive? */
+int  cd_present(Cd *cd);
 void cd_close(Cd *cd);
 /* For the tests: how often reading from an image went on somewhere other
  * than where the read before it ended, whichever handle did the reading. */
 extern long cd_image_jumps;
 /* And how long each read from an image is to take, to stand in for a drive. */
 extern int cd_image_delay_ms;
+/* And whether images are to act like a drive whose disc was taken out. */
+extern volatile int cd_image_gone;
 
 /* Names of the album and its songs. */
 typedef struct {

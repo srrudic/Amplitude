@@ -49,6 +49,7 @@ typedef struct {
      * after a seek, and whenever the buffer has run dry. A drive that has
      * fallen behind is better waited for a moment than heard in scraps. */
     int starved;
+    int gone;                   /* the disc was taken out: the track ends with what is in hand */
     volatile int quit, released;
 } CdTrackState;
 
@@ -108,7 +109,7 @@ static void reader(void *arg)
     unsigned char *chunk = malloc(CHUNK_SECTORS * CD_SECTOR);
 
     while (chunk && !t->quit) {
-        int generation, count, tries, ok = 0;
+        int generation, count, tries, ok = 0, gone;
         size_t size, i;
         long sector;
 
@@ -116,21 +117,24 @@ static void reader(void *arg)
         generation = t->generation;
         sector = t->next;
         count = t->sectors - sector < CHUNK_SECTORS ? (int)(t->sectors - sector) : CHUNK_SECTORS;
-        if (AHEAD_BYTES - t->fill < (size_t)count * CD_SECTOR)
+        if (t->gone || AHEAD_BYTES - t->fill < (size_t)count * CD_SECTOR)
             count = 0;
         unlock(t);
         if (count <= 0 || must_wait(t)) {
-            plat_sleep_ms(20);      /* enough in hand, the track is all read, or it is not our turn */
+            plat_sleep_ms(20);      /* enough in hand, nothing left to read, or not our turn */
             continue;
         }
         for (tries = 0; tries < READ_RETRIES && !ok && !t->quit; tries++)
             ok = cd_read(t->cd, t->first + sector, count, chunk);
+        gone = !ok && !cd_present(t->cd);
         size = (size_t)count * CD_SECTOR;
         if (!ok)
             memset(chunk, 0, size);     /* unreadable: silence in its place */
 
         lock(t);
-        if (generation == t->generation) {
+        if (generation == t->generation && gone) {
+            t->gone = 1;
+        } else if (generation == t->generation) {
             for (i = 0; i < size;) {
                 size_t to = (t->at + t->fill) % AHEAD_BYTES, n = size - i;
 
@@ -156,7 +160,7 @@ static void reader(void *arg)
 /* Is enough in hand to give sound out (again)? Call with the lock held. */
 static int enough(const CdTrackState *t)
 {
-    return t->fill >= (size_t)START_SECTORS * CD_SECTOR || t->next >= t->sectors;
+    return t->fill >= (size_t)START_SECTORS * CD_SECTOR || t->next >= t->sectors || t->gone;
 }
 
 int codec_cd_ahead(const char *device)
@@ -219,6 +223,8 @@ static size_t cd_track_read(void *state, short *out, size_t frames)
         done += n & ~(size_t)(FRAME_BYTES - 1);
     }
     t->position += done;
+    if (t->gone)
+        want = done;        /* no more will come: this is the end */
     if (done < want)
         t->starved = 1;
     unlock(t);
@@ -254,6 +260,7 @@ static int cd_track_seek(void *state, uint64_t frame)
         t->at = t->fill = 0;
         t->starved = 1;
     }
+    t->gone = 0;        /* the disc may be back: the thread finds out */
     t->position = byte;
     unlock(t);
     wait_for_sound(t);

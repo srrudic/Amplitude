@@ -284,6 +284,41 @@ static void test_turns(void)
     usleep(100 * 1000);
 }
 
+/* The disc is taken out while a track plays: the track ends after what is
+ * in hand, and does not go on in silence. */
+static void test_disc_gone(void)
+{
+    enum { PIECE = CD_RATE / 10 };
+    static short sound[PIECE * 2];
+    size_t got, total = 0;
+    char path[600];
+    Codec codec;
+
+    cd_make_path(path, sizeof path, test_path("long.cue"), 1);     /* twenty seconds */
+    memset(&codec, 0, sizeof codec);
+    CHECK(codec_open(path, &codec));
+    if (!codec.state)
+        return;
+    usleep(300 * 1000);         /* fifteen of them are read */
+    cd_image_gone = 1;
+    do {
+        got = codec.read(codec.state, sound, PIECE);
+        total += got;
+        usleep(2 * 1000);
+    } while (got && total < codec.length);
+    CHECK(total >= 14 * CD_RATE && total < 17 * CD_RATE);
+    CHECK_INT((int)codec.read(codec.state, sound, PIECE), 0);
+    /* Moving elsewhere finds nothing either... */
+    CHECK(codec.seek(codec.state, 5 * CD_RATE));
+    CHECK_INT((int)codec.read(codec.state, sound, PIECE), 0);
+    /* ...until the disc is back. */
+    cd_image_gone = 0;
+    CHECK(codec.seek(codec.state, 0));
+    CHECK_INT((int)codec.read(codec.state, sound, PIECE), PIECE);
+    codec.close(codec.state);
+    usleep(100 * 1000);
+}
+
 static void test_disc_names(void)
 {
     static const char *const titles[] = { "An Album With a Long Name", "First Song of Them", "Caf\xE9", "\t", "Last" };
@@ -449,6 +484,7 @@ int main(void)
     test_toc();
     test_codec();
     test_turns();
+    test_disc_gone();
     test_disc_names();
     test_names();
     test_playback();
