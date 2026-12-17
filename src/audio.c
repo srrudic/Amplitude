@@ -27,6 +27,12 @@
  * sound server, which was most of what the audio thread cost. At 50 ms the
  * player still reacts at once to the ear and the visualiser stays fluid. */
 #define PERIOD_MS    50
+/* Windows 95, 98 and Me hold up every program's sound while a window is
+ * minimised or restored (their animation of it takes a quarter of a second
+ * or so). The library's default of three periods in hand runs out
+ * meanwhile. More is not better: volume and equaliser are heard that much
+ * later. */
+#define PERIODS_9X   8
 /* MP3 has no index: without a table of positions, seeking means decoding
  * from the start of the file to the target, which took most of a second
  * for a long track and was heard as a stutter. The table is made when the
@@ -870,6 +876,10 @@ static int open_device(const char *name)
     config.playback.channels = OUT_CHANNELS;
     config.sampleRate = OUT_RATE;
     config.periodSizeInMilliseconds = PERIOD_MS;
+#ifdef _WIN32
+    if (GetVersion() & 0x80000000u)
+        config.periods = PERIODS_9X;
+#endif
     config.dataCallback = data_callback;
     config.notificationCallback = device_notification;
     if (name != device_wanted)

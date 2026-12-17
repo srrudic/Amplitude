@@ -26374,6 +26374,7 @@ static ma_result ma_device_stop__winmm(ma_device* pDevice)
     if (pDevice->type == ma_device_type_playback || pDevice->type == ma_device_type_duplex) {
         ma_uint32 iPeriod;
         MA_WAVEHDR* pWAVEHDR;
+        DWORD waited = WAIT_OBJECT_0;
 
         if (pDevice->winmm.hDevicePlayback == NULL) {
             return MA_INVALID_ARGS;
@@ -26383,9 +26384,17 @@ static ma_result ma_device_stop__winmm(ma_device* pDevice)
         pWAVEHDR = (MA_WAVEHDR*)pDevice->winmm.pWAVEHDRPlayback;
         for (iPeriod = 0; iPeriod < pDevice->playback.internalPeriods; iPeriod += 1) {
             if (pWAVEHDR[iPeriod].dwUser == 1) { /* 1 = locked. */
-                /* Amplitude: not for a buffer already done, whose signal may have been lost (see ma_device_write__winmm). */
-                if ((pWAVEHDR[iPeriod].dwFlags & MA_WHDR_DONE) == 0 && WaitForSingleObject((HANDLE)pDevice->winmm.hEventPlayback, INFINITE) != WAIT_OBJECT_0) {
-                    break;  /* An error occurred so just abandon ship and stop the device without draining. */
+                /*
+                Amplitude: the event is one for all buffers and stays signaled, so waiting for it once per buffer returned after the
+                first, and the rest was cut off. It is reset before looking at the buffer, so that no signal is lost. A device
+                that finishes nothing for a second (unplugged, say) is stopped without draining.
+                */
+                while (waited == WAIT_OBJECT_0) {
+                    ResetEvent((HANDLE)pDevice->winmm.hEventPlayback);
+                    if ((pWAVEHDR[iPeriod].dwFlags & MA_WHDR_DONE) != 0) {
+                        break;
+                    }
+                    waited = WaitForSingleObject((HANDLE)pDevice->winmm.hEventPlayback, 1000);
                 }
 
                 pWAVEHDR[iPeriod].dwUser = 0;

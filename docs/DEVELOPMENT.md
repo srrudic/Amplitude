@@ -152,7 +152,8 @@ empty table entries, freezing the player for minutes) and
 damaged-file patches. Without the WinMM patch, WinMM
 playback (Windows 95 without DirectX) loses a "buffer done" signal now and
 then, each time leaving one buffer fewer queued, until it stutters; pausing
-could then hang. An update of miniaudio must keep or replace it.
+could then hang. Stopping also cut off all but the first of the buffers
+still queued, and with them the end of the last track. An update of miniaudio must keep or replace it.
 opusfile's `stream.c` is deliberately not compiled, because it uses
 wide-character file APIs; `codec_opus.c` supplies stdio callbacks and stubs
 for the two symbols the library still references.
