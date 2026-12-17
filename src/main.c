@@ -2886,7 +2886,7 @@ static void do_action(int element)
         break;
     case UI_OPEN:
     case CMD_ADD_FILES:
-        plat_open_files_dialog(add_from_dialog, NULL);
+        plat_open_files_dialog(add_from_dialog, NULL, PLAT_OPEN_MUSIC);
         if (element == UI_OPEN && playlist_count() > before)
             play_track(before);
         break;
@@ -2953,7 +2953,7 @@ static void do_action(int element)
         queue_dirty = 1;
         break;
     case CMD_LIST_OPEN:
-        plat_open_files_dialog(replace_from_dialog, &cleared);
+        plat_open_files_dialog(replace_from_dialog, &cleared, PLAT_OPEN_MUSIC);
         break;
     case CMD_LIST_SAVE:
         save_list();
@@ -3145,7 +3145,7 @@ static void menu_command(int id)
     case CMD_PRESET_FROM_EQF: {
         int done = 0;
 
-        plat_open_files_dialog(preset_from_dialog, &done);
+        plat_open_files_dialog(preset_from_dialog, &done, PLAT_OPEN_PRESET);
         break;
     }
     case CMD_PRESET_TO_EQF:
@@ -3155,7 +3155,7 @@ static void menu_command(int id)
         set_skin(NULL);
         break;
     case CMD_SKIN_LOAD:
-        plat_open_files_dialog(skin_from_dialog, NULL);
+        plat_open_files_dialog(skin_from_dialog, NULL, PLAT_OPEN_SKIN);
         break;
     default:
         if (id >= CMD_SKIN_FIRST && id - CMD_SKIN_FIRST < skin_count)

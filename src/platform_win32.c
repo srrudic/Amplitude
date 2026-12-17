@@ -972,12 +972,13 @@ static void dialog_end(UINT_PTR timer)
         KillTimer(NULL, timer);
 }
 
+/* In the order of PLAT_OPEN_MUSIC and so on. */
 #define FILTER(T) T("Audio files\0*.mp3;*.flac;*.wav;*.ogg;*.oga;*.opus;*.m4a;*.m4b;*.mp4;*.aac;") \
                   T("*.mod;*.xm;*.s3m;*.it;*.aif;*.aiff;*.aifc;*.mp2;*.mpa;*.m3u;*.m3u8;*.pls;*.cue;*.cda\0Skins (*.wsz)\0*.wsz;*.zip\0Equaliser presets (*.eqf)\0*.eqf;*.q1\0All files\0*.*\0")
 #define NARROW(x) x
 #define WIDE(x)   L##x
 
-int plat_open_files_dialog(PlatPathFn fn, void *user)
+int plat_open_files_dialog(PlatPathFn fn, void *user, int kind)
 {
     typedef BOOL (WINAPI *OpenFn)(LPOPENFILENAMEW);
     static WCHAR wide[32768];
@@ -1004,6 +1005,7 @@ int plat_open_files_dialog(PlatPathFn fn, void *user)
         ofn.lStructSize = OPENFILENAME_SIZE_VERSION_400W;
         ofn.hwndOwner = dialog_owner;
         ofn.lpstrFilter = FILTER(WIDE);
+        ofn.nFilterIndex = (DWORD)kind + 1;     /* counted from 1 */
         ofn.lpstrFile = wide;
         ofn.nMaxFile = sizeof wide / sizeof wide[0];
         ofn.Flags = OFN_FILEMUSTEXIST | OFN_HIDEREADONLY | OFN_ALLOWMULTISELECT | OFN_EXPLORER;
@@ -1040,6 +1042,7 @@ int plat_open_files_dialog(PlatPathFn fn, void *user)
         ofn.lStructSize = OPENFILENAME_SIZE_VERSION_400A;
         ofn.hwndOwner = dialog_owner;
         ofn.lpstrFilter = FILTER(NARROW);
+        ofn.nFilterIndex = (DWORD)kind + 1;
         ofn.lpstrFile = ansi;
         ofn.nMaxFile = sizeof ansi;
         ofn.Flags = OFN_FILEMUSTEXIST | OFN_HIDEREADONLY | OFN_ALLOWMULTISELECT | OFN_EXPLORER;

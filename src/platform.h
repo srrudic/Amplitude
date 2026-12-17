@@ -172,7 +172,9 @@ void plat_set_dialog_tick(void (*tick)(void), int every_ms);
  * is for the folder dialog only; the file dialog's is kept by Windows. */
 void plat_set_dialog_dir(const char *dir);
 const char *plat_dialog_dir(void);
-int  plat_open_files_dialog(PlatPathFn fn, void *user);
+/* `kind` is what the dialog offers at first; all files can be shown instead. */
+enum { PLAT_OPEN_MUSIC, PLAT_OPEN_SKIN, PLAT_OPEN_PRESET };
+int  plat_open_files_dialog(PlatPathFn fn, void *user, int kind);
 int  plat_open_folder_dialog(char *out, size_t out_size);
 /* Tells the desktop what is playing, for its media controls where it has
  * any: state 0 stopped, 1 playing, 2 paused; title in UTF-8; times in

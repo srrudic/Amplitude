@@ -1357,14 +1357,23 @@ static int run_dialog(const char *const *commands, int command_count, PlatPathFn
     return count;
 }
 
-int plat_open_files_dialog(PlatPathFn fn, void *user)
+int plat_open_files_dialog(PlatPathFn fn, void *user, int kind)
 {
-    static const char *const commands[] = {
+    /* In the order of PLAT_OPEN_MUSIC and so on. */
+    static const char *const commands[3][2] = { {
         "zenity --file-selection --multiple --separator='\n' --title='Add files' ${" DIALOG_DIR ":+\"--filename=$" DIALOG_DIR "/\"} 2>/dev/null",
         "kdialog --getopenfilename \"${" DIALOG_DIR ":-.}\" --multiple --separate-output 2>/dev/null",
-    };
+    }, {
+        "zenity --file-selection --multiple --separator='\n' --title='Load skin' ${" DIALOG_DIR ":+\"--filename=$" DIALOG_DIR "/\"}"
+        " --file-filter='Skins (*.wsz) | *.wsz *.zip *.WSZ *.ZIP' --file-filter='All files | *' 2>/dev/null",
+        "kdialog --title 'Load skin' --getopenfilename \"${" DIALOG_DIR ":-.}\" 'Skins (*.wsz *.zip *.WSZ *.ZIP);;All files (*)' --multiple --separate-output 2>/dev/null",
+    }, {
+        "zenity --file-selection --multiple --separator='\n' --title='Load preset' ${" DIALOG_DIR ":+\"--filename=$" DIALOG_DIR "/\"}"
+        " --file-filter='Equaliser presets (*.eqf) | *.eqf *.q1 *.EQF *.Q1' --file-filter='All files | *' 2>/dev/null",
+        "kdialog --title 'Load preset' --getopenfilename \"${" DIALOG_DIR ":-.}\" 'Equaliser presets (*.eqf *.q1 *.EQF *.Q1);;All files (*)' --multiple --separate-output 2>/dev/null",
+    } };
 
-    return run_dialog(commands, 2, fn, user);
+    return run_dialog(commands[kind], 2, fn, user);
 }
 
 typedef struct {
