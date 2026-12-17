@@ -191,9 +191,10 @@ playlist's ADD menu only adds them. The installed player is also offered
 by the system when a disc is put in: in the AutoPlay window of Windows XP
 and later ("Play audio CD using Amplitude") and in the right-click menu of
 the drive, and on Linux in the desktop's own popup or its settings for
-removable media. The tracks are named "CD Track 01" and
-so on at first, and they play, seek and follow one another without gaps
-like files. A moment later the names of the songs replace those, if they
+removable media. On Windows 95, 98 and Me it starts by itself when an audio
+CD is put in, in place of the Windows CD Player. The tracks are named "CD
+Track 01" and so on at first, and they play, seek and follow one another
+without gaps like files. A moment later the names of the songs replace those, if they
 can be found. Some discs carry them themselves ("CD-Text"), and those are
 used first, on every system and without the internet. Otherwise the disc
 is looked up in MusicBrainz, a public database on the internet: for that
@@ -204,7 +205,9 @@ so it does not work on Windows XP and older.) The sound is read off the
 disc digitally, so the drive needs no cable to the sound card. On Linux
 your user must be allowed to read the drive, which desktop systems arrange
 by themselves; on Windows 2000 and later it just works, and in Explorer a
-track ("Track03.cda") can also be opened or dropped on the player.
+track ("Track03.cda") can also be opened, with a double click if the
+installer was told to open audio files with Amplitude, or dropped on the
+player.
 On Windows 95, 98 and Me it goes through ASPI (`wnaspi32.dll`), which
 works best with the version that CD writing programs of the time, such as
 Nero or Adaptec's, installed; very old drives that cannot deliver sound

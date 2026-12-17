@@ -47,15 +47,19 @@ Var Windows64
 ;     Default apps. From Windows 8 on only the user can change a default, and
 ;     that is where they do it.
 ; The extensions match is_audio_file() in src/main.c, plus playlists and
-; station files (.m3u, .m3u8, .pls) and minus .mp4, which is usually video.
+; station files (.m3u, .m3u8, .pls) and the tracks of an audio CD (.cda),
+; and minus .mp4, which is usually video.
 !define PROGID "Amplitude.AudioFile"
 !define CLASSES "Software\Classes"
 !define CAPABILITIES "Software\Amplitude\Capabilities"
 
 ; Audio CDs: Amplitude is offered when one is put in (the AutoPlay window of
 ; Windows XP and later) and in the right-click menu of a drive that holds
-; one (every Windows). Windows hands over the drive, "D:\"; unquoted, since a
-; quote after that backslash would be taken as part of the name.
+; one (every Windows). It is also made the default entry of that menu, which
+; is what Windows 95, 98 and Me run when a CD is put in; the default that was
+; there is kept in "Amplitude.Backup", as for the extensions above. Windows
+; hands over the drive, "D:\"; unquoted, since a quote after that backslash
+; would be taken as part of the name.
 !define AUTOPLAY "Software\Microsoft\Windows\CurrentVersion\Explorer\AutoplayHandlers"
 !define CD_HANDLER "AmplitudePlayCDAudioOnArrival"
 !define CD_PROGID "Amplitude.AudioCD"
@@ -82,6 +86,7 @@ Var Windows64
     !insertmacro ${ACTION} ".m3u"
     !insertmacro ${ACTION} ".m3u8"
     !insertmacro ${ACTION} ".pls"
+    !insertmacro ${ACTION} ".cda"
 !macroend
 
 !macro ASSOCIATE EXT
@@ -233,6 +238,13 @@ Section "Open audio files with Amplitude" SecAssociations
     WriteRegStr HKLM "${AUTOPLAY}\EventHandlers\PlayCDAudioOnArrival" "${CD_HANDLER}" ""
     WriteRegStr HKLM "${CLASSES}\AudioCD\shell\amplitude" "" "Play with &Amplitude"
     WriteRegStr HKLM "${CLASSES}\AudioCD\shell\amplitude\command" "" '"$INSTDIR\amplitude.exe" %L'
+    ReadRegStr $0 HKLM "${CLASSES}\AudioCD\shell" ""
+    ${If} $0 != "amplitude"
+        ${If} $0 != ""
+            WriteRegStr HKLM "${CLASSES}\AudioCD\shell" "Amplitude.Backup" "$0"
+        ${EndIf}
+        WriteRegStr HKLM "${CLASSES}\AudioCD\shell" "" "amplitude"
+    ${EndIf}
     SetRegView 32
     !insertmacro REFRESH_SHELL
 SectionEnd
@@ -256,6 +268,16 @@ Section "Uninstall"
     !insertmacro EACH_EXTENSION UNASSOCIATE
     DeleteRegKey HKLM "${CLASSES}\${PROGID}"
     DeleteRegKey HKLM "${CLASSES}\${CD_PROGID}"
+    ReadRegStr $0 HKLM "${CLASSES}\AudioCD\shell" ""
+    ${If} $0 == "amplitude"
+        ReadRegStr $1 HKLM "${CLASSES}\AudioCD\shell" "Amplitude.Backup"
+        ${If} $1 != ""
+            WriteRegStr HKLM "${CLASSES}\AudioCD\shell" "" "$1"
+        ${Else}
+            DeleteRegValue HKLM "${CLASSES}\AudioCD\shell" ""
+        ${EndIf}
+    ${EndIf}
+    DeleteRegValue HKLM "${CLASSES}\AudioCD\shell" "Amplitude.Backup"
     DeleteRegKey HKLM "${CLASSES}\AudioCD\shell\amplitude"
     DeleteRegKey HKLM "${AUTOPLAY}\Handlers\${CD_HANDLER}"
     DeleteRegValue HKLM "${AUTOPLAY}\EventHandlers\PlayCDAudioOnArrival" "${CD_HANDLER}"
