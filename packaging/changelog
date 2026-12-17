@@ -1,3 +1,12 @@
+amplitude (0.2.20) unstable; urgency=medium
+
+  * On Windows, opening and saving files starts in the folder used last,
+    also after a restart; "Open folder" shares it.
+  * Fixed: on Windows XP, the folder was forgotten after several files were
+    opened at once.
+
+ -- Srđan Rudić <blaster7th@gmail.com>  Thu, 17 Dec 2026 09:18:55 +0100
+
 amplitude (0.2.19) unstable; urgency=medium
 
   * Fixed: on GNOME, the player opened very small the first time it was
