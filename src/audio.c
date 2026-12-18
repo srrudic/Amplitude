@@ -129,8 +129,12 @@ static char error[160];     /* and why */
 static int seeking;         /* the main thread is moving the decoder: play silence meanwhile */
 static int gain_left = GAIN_UNITY, gain_right = GAIN_UNITY;
 static int replaygain_mode;     /* REPLAYGAIN_* */
-static float vis[AUDIO_VIS_SAMPLES];
+/* What was sent to the device, for the visualiser. It shows what is being
+ * heard, so it keeps more than it shows: the device's queue as well. */
+#define VIS_HISTORY  32768
+static float vis[VIS_HISTORY];
 static unsigned vis_pos;
+static ma_uint32 device_lag;    /* frames, at OUT_RATE, the device holds before they are heard */
 
 /* Equaliser: one peaking biquad per band, per channel. */
 typedef struct {
@@ -830,9 +834,11 @@ static void data_callback(ma_device *dev, void *output, const void *input, ma_ui
     }
     if (eq_enabled)
         apply_eq(samples, (ma_uint32)got);
-    for (i = 0; i < (ma_uint32)got; i++) {
+    /* The silence after `got` too (miniaudio hands the buffer over
+     * silenced), so that the history keeps time with the device. */
+    for (i = 0; i < frame_count; i++) {
         vis[vis_pos] = (samples[i * 2] + samples[i * 2 + 1]) / 65536.0f;    /* mono, -1..1 */
-        vis_pos = (vis_pos + 1) % AUDIO_VIS_SAMPLES;
+        vis_pos = (vis_pos + 1) % VIS_HISTORY;
     }
     if (gain_left != GAIN_UNITY || gain_right != GAIN_UNITY) {
         for (i = 0; i < (ma_uint32)got; i++) {
@@ -900,6 +906,11 @@ static int open_device(const char *name)
             return 0;
     }
     ma_device_set_master_volume(&device, master_volume);
+    device_lag = device.playback.internalSampleRate == 0 ? 0 :
+                 (ma_uint32)((ma_uint64)device.playback.internalPeriodSizeInFrames * device.playback.internalPeriods *
+                             OUT_RATE / device.playback.internalSampleRate);
+    if (device_lag > VIS_HISTORY - AUDIO_VIS_SAMPLES)
+        device_lag = VIS_HISTORY - AUDIO_VIS_SAMPLES;
     return 1;
 }
 
@@ -1375,6 +1386,25 @@ const char *audio_stream_name(void)
     return playing_slot()->stream && !playing_slot()->pending ? stream_name(playing_slot()->stream) : "";
 }
 
+/* Frames sent to the device and not yet heard. Paused or stopped, it has
+ * played what it held, or dropped it. Call with the lock held. */
+static ma_uint32 unheard(void)
+{
+    return state == AUDIO_PLAYING ? device_lag : 0;
+}
+
+/* How far the decoder has got, which is ahead of what is heard. */
+static double decoded_seconds(void)
+{
+    ma_uint64 cursor = 0;
+
+    ma_mutex_lock(&lock);
+    if (slots[current].loaded)
+        ma_decoder_get_cursor_in_pcm_frames(&slots[current].decoder, &cursor);
+    ma_mutex_unlock(&lock);
+    return (double)cursor / OUT_RATE;
+}
+
 int audio_stream_bitrate(void)
 {
     Slot *slot = playing_slot();
@@ -1391,7 +1421,7 @@ int audio_stream_bitrate(void)
     /* Not stated (Ogg stations seldom do): what has been taken from the
      * stream, over the time it has played for. Worked out twice, early and
      * again when the figure has settled, and then left alone. */
-    seconds = audio_position();
+    seconds = decoded_seconds();
     if ((seconds >= STREAM_RATE_FIRST_S && !slot->measured_kbps) ||
         (seconds >= STREAM_RATE_AGAIN_S && !slot->measured_twice)) {
         slot->measured_twice = slot->measured_kbps != 0;
@@ -1676,12 +1706,14 @@ void audio_seek(double seconds)
 double audio_position(void)
 {
     ma_uint64 cursor = 0;
+    ma_uint32 lag;
 
     ma_mutex_lock(&lock);
     if (slots[current].loaded)
         ma_decoder_get_cursor_in_pcm_frames(&slots[current].decoder, &cursor);
+    lag = unheard();
     ma_mutex_unlock(&lock);
-    return (double)cursor / OUT_RATE;
+    return cursor > lag ? (double)(cursor - lag) / OUT_RATE : 0;
 }
 
 int audio_file_kbps(void)
@@ -1710,10 +1742,11 @@ int audio_channels(void)
 
 void audio_get_vis(float out[AUDIO_VIS_SAMPLES])
 {
-    unsigned i;
+    unsigned i, start;
 
     ma_mutex_lock(&lock);
+    start = vis_pos + VIS_HISTORY - unheard() - AUDIO_VIS_SAMPLES;
     for (i = 0; i < AUDIO_VIS_SAMPLES; i++)
-        out[i] = vis[(vis_pos + i) % AUDIO_VIS_SAMPLES];
+        out[i] = vis[(start + i) % VIS_HISTORY];
     ma_mutex_unlock(&lock);
 }
