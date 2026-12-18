@@ -94,7 +94,8 @@ static void test_transport(void)
     audio_play();
     CHECK_INT(audio_state(), AUDIO_PLAYING);
     sleep_ms(400);
-    CHECK(audio_position() > 0.2 && audio_position() < 0.8);
+    /* what is heard: less what the device still holds */
+    CHECK(audio_position() > 0.1 && audio_position() < 0.8);
     audio_get_vis(vis);
 
     audio_pause();
@@ -107,7 +108,7 @@ static void test_transport(void)
 
     audio_seek(2.0);
     sleep_ms(200);
-    CHECK(audio_position() > 2.0 && audio_position() < 2.6);
+    CHECK(audio_position() >= 2.0 && audio_position() < 2.6);
     audio_seek(-5);
     CHECK(audio_position() < 0.3);
     audio_seek(1000);                       /* past the end: clamped, then finishes */

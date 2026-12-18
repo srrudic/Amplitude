@@ -135,6 +135,7 @@ static int replaygain_mode;     /* REPLAYGAIN_* */
 static float vis[VIS_HISTORY];
 static unsigned vis_pos;
 static ma_uint32 device_lag;    /* frames, at OUT_RATE, the device holds before they are heard */
+static ma_uint64 fed;           /* frames read from the current decoder since its position was set */
 
 /* Equaliser: one peaking biquad per band, per channel. */
 typedef struct {
@@ -810,6 +811,7 @@ static void data_callback(ma_device *dev, void *output, const void *input, ma_ui
     if (ready) {
         if (!given_up)
             ma_decoder_read_pcm_frames(&slots[current].decoder, output, frame_count, &got);
+        fed += got;
         apply_replaygain(&slots[current], samples, got);
         if (got < frame_count && queued) {
             /* Gapless hand-over: fill the rest of this buffer from the next track. */
@@ -821,6 +823,7 @@ static void data_callback(ma_device *dev, void *output, const void *input, ma_ui
             ma_decoder_read_pcm_frames(&slots[current].decoder, samples + got * OUT_CHANNELS,
                                        frame_count - got, &more);
             apply_replaygain(&slots[current], samples + got * OUT_CHANNELS, more);
+            fed = more;
             got += more;
         } else if (got < frame_count && slots[current].stream &&
                    stream_state(slots[current].stream) < STREAM_ENDED) {
@@ -1393,6 +1396,16 @@ static ma_uint32 unheard(void)
     return state == AUDIO_PLAYING ? device_lag : 0;
 }
 
+/* The same, of the current track since its position was set (by a seek,
+ * Play, Pause or a new track): the time shown starts where it was set and
+ * does not go back to the sound still queued before it. */
+static ma_uint32 unheard_of_track(void)
+{
+    ma_uint32 lag = unheard();
+
+    return fed < lag ? (ma_uint32)fed : lag;
+}
+
 /* How far the decoder has got, which is ahead of what is heard. */
 static double decoded_seconds(void)
 {
@@ -1476,6 +1489,7 @@ static void prepare(void *arg)
             ma_mutex_lock(&lock);
         } else if (ok && now) {
             __atomic_store_n(&current, current ^ 1, __ATOMIC_RELEASE);     /* it was empty: playback starts here */
+            fed = 0;
             opening = 0;
             opened = 1;
         } else if (ok) {
@@ -1570,6 +1584,7 @@ void audio_play(void)
             ma_decoder_seek_to_pcm_frame(&slots[current].decoder, 0);
         state = AUDIO_PLAYING;
         finished = 0;
+        fed = 0;
     }
     ma_mutex_unlock(&lock);
     /* Without a device (it went away, or there was none at the start),
@@ -1589,6 +1604,7 @@ void audio_pause(void)
     else if (state == AUDIO_PAUSED)
         state = AUDIO_PLAYING;
     now = state;
+    fed = 0;
     ma_mutex_unlock(&lock);
 
     if (now == AUDIO_PAUSED) {
@@ -1700,6 +1716,7 @@ void audio_seek(double seconds)
     ma_decoder_seek_to_pcm_frame(&slots[current].decoder, frame);
     ma_mutex_lock(&lock);
     seeking = 0;
+    fed = 0;
     ma_mutex_unlock(&lock);
 }
 
@@ -1711,7 +1728,7 @@ double audio_position(void)
     ma_mutex_lock(&lock);
     if (slots[current].loaded)
         ma_decoder_get_cursor_in_pcm_frames(&slots[current].decoder, &cursor);
-    lag = unheard();
+    lag = unheard_of_track();
     ma_mutex_unlock(&lock);
     return cursor > lag ? (double)(cursor - lag) / OUT_RATE : 0;
 }

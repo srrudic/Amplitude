@@ -466,14 +466,15 @@ static void test_playback(void)
     CHECK(audio_queue_next(track_path(2)));
     audio_play();
     usleep(400 * 1000);
-    CHECK(audio_position() > 0.2 && audio_position() < 0.7);
+    /* what is heard: less what the device still holds */
+    CHECK(audio_position() > 0.1 && audio_position() < 0.7);
     for (waited = 0; waited < 3000 && !audio_take_advanced(); waited += 20)
         usleep(20 * 1000);
     CHECK(waited < 3000);
     CHECK(audio_length() > 1.99 && audio_length() < 2.01);
     audio_seek(1.5);
     usleep(200 * 1000);
-    CHECK(audio_position() > 1.5 && audio_position() < 1.95);
+    CHECK(audio_position() >= 1.5 && audio_position() < 1.95);
     for (waited = 0; waited < 3000 && !audio_take_finished(); waited += 20)
         usleep(20 * 1000);
     CHECK(waited < 3000);
