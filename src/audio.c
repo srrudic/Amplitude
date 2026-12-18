@@ -32,7 +32,7 @@
  * or so). The library's default of three periods in hand runs out
  * meanwhile. More is not better: volume and equaliser are heard that much
  * later. */
-#define PERIODS_9X   8
+#define PERIODS_9X   10
 /* MP3 has no index: without a table of positions, seeking means decoding
  * from the start of the file to the target, which took most of a second
  * for a long track and was heard as a stutter. The table is made when the
