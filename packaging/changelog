@@ -1,3 +1,24 @@
+amplitude (0.9.0) unstable; urgency=medium
+
+  * Release candidate for 1.0.0.
+  * The visualizers and the time display follow the sound as it is heard,
+    rather than running ahead of it by what the sound card still holds.
+  * On Windows, Amplitude becomes the default player for audio CDs, also
+    on Windows 95, 98 and Me, where it is started when a CD is put in.
+    Tracks of an audio CD (.cda) open in Amplitude.
+  * The open dialogs show the right kind of file first: skins when loading
+    a skin, equalizer presets when loading a preset.
+  * Fixed: audio CDs stuttered on slow machines, and when the track names
+    arrived.
+  * Fixed: when the CD was taken out while playing, the time ran on and
+    Windows showed error messages. Playback now stops.
+  * Fixed: on Windows 95, 98 and Me, sound stuttered while any window was
+    minimized or restored.
+  * Fixed: on Windows 95 without DirectX, the end of the last track could
+    be cut off.
+
+ -- Srđan Rudić <blaster7th@gmail.com>  Fri, 18 Dec 2026 10:02:54 +0100
+
 amplitude (0.2.20) unstable; urgency=medium
 
   * On Windows, opening and saving files starts in the folder used last,
