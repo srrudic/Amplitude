@@ -1235,24 +1235,49 @@ void plat_set_dialog_tick(void (*tick)(void), int every_ms)
     dialog_tick_ms = every_ms;
 }
 
+/* Clicks and keys meant for the player while the helper is open are dropped,
+ * as they are for a window behind a dialog on Windows. */
+static void drop_input(void)
+{
+    XEvent xev;
+
+    while (XCheckMaskEvent(dpy, KeyPressMask | ButtonPressMask | ButtonReleaseMask | PointerMotionMask, &xev))
+        ;
+}
+
 /* While the helper is open: what the server has asked to be shown again
  * is noted (the windows' other events wait), and the player plays on. */
 static void dialog_wait(void)
 {
+    PlatWindow *win;
+    Window focus;
     XEvent xev;
+    int revert;
 
     while (XCheckTypedEvent(dpy, Expose, &xev)) {
-        PlatWindow *win = find_window(xev.xany.window);
-
+        win = find_window(xev.xany.window);
         if (win)
             win->stale = 1;
     }
+    drop_input();
+    /* The dialog belongs to the main window; a click on one of the others
+     * is sent there, and so on to the dialog. */
+    XGetInputFocus(dpy, &focus, &revert);
+    win = find_window(focus);
+    if (win && win->owned)
+        plat_window_focus(main_window);
     dialog_tick();
 }
 
 /* The folder of the last choice in a dialog, where the next one starts. The
  * commands below get it through the environment, which needs no quoting. */
 #define DIALOG_DIR "AMPLITUDE_DIALOG_DIR"
+
+/* The main window's id, passed the same way: the dialog belongs to it, so
+ * that the window manager gives the dialog the focus when the player is
+ * clicked. Only an X11 window can belong to another, hence xcb. */
+#define DIALOG_OWNER "AMPLITUDE_DIALOG_OWNER"
+#define KDIALOG "QT_QPA_PLATFORM=xcb kdialog --attach \"$" DIALOG_OWNER "\" "
 
 void plat_set_dialog_dir(const char *dir)
 {
@@ -1287,8 +1312,11 @@ static void remember_dialog_dir(const char *path)
 static int run_dialog(const char *const *commands, int command_count, PlatPathFn fn, void *user)
 {
     PlatWindow *win;
+    char owner[32];
     int i, count = 0;
 
+    snprintf(owner, sizeof owner, "%lu", main_window ? main_window->xwin : 0ul);
+    setenv(DIALOG_OWNER, owner, 1);
     if (!plat_is_dir(plat_dialog_dir()))        /* none yet, or gone since */
         unsetenv(DIALOG_DIR);
     /* The helper is another program's window, which the window manager keeps
@@ -1351,6 +1379,7 @@ static int run_dialog(const char *const *commands, int command_count, PlatPathFn
         if (status == 256)
             break;
     }
+    drop_input();
     for (win = windows; win; win = win->next)
         if (win->mapped && win->above)
             request_above(win, 1);
@@ -1362,15 +1391,15 @@ int plat_open_files_dialog(PlatPathFn fn, void *user, int kind)
     /* In the order of PLAT_OPEN_MUSIC and so on. */
     static const char *const commands[3][2] = { {
         "zenity --file-selection --multiple --separator='\n' --title='Add files' ${" DIALOG_DIR ":+\"--filename=$" DIALOG_DIR "/\"} 2>/dev/null",
-        "kdialog --getopenfilename \"${" DIALOG_DIR ":-.}\" --multiple --separate-output 2>/dev/null",
+        KDIALOG "--getopenfilename \"${" DIALOG_DIR ":-.}\" --multiple --separate-output 2>/dev/null",
     }, {
         "zenity --file-selection --multiple --separator='\n' --title='Load skin' ${" DIALOG_DIR ":+\"--filename=$" DIALOG_DIR "/\"}"
         " --file-filter='Skins (*.wsz) | *.wsz *.zip *.WSZ *.ZIP' --file-filter='All files | *' 2>/dev/null",
-        "kdialog --title 'Load skin' --getopenfilename \"${" DIALOG_DIR ":-.}\" 'Skins (*.wsz *.zip *.WSZ *.ZIP);;All files (*)' --multiple --separate-output 2>/dev/null",
+        KDIALOG "--title 'Load skin' --getopenfilename \"${" DIALOG_DIR ":-.}\" 'Skins (*.wsz *.zip *.WSZ *.ZIP);;All files (*)' --multiple --separate-output 2>/dev/null",
     }, {
         "zenity --file-selection --multiple --separator='\n' --title='Load preset' ${" DIALOG_DIR ":+\"--filename=$" DIALOG_DIR "/\"}"
         " --file-filter='Equaliser presets (*.eqf) | *.eqf *.q1 *.EQF *.Q1' --file-filter='All files | *' 2>/dev/null",
-        "kdialog --title 'Load preset' --getopenfilename \"${" DIALOG_DIR ":-.}\" 'Equaliser presets (*.eqf *.q1 *.EQF *.Q1);;All files (*)' --multiple --separate-output 2>/dev/null",
+        KDIALOG "--title 'Load preset' --getopenfilename \"${" DIALOG_DIR ":-.}\" 'Equaliser presets (*.eqf *.q1 *.EQF *.Q1);;All files (*)' --multiple --separate-output 2>/dev/null",
     } };
 
     return run_dialog(commands[kind], 2, fn, user);
@@ -1392,7 +1421,7 @@ int plat_open_folder_dialog(char *out, size_t out_size)
 {
     static const char *const commands[] = {
         "zenity --file-selection --directory --title='Add folder' ${" DIALOG_DIR ":+\"--filename=$" DIALOG_DIR "/\"} 2>/dev/null",
-        "kdialog --getexistingdirectory \"${" DIALOG_DIR ":-.}\" 2>/dev/null",
+        KDIALOG "--getexistingdirectory \"${" DIALOG_DIR ":-.}\" 2>/dev/null",
     };
     PathBuffer buffer = { out, out_size };
 
@@ -1525,11 +1554,11 @@ int plat_save_file_dialog(char *out, size_t out_size, int kind)
     static const char *const commands[2][2] = { {
         "zenity --file-selection --save --confirm-overwrite --title='Save playlist' --filename=\"${" DIALOG_DIR ":+$" DIALOG_DIR "/}playlist.m3u8\""
         " --file-filter='Playlists (*.m3u8, *.m3u) | *.m3u8 *.m3u' --file-filter='All files | *' 2>/dev/null",
-        "kdialog --title 'Save playlist' --getsavefilename \"${" DIALOG_DIR ":-.}/playlist.m3u8\" 'Playlists (*.m3u8 *.m3u);;All files (*)' 2>/dev/null",
+        KDIALOG "--title 'Save playlist' --getsavefilename \"${" DIALOG_DIR ":-.}/playlist.m3u8\" 'Playlists (*.m3u8 *.m3u);;All files (*)' 2>/dev/null",
     }, {
         "zenity --file-selection --save --confirm-overwrite --title='Save preset' --filename=\"${" DIALOG_DIR ":+$" DIALOG_DIR "/}preset.eqf\""
         " --file-filter='Equaliser presets (*.eqf) | *.eqf' --file-filter='All files | *' 2>/dev/null",
-        "kdialog --title 'Save preset' --getsavefilename \"${" DIALOG_DIR ":-.}/preset.eqf\" 'Equaliser presets (*.eqf);;All files (*)' 2>/dev/null",
+        KDIALOG "--title 'Save preset' --getsavefilename \"${" DIALOG_DIR ":-.}/preset.eqf\" 'Equaliser presets (*.eqf);;All files (*)' 2>/dev/null",
     } };
     PathBuffer buffer = { out, out_size };
 
