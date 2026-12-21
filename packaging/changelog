@@ -1,3 +1,13 @@
+amplitude (0.9.1) unstable; urgency=medium
+
+  * Second release candidate for 1.0.0.
+  * Fixed: on Linux, the player could be brought to the front of an open
+    file dialog, and clicks made on it meanwhile were carried out once the
+    dialog closed. The dialog now keeps the focus, on all desktops, and
+    such clicks are ignored.
+
+ -- Srđan Rudić <blaster7th@gmail.com>  Mon, 21 Dec 2026 12:36:15 +0100
+
 amplitude (0.9.0) unstable; urgency=medium
 
   * Release candidate for 1.0.0.
