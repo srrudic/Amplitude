@@ -648,6 +648,10 @@ four times with growing pauses (`reconnect_ms`), while the buffer plays out. The
     folder of the last choice, saved as `dialog_dir`, as do the Windows
     dialogs (Windows XP forgets the file dialog's folder after a choice of
     several files). Opening and saving share that one folder.
+    The helper runs as an X11 program, and its window, found by its process
+    id, is made a modal dialog of the main window, so the player stays behind
+    it as on Windows. The helpers' own options and the desktop portal do this
+    on some desktops only.
 
 ## 9. Rules for the Windows build
 

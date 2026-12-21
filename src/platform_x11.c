@@ -544,20 +544,25 @@ int plat_window_stale(PlatWindow *win)
 }
 
 /* A mapped window asks the window manager (EWMH _NET_WM_STATE). */
-static void request_above(PlatWindow *win, int above)
+static void request_state(Window xwin, Atom state, int on)
 {
     XEvent request;
 
     memset(&request, 0, sizeof request);
     request.xclient.type = ClientMessage;
-    request.xclient.window = win->xwin;
+    request.xclient.window = xwin;
     request.xclient.message_type = net_wm_state;
     request.xclient.format = 32;
-    request.xclient.data.l[0] = above ? 1 : 0;     /* _NET_WM_STATE_ADD / _REMOVE */
-    request.xclient.data.l[1] = (long)net_wm_above;
+    request.xclient.data.l[0] = on ? 1 : 0;     /* _NET_WM_STATE_ADD / _REMOVE */
+    request.xclient.data.l[1] = (long)state;
     request.xclient.data.l[3] = 1;                 /* from an application */
     XSendEvent(dpy, DefaultRootWindow(dpy), False, SubstructureRedirectMask | SubstructureNotifyMask, &request);
     XFlush(dpy);
+}
+
+static void request_above(PlatWindow *win, int above)
+{
+    request_state(win->xwin, net_wm_above, above);
 }
 
 void plat_window_set_above(PlatWindow *win, int above)
@@ -645,7 +650,7 @@ void plat_window_minimize(PlatWindow *win)
     XIconifyWindow(dpy, win->xwin, DefaultScreen(dpy));
 }
 
-void plat_window_focus(PlatWindow *win)
+static void request_focus(Window xwin)
 {
     /* Ask the window manager rather than grabbing focus ourselves, which
      * is an error while the window is still being mapped. */
@@ -653,13 +658,18 @@ void plat_window_focus(PlatWindow *win)
 
     memset(&request, 0, sizeof request);
     request.xclient.type = ClientMessage;
-    request.xclient.window = win->xwin;
+    request.xclient.window = xwin;
     request.xclient.message_type = XInternAtom(dpy, "_NET_ACTIVE_WINDOW", False);
     request.xclient.format = 32;
     request.xclient.data.l[0] = 1;      /* from an application */
     XSendEvent(dpy, DefaultRootWindow(dpy), False, SubstructureNotifyMask | SubstructureRedirectMask,
                &request);
-    XRaiseWindow(dpy, win->xwin);
+    XRaiseWindow(dpy, xwin);
+}
+
+void plat_window_focus(PlatWindow *win)
+{
+    request_focus(win->xwin);
 }
 
 static PlatWindow *find_window(Window xwin)
@@ -1245,9 +1255,35 @@ static void drop_input(void)
         ;
 }
 
+/* The window of the helper with this process id, once the window manager
+ * lists it. The first is the dialog; what it opens itself comes later. */
+static Window find_dialog(long pid)
+{
+    Atom net_wm_pid = XInternAtom(dpy, "_NET_WM_PID", False), type;
+    unsigned long count = 0, i, n;
+    int format;
+    Window found = None;
+    unsigned char *list = read_property(DefaultRootWindow(dpy), XInternAtom(dpy, "_NET_CLIENT_LIST", False), False,
+                                        &count, &type, &format);
+
+    for (i = 0; list && format == 32 && i < count && !found; i++) {
+        Window xwin = ((Window *)list)[i];
+        unsigned char *owner = read_property(xwin, net_wm_pid, False, &n, &type, &format);
+
+        if (owner && n && format == 32 && *(long *)owner == pid)
+            found = xwin;
+        if (owner)
+            XFree(owner);
+        format = 32;
+    }
+    if (list)
+        XFree(list);
+    return found;
+}
+
 /* While the helper is open: what the server has asked to be shown again
  * is noted (the windows' other events wait), and the player plays on. */
-static void dialog_wait(void)
+static void dialog_wait(long pid, Window *dialog)
 {
     PlatWindow *win;
     Window focus;
@@ -1260,12 +1296,15 @@ static void dialog_wait(void)
             win->stale = 1;
     }
     drop_input();
-    /* The dialog belongs to the main window; a click on one of the others
-     * is sent there, and so on to the dialog. */
+    /* The dialog is another program's: made the player's own here, it stays
+     * in front of the player and gets the focus back when that is clicked. */
+    if (!*dialog && main_window && (*dialog = find_dialog(pid)) != None) {
+        XSetTransientForHint(dpy, *dialog, main_window->xwin);
+        request_state(*dialog, XInternAtom(dpy, "_NET_WM_STATE_MODAL", False), 1);
+    }
     XGetInputFocus(dpy, &focus, &revert);
-    win = find_window(focus);
-    if (win && win->owned)
-        plat_window_focus(main_window);
+    if (*dialog && find_window(focus))
+        request_focus(*dialog);
     dialog_tick();
 }
 
@@ -1273,11 +1312,12 @@ static void dialog_wait(void)
  * commands below get it through the environment, which needs no quoting. */
 #define DIALOG_DIR "AMPLITUDE_DIALOG_DIR"
 
-/* The main window's id, passed the same way: the dialog belongs to it, so
- * that the window manager gives the dialog the focus when the player is
- * clicked. Only an X11 window can belong to another, hence xcb. */
-#define DIALOG_OWNER "AMPLITUDE_DIALOG_OWNER"
-#define KDIALOG "QT_QPA_PLATFORM=xcb kdialog --attach \"$" DIALOG_OWNER "\" "
+/* The helpers, as X11 programs under Wayland too, or their windows could not
+ * belong to ours; and showing the dialog themselves, which newer versions of
+ * GTK leave to the desktop. The shell's process id, printed first, becomes
+ * theirs. */
+#define ZENITY "echo $$; exec env GDK_BACKEND='x11,*' GDK_DEBUG=no-portals zenity "
+#define KDIALOG "echo $$; exec env QT_QPA_PLATFORM='xcb;wayland' kdialog "
 
 void plat_set_dialog_dir(const char *dir)
 {
@@ -1307,16 +1347,13 @@ static void remember_dialog_dir(const char *path)
 }
 
 /* X11 has no native dialogs, so borrow the desktop's helper tool. Each
- * command prints one chosen path per line, when it closes. Returns the
- * number of lines. */
+ * command prints its process id, then one chosen path per line, when it
+ * closes. Returns the number of paths. */
 static int run_dialog(const char *const *commands, int command_count, PlatPathFn fn, void *user)
 {
     PlatWindow *win;
-    char owner[32];
     int i, count = 0;
 
-    snprintf(owner, sizeof owner, "%lu", main_window ? main_window->xwin : 0ul);
-    setenv(DIALOG_OWNER, owner, 1);
     if (!plat_is_dir(plat_dialog_dir()))        /* none yet, or gone since */
         unsetenv(DIALOG_DIR);
     /* The helper is another program's window, which the window manager keeps
@@ -1329,6 +1366,8 @@ static int run_dialog(const char *const *commands, int command_count, PlatPathFn
         char chunk[4096], *text = NULL, *line, *end;
         size_t size = 0;
         int status, lost = 0;
+        long pid = 0;
+        Window dialog = None;
 
         if (!pipe)
             continue;
@@ -1340,7 +1379,7 @@ static int run_dialog(const char *const *commands, int command_count, PlatPathFn
             if (ready < 0 && errno == EINTR)
                 continue;
             if (ready == 0) {
-                dialog_wait();
+                dialog_wait(pid, &dialog);
                 continue;
             }
             got = read(wait.fd, chunk, sizeof chunk);
@@ -1355,14 +1394,17 @@ static int run_dialog(const char *const *commands, int command_count, PlatPathFn
                     text = grown;
                     memcpy(text + size, chunk, (size_t)got);
                     size += (size_t)got;
+                    text[size] = '\0';
+                    if (!pid)
+                        pid = atol(text);
                 } else {
                     lost = 1;
                 }
             }
         }
         status = pclose(pipe);
-        for (line = text; line && !lost && line < text + size; line = end + 1) {
-            text[size] = '\0';
+        line = text && !lost ? strchr(text, '\n') : NULL;     /* past the process id */
+        for (line = line ? line + 1 : NULL; line && line < text + size; line = end + 1) {
             end = line + strcspn(line, "\n");
             *end = '\0';
             if (end > line && end[-1] == '\r')
@@ -1390,14 +1432,14 @@ int plat_open_files_dialog(PlatPathFn fn, void *user, int kind)
 {
     /* In the order of PLAT_OPEN_MUSIC and so on. */
     static const char *const commands[3][2] = { {
-        "zenity --file-selection --multiple --separator='\n' --title='Add files' ${" DIALOG_DIR ":+\"--filename=$" DIALOG_DIR "/\"} 2>/dev/null",
+        ZENITY "--file-selection --multiple --separator='\n' --title='Add files' ${" DIALOG_DIR ":+\"--filename=$" DIALOG_DIR "/\"} 2>/dev/null",
         KDIALOG "--getopenfilename \"${" DIALOG_DIR ":-.}\" --multiple --separate-output 2>/dev/null",
     }, {
-        "zenity --file-selection --multiple --separator='\n' --title='Load skin' ${" DIALOG_DIR ":+\"--filename=$" DIALOG_DIR "/\"}"
+        ZENITY "--file-selection --multiple --separator='\n' --title='Load skin' ${" DIALOG_DIR ":+\"--filename=$" DIALOG_DIR "/\"}"
         " --file-filter='Skins (*.wsz) | *.wsz *.zip *.WSZ *.ZIP' --file-filter='All files | *' 2>/dev/null",
         KDIALOG "--title 'Load skin' --getopenfilename \"${" DIALOG_DIR ":-.}\" 'Skins (*.wsz *.zip *.WSZ *.ZIP);;All files (*)' --multiple --separate-output 2>/dev/null",
     }, {
-        "zenity --file-selection --multiple --separator='\n' --title='Load preset' ${" DIALOG_DIR ":+\"--filename=$" DIALOG_DIR "/\"}"
+        ZENITY "--file-selection --multiple --separator='\n' --title='Load preset' ${" DIALOG_DIR ":+\"--filename=$" DIALOG_DIR "/\"}"
         " --file-filter='Equaliser presets (*.eqf) | *.eqf *.q1 *.EQF *.Q1' --file-filter='All files | *' 2>/dev/null",
         KDIALOG "--title 'Load preset' --getopenfilename \"${" DIALOG_DIR ":-.}\" 'Equaliser presets (*.eqf *.q1 *.EQF *.Q1);;All files (*)' --multiple --separate-output 2>/dev/null",
     } };
@@ -1420,7 +1462,7 @@ static void copy_path(const char *path, void *user)
 int plat_open_folder_dialog(char *out, size_t out_size)
 {
     static const char *const commands[] = {
-        "zenity --file-selection --directory --title='Add folder' ${" DIALOG_DIR ":+\"--filename=$" DIALOG_DIR "/\"} 2>/dev/null",
+        ZENITY "--file-selection --directory --title='Add folder' ${" DIALOG_DIR ":+\"--filename=$" DIALOG_DIR "/\"} 2>/dev/null",
         KDIALOG "--getexistingdirectory \"${" DIALOG_DIR ":-.}\" 2>/dev/null",
     };
     PathBuffer buffer = { out, out_size };
@@ -1552,11 +1594,11 @@ void plat_show_in_folder(const char *path)
 int plat_save_file_dialog(char *out, size_t out_size, int kind)
 {
     static const char *const commands[2][2] = { {
-        "zenity --file-selection --save --confirm-overwrite --title='Save playlist' --filename=\"${" DIALOG_DIR ":+$" DIALOG_DIR "/}playlist.m3u8\""
+        ZENITY "--file-selection --save --confirm-overwrite --title='Save playlist' --filename=\"${" DIALOG_DIR ":+$" DIALOG_DIR "/}playlist.m3u8\""
         " --file-filter='Playlists (*.m3u8, *.m3u) | *.m3u8 *.m3u' --file-filter='All files | *' 2>/dev/null",
         KDIALOG "--title 'Save playlist' --getsavefilename \"${" DIALOG_DIR ":-.}/playlist.m3u8\" 'Playlists (*.m3u8 *.m3u);;All files (*)' 2>/dev/null",
     }, {
-        "zenity --file-selection --save --confirm-overwrite --title='Save preset' --filename=\"${" DIALOG_DIR ":+$" DIALOG_DIR "/}preset.eqf\""
+        ZENITY "--file-selection --save --confirm-overwrite --title='Save preset' --filename=\"${" DIALOG_DIR ":+$" DIALOG_DIR "/}preset.eqf\""
         " --file-filter='Equaliser presets (*.eqf) | *.eqf' --file-filter='All files | *' 2>/dev/null",
         KDIALOG "--title 'Save preset' --getsavefilename \"${" DIALOG_DIR ":-.}/preset.eqf\" 'Equaliser presets (*.eqf);;All files (*)' 2>/dev/null",
     } };
